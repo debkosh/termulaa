@@ -1,6 +1,6 @@
 # Session calls: a notification you can talk to
 
-**Date:** 2026-12-01 · **Status:** design, under discussion (not built)
+**Date:** 2026-12-01 · **Status:** built in 0.9.0 (incoming and outgoing calls, chats with replies); call waiting is next
 
 ## Problem
 
@@ -95,10 +95,39 @@ session: replies in speech ──notify (call key)──> phone speaks it, liste
   the language pack is there); nothing leaves the phone but the text, sealed
   as messages are today.
 
-## Still open
+## As built (0.9.0)
 
-- Several sessions ringing at once: one live call, the others waiting (a
-  tone and the name; "next" or "later").
-- How a call ends: "bye", the button, face down, or a silence timeout.
-- Whether the session's in-call replies need anything beyond `notify` (a
-  call key, or no length limit).
+- **Wire.** `termulaa notify` adds `machine` (the agent's label on the
+  rendezvous) and `pane` (`$TMUX_PANE`) to each message. A message without
+  them cannot be answered, so it never rings and its chat has no reply box.
+- **Agent.** `POST /api/type {"pane":"%12","text":"..."}` types one line into
+  that tmux pane and presses Enter (`src/cmd/termulaa/typein.go`). The phone
+  reaches it through memd like the terminal API (`MemdClient.typeInto`),
+  finding the machine by label among the connected agents (`call/Replier.kt`).
+- **Phone.** `call/Calls.kt` is the call: `Inbox` offers each message to it
+  first; it rings through a self-managed Telecom account
+  (`CallConnectionService`), a CallStyle notification with a full-screen
+  screen (`CallActivity`), insistent ringtone, 30 seconds, then a missed call
+  and the ordinary notification. "Connect" answers at once and opens the call
+  screen (over other apps when that permission is given). In the call,
+  `CallVoice` speaks with call audio and listens with Android's recognizer
+  (offline preferred, 1.5 s of silence ends a sentence), never both at once.
+  `CallService` holds the microphone in the background.
+- **Lines typed into the session:** `[call] Sudipta answered your
+  notification by phone. ...` or `[call] Sudipta is calling you ...`, then
+  `[voice] <his words>`, then `[call ended] Sudipta hung up; ...`. A typed
+  reply from a chat is `[phone] <text>`. The rules for sessions are in the
+  global CLAUDE.md ("Phone calls and phone replies").
+- **Ending.** "Bye", "goodbye", "hang up", "that's all"; the button; the
+  earphone button (Telecom). Two minutes of silence from both sides: "Are
+  you still there?", then 30 seconds and it hangs up.
+- **One call at a time.** Another session's message during a call stays a
+  notification, unspoken.
+- **The app** is Chats (each session a contact; your replies on the right;
+  calls in the thread), Calls (availability, which levels ring, earphones
+  only, the call log, every session you can call) and Machines.
+
+## Next
+
+- Call waiting: a beep and the name; "hold on" switches, or it goes to
+  voicemail.
