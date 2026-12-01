@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -141,6 +142,10 @@ class RecordingEar(
     @Volatile private var running = false
     private var thread: Thread? = null
     private var record: AudioRecord? = null
+    private var closed = false
+    /** Times in a row the microphone stopped by itself; reset when he is heard. */
+    private var failures = 0
+    private var told = false
 
     init {
         scope.launch {
@@ -155,8 +160,11 @@ class RecordingEar(
     }
 
     override fun listen() {
-        if (running || !host.mayListen()) return
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
+        if (closed || running || !host.mayListen()) return
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            tell("The app may not use the microphone. Allow it in the phone's settings.")
+            return
+        }
         val r = try {
             val min = AudioRecord.getMinBufferSize(Wav.RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
             AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, Wav.RATE, AudioFormat.CHANNEL_IN_MONO,
@@ -166,7 +174,7 @@ class RecordingEar(
         }
         if (r == null || r.state != AudioRecord.STATE_INITIALIZED) {
             r?.release()
-            host.trouble("The microphone is busy.")
+            again("another app has it")
             return
         }
         record = r
@@ -177,21 +185,32 @@ class RecordingEar(
 
     private fun loop(r: AudioRecord, endpointer: Endpointer) {
         val vad = EnergyVad()
+        var why = "it stopped"
         try {
             r.startRecording()
-            while (running) {
+            if (r.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+                why = "it would not start"
+                return
+            }
+            outer@ while (running) {
                 val frame = ShortArray(FRAME)
                 var got = 0
                 while (got < FRAME && running) {
                     val n = r.read(frame, got, FRAME - got)
-                    if (n <= 0) break
+                    if (n <= 0) {
+                        why = "it stopped with error $n"
+                        break@outer
+                    }
                     got += n
                 }
                 if (got < FRAME) break
                 handle(endpointer.push(frame, vad.isSpeech(frame)))
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            why = "it failed: ${e.message ?: e.javaClass.simpleName}"
         } finally {
+            // Still running means nobody paused it: the microphone stopped by itself.
+            val byItself = running
             // Paused while he was talking: what he said so far still counts.
             handle(endpointer.flush())
             try {
@@ -199,15 +218,46 @@ class RecordingEar(
             } catch (_: Exception) {
             }
             r.release()
-            // Ended by itself (the microphone was taken): let listen() start again.
-            main.post { if (record === r) { running = false; record = null } }
+            if (byItself) {
+                Log.w(TAG, "call microphone: $why")
+                main.post {
+                    if (record === r) {
+                        running = false
+                        record = null
+                    }
+                    again(why)
+                }
+            }
         }
+    }
+
+    /**
+     * Opens the microphone again after it stopped by itself (the audio route
+     * changed, or it was taken); after a few failures in a row, says so once.
+     */
+    private fun again(why: String) {
+        if (closed) return
+        failures++
+        if (failures == 3) tell("The microphone keeps stopping: $why. Try Android online recognition.")
+        main.removeCallbacks(retry)
+        main.postDelayed(retry, if (failures < 3) 300L else 2000L)
+    }
+
+    private val retry = Runnable { listen() }
+
+    private fun tell(line: String) {
+        if (told) return
+        told = true
+        host.trouble(line)
     }
 
     private fun handle(e: Endpointer.Event?) {
         when (e) {
             null -> {}
-            Endpointer.Event.Started -> main.post { host.hearing(true) }
+            Endpointer.Event.Started -> main.post {
+                failures = 0
+                host.hearing(true)
+            }
             Endpointer.Event.Dropped -> main.post { host.hearing(false) }
             is Endpointer.Event.Ended -> {
                 main.post { host.hearing(false) }
@@ -228,12 +278,15 @@ class RecordingEar(
     }
 
     override fun close() {
+        closed = true
+        main.removeCallbacks(retry)
         pause()
         // Sentences already cut are still transcribed; then the consumer ends.
         queue.close()
     }
 
     companion object {
+        private const val TAG = "termulaa"
         const val FRAME_MILLIS = 30
         const val FRAME = Wav.RATE * FRAME_MILLIS / 1000
     }

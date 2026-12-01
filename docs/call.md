@@ -157,6 +157,13 @@ online/offline switch; its "offline" carries over as on device).
   setting of no speech, keeping 300 ms of tail; under 250 ms of speech is
   dropped (a cough), 30 s is the cap. Sentences are transcribed one at a
   time, in order, while the mic stays open.
+- **A microphone that stops by itself is opened again** (0.10.1): when the
+  recorder will not start, cannot be opened, or a read fails (the audio
+  route changed, another app took it), it reopens after 300 ms; after three
+  failures in a row with no speech heard, the app says once why, in its own
+  voice, and keeps retrying every 2 s. A missing microphone permission is
+  said too. Before 0.10.1 such a stop was silent and final: the call never
+  heard him again.
 - **Turn-taking is unchanged:** the ear is paused before the phone speaks
   and opened after; a sentence he was halfway through when the phone had to
   speak is still sent (it is flushed, not dropped).

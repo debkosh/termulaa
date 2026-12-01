@@ -86,6 +86,30 @@ class CallFlowTest {
         assertFalse(graph.calls.wants(m.copy(pane = null)))
     }
 
+    /** With a recording engine, the app's own microphone is open, and not silenced, once the message is said. */
+    @Test fun recordingEngineListensInACall() {
+        val was = graph.pushStore.recognition
+        graph.pushStore.recognition = com.debkosh.termulaa.speech.Recognition.WHISPER_MAC
+        try {
+            assertTrue(graph.calls.offer(m, fresh = true))
+            waitFor("ringing") { graph.calls.state.value?.ringing == true }
+            inst.runOnMainSync { graph.calls.answer() }
+            val audio = context.getSystemService(android.media.AudioManager::class.java)
+            val end = System.currentTimeMillis() + 30_000
+            var mine: android.media.AudioRecordingConfiguration? = null
+            while (mine == null && System.currentTimeMillis() < end) {
+                mine = audio.activeRecordingConfigurations.firstOrNull {
+                    it.clientAudioSource == android.media.MediaRecorder.AudioSource.VOICE_COMMUNICATION
+                }
+                if (mine == null) Thread.sleep(200)
+            }
+            assertNotNull("the call's microphone never opened", mine)
+            assertFalse("the call's microphone is silenced", mine!!.isClientSilenced)
+        } finally {
+            graph.pushStore.recognition = was
+        }
+    }
+
     @Test fun callingASession() {
         graph.pushHistory.add(HistoryEntry(id = "x", at = 1, level = "info", from = m.from!!, title = "hi",
             machine = "nowhere", pane = "%1"))
