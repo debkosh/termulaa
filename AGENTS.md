@@ -206,6 +206,7 @@ xterm.js the reconnected screen is wrong.
 | `src/cmd/termulaa/tunnel.go` | `-rc` reverse tunnel agent (pooled smux tunnels) |
 | `src/cmd/termulaa/wsconn.go` | WebSocket-as-net.Conn adapter for the tunnel |
 | `src/cmd/termulaa/client.go` | Terminal client subcommands (`pair`, `machines`, `shell`, `exec`); `help.go` their guides; `tty_*.go` local raw mode |
+| `src/cmd/termulaa/speech.go` | `POST /api/transcribe` (whisper.cpp with `~/.termulaa/vocabulary.txt`) and `termulaa speech setup`; the phone's "Whisper on the Mac" in calls (docs/call.md) |
 | `src/internal/termclient/` | Client protocol logic (pair, sign-in, tab + session sockets, exec and shell loops with reconnect); no local-terminal code, reusable by other front ends |
 | `docs/rc-protocol.md` | Normative remote-access protocol spec |
 | `docs/terminal-protocol.md` | Normative tab + session WebSocket spec for non-browser clients |

@@ -1,6 +1,6 @@
 # Session calls: a notification you can talk to
 
-**Date:** 2026-12-01 · **Status:** built in 0.9.0 (incoming and outgoing calls, chats with replies); call waiting is next
+**Date:** 2026-12-01 · **Status:** built in 0.9.0 (incoming and outgoing calls, chats with replies); selectable recognition in 0.10.0; call waiting is next
 
 ## Problem
 
@@ -91,9 +91,9 @@ session: replies in speech ──notify (call key)──> phone speaks it, liste
   returns the session to normal.
 - **Back to the phone.** The session answers with `notify`, as now; while a
   call is up the phone speaks it inside the call and listens again.
-- **Transcription** on the phone (Android's speech recognizer, offline where
-  the language pack is there); nothing leaves the phone but the text, sealed
-  as messages are today.
+- **Transcription** is his choice (0.10.0, "Recognition" below): Android's
+  recognizer online or on device, Whisper on the phone, Whisper on the Mac,
+  or Google Cloud.
 
 ## As built (0.9.0)
 
@@ -111,9 +111,9 @@ session: replies in speech ──notify (call key)──> phone speaks it, liste
   and the ordinary notification. "Connect" answers at once and opens the call
   screen (over other apps when that permission is given). In the call,
   `CallVoice` speaks with call audio and listens with Android's recognizer,
-  never both at once. Online recognition by default (0.9.1: the offline
-  model misheard too much), switchable on the Calls tab; the pause that ends
-  a sentence is a setting, 1.5 to 4 seconds, 2.5 by default.
+  never both at once. Who listens is the Recognition setting (0.10.0,
+  below); the pause that ends a sentence is a setting, 1.5 to 4 seconds,
+  2.5 by default.
   `CallService` holds the microphone in the background.
 - **Lines typed into the session:** `[call] Sudipta answered your
   notification by phone. ...` or `[call] Sudipta is calling you ...`, then
@@ -133,6 +133,67 @@ session: replies in speech ──notify (call key)──> phone speaks it, liste
 - **The app** is Chats (each session a contact; your replies on the right;
   calls in the thread), Calls (availability, which levels ring, earphones
   only, the call log, every session you can call) and Machines.
+
+## Recognition (0.10.0)
+
+The Calls tab has a Recognition card: five engines, the pause, and "Test
+recognition". The choice is `PushStore.recognition` (before 0.10 the
+online/offline switch; its "offline" carries over as on device).
+
+| Engine | How | Where the voice goes |
+|---|---|---|
+| Android online | `SpeechRecognizer`, prefer offline false (the 0.9.1 default) | Google |
+| Android on device | `SpeechRecognizer.createOnDeviceSpeechRecognizer` on API 31+ when available, else prefer offline | nowhere |
+| Whisper on the phone | sherpa-onnx (`com.github.k2-fsa.sherpa-onnx:sherpa-onnx` v2.0.2 from JitPack), Whisper **base** multilingual int8 (sherpa-onnx's export on Hugging Face, `csukuangfj/sherpa-onnx-whisper-base`, 160 MB, sha256-checked), downloaded to the app's files when chosen, with a progress line. Language `en`. It takes no prompt, so the word list does not reach it. Loaded on the first sentence of a call, freed when the call ends | nowhere |
+| Whisper on the Mac | `POST /api/transcribe` on the session's machine (`Address.machine`) through memd, like `/api/type` | his machine |
+| Google Cloud | v1 `speech:recognize` with his API key (header `x-goog-api-key`), model `latest_short`, `en-IN` with `hi-IN` as the alternative, the phone's word list as phrase hints (boost 10), automatic punctuation | Google |
+
+- **The three recording engines** share one front end (`speech/Ear.kt`,
+  `RecordingEar`): `AudioRecord` at 16 kHz mono from the
+  `VOICE_COMMUNICATION` source (so the call's echo canceller and noise
+  suppressor apply), 30 ms frames, an energy voice detector over a tracked
+  noise floor (`EnergyVad`), and `Endpointer`: a sentence starts at the
+  first speech frame with 300 ms from before it, and ends after the pause
+  setting of no speech, keeping 300 ms of tail; under 250 ms of speech is
+  dropped (a cough), 30 s is the cap. Sentences are transcribed one at a
+  time, in order, while the mic stays open.
+- **Turn-taking is unchanged:** the ear is paused before the phone speaks
+  and opened after; a sentence he was halfway through when the phone had to
+  speak is still sent (it is flushed, not dropped).
+- **Not ready means Android online.** Whisper on the phone before its model
+  is there, or Google without a key: the call uses Android online and the
+  app says so in its own voice. A sentence an engine could not transcribe is
+  said as "Not heard: <why>" (the Mac's "downloading its speech model, 40
+  percent", Google's error message).
+- **Test recognition** hears one sentence. With an Android engine chosen it
+  shows what that engine heard; otherwise it records the sentence once and
+  shows what each recording engine made of it and how long it took (Whisper
+  on the Mac uses the machine of the most recent session that can be called).
+- **The Google key** lives only in the encrypted `PushStore`; the screen
+  shows "API key saved" and a Remove button, never the key. Model choice:
+  `latest_short` is v1's model for short directed speech and works with an
+  API key on the synchronous call. Not verified against Google yet (no key on
+  this Mac): whether `latest_short` accepts `alternativeLanguageCodes`; if
+  Google refuses it, the test shows Google's message.
+- **The words** for Google are a list on the phone (defaults: termulaa, memd,
+  project-b, orchestrator, keykosh, synckosh, amarit, haan, theek hai, kal
+  subah and others), edited on the card.
+
+**On the Mac** (`src/cmd/termulaa/speech.go`): `POST /api/transcribe` takes a
+WAV body (8 MB at most) and answers `{"text":"..."}`. It runs whisper.cpp's
+`whisper-cli` (found on PATH, `/opt/homebrew/bin`, `/usr/local/bin` or
+`~/.local/bin`) with `ggml-large-v3-turbo-q8_0.bin` from
+`~/.termulaa/models/`, language `en`, and `--prompt` built from
+`~/.termulaa/vocabulary.txt` (one word or phrase per line, `#` comments,
+written with the defaults on first use, read on every request so edits apply
+at once). One transcription at a time. Without the model, the first request
+starts its download (874 MB, sha256-checked) and answers 503 "the Mac is
+downloading its speech model, N percent" until it is there; `termulaa speech
+setup` does the same up front, and `termulaa speech transcribe <file.wav>`
+runs one file as a call would. Install whisper.cpp with `brew install
+whisper-cpp`; on Sudipta's Mac it is built from source (my-claude-setup
+`tools/install.sh whisper-cpp`). Measured on the M3 Ultra: about 0.6 s per
+sentence through the endpoint, warm.
 
 ## Next
 

@@ -24,6 +24,11 @@ Connect → Machines → Terminal.)*
   spoken into earphones, encrypted to a key only the phone holds and carried
   by ntfy.sh. Turn it on in Settings > Session notifications. Design and
   tests: [docs/notify.md](../docs/notify.md).
+- **Session calls** — a notification can ring as a call; you talk, the
+  session answers in speech. Calls tab > Recognition picks who hears you:
+  Android online or on device, Whisper on the phone (a 160 MB model, fetched
+  when chosen), Whisper on the session's Mac (`termulaa speech setup` there),
+  or Google Cloud with your API key. [docs/call.md](../docs/call.md).
 - **Updates itself** — checks the latest release's `releases-android.json`
   (amarit) and offers each new version; Settings > About > Check for updates.
 - **Terminal** — the full termulaa web UI (tabs, split panes, key bar) in a
