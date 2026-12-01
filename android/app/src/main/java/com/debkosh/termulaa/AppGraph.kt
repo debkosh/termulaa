@@ -114,8 +114,12 @@ class AppGraph private constructor(private val context: Context) {
     val pushHistory by lazy { History(java.io.File(context.noBackupFilesDir, "notifications.json")) }
     val popup by lazy { Popup(context, pushStore) }
     val replier by lazy { com.debkosh.termulaa.call.Replier(client) }
+    val ears by lazy {
+        com.debkosh.termulaa.speech.Ears(context, pushStore, com.debkosh.termulaa.speech.PhoneWhisper(context, scope), replier)
+    }
+    val recognitionTest by lazy { com.debkosh.termulaa.speech.RecognitionTest(context, ears) }
     val calls by lazy {
-        com.debkosh.termulaa.call.Calls(context, pushStore, pushHistory, replier, speaker) { m ->
+        com.debkosh.termulaa.call.Calls(context, pushStore, pushHistory, replier, speaker, ears) { m ->
             val sender = m.from?.takeIf { it.isNotBlank() } ?: "termulaa"
             pushNotifier.show(m, false, pushHistory.recent(sender, PushNotifier.RECENT))
         }

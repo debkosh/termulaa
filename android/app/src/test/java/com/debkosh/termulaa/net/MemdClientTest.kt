@@ -92,6 +92,24 @@ class MemdClientTest {
         assertNull(cookieJar.currentCookieHeader())
     }
 
+    @Test
+    fun `transcribe posts the wav to the agent and reads the text, or the agent's reason`() = runTest {
+        server.enqueue(jsonResponse("""{"text":"haan, theek hai"}"""))
+        server.enqueue(MockResponse().setResponseCode(503).setBody("the Mac is downloading its speech model, 42 percent\n"))
+        val wav = byteArrayOf(82, 73, 70, 70)
+
+        val ok = client.transcribe("/rc/a/abc/", wav)
+        assertEquals("haan, theek hai", (ok as Outcome.Ok).value)
+        val req = server.takeRequest()
+        assertEquals("/rc/a/abc/api/transcribe", req.path)
+        assertEquals("audio/wav", req.getHeader("Content-Type"))
+        assertEquals(4L, req.bodySize)
+
+        val busy = client.transcribe("/rc/a/abc", wav)
+        val said = (busy as Outcome.Err).error as MemdError.Said
+        assertEquals("the Mac is downloading its speech model, 42 percent", said.reason)
+    }
+
     // ── 401 → re-login → retry once ────────────────────────────────────────
 
     @Test

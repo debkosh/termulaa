@@ -60,3 +60,7 @@
 -keep,includedescriptorclasses class com.debkosh.termulaa.push.PushMessage { *; }
 -keep,includedescriptorclasses class com.debkosh.termulaa.push.NtfyEvent { *; }
 -keep,includedescriptorclasses class com.debkosh.termulaa.push.HistoryEntry { *; }
+
+# ── sherpa-onnx (Whisper on the phone) ──────────────────────────────────────
+# Its native code reads the config classes' fields by name over JNI.
+-keep class com.k2fsa.sherpa.onnx.** { *; }

@@ -20,6 +20,7 @@ import com.debkosh.termulaa.push.HistoryEntry
 import com.debkosh.termulaa.push.PushMessage
 import com.debkosh.termulaa.push.PushStore
 import com.debkosh.termulaa.push.Speaker
+import com.debkosh.termulaa.speech.Ears
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -61,6 +62,7 @@ class Calls(
     private val history: History,
     private val replier: Replier,
     private val speaker: Speaker,
+    private val ears: Ears,
     /** Shows a message as an ordinary notification: missed, declined, or a call Android refused. */
     private val voicemail: (PushMessage) -> Unit,
 ) {
@@ -234,7 +236,11 @@ class Calls(
             connection?.setAudioRoute(CallAudioState.ROUTE_SPEAKER)
         }
         speaker.stop()
-        val v = CallVoice(context, store, heard = ::heard, hearing = { h -> update { it.copy(hearing = h) } })
+        val (recognition, note) = ears.usable()
+        val machine = address?.machine
+        val v = CallVoice(context, store, heard = ::heard, hearing = { h -> update { it.copy(hearing = h) } }) { host ->
+            ears.make(recognition, machine, host)
+        }
         voice = v
         v.start()
         history.markRead(s.sender)
@@ -245,6 +251,7 @@ class Calls(
             type("[call] Sudipta answered your notification by phone. " + RULES)
             message?.let { m -> say(Speaker.line(Avatar.name(s.sender), m.title ?: "", m.body, withBody = true)) }
         }
+        note?.let { v.say(it, app = true) }
         quiet()
     }
 
@@ -332,6 +339,7 @@ class Calls(
         main.removeCallbacks(stillThere)
         voice?.stop()
         voice = null
+        scope.launch { ears.phoneWhisper.unload() }
         ui.stopRinging()
         CallService.stop(context)
         connection = null

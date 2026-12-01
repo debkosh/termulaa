@@ -11,6 +11,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,6 +37,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -43,6 +46,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,6 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import com.debkosh.termulaa.AppGraph
@@ -57,6 +62,9 @@ import com.debkosh.termulaa.push.Avatar
 import com.debkosh.termulaa.push.History
 import com.debkosh.termulaa.push.HistoryEntry
 import com.debkosh.termulaa.push.PushStore.Availability
+import com.debkosh.termulaa.speech.PhoneWhisper
+import com.debkosh.termulaa.speech.Recognition
+import com.debkosh.termulaa.speech.Vocabulary
 
 /**
  * The Calls tab: whether he takes calls now, which messages ring, the call
@@ -118,20 +126,13 @@ fun CallsTab(nowMillis: Long, onCall: (String) -> Unit) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             LevelChip("Read back what was sent", store.callNarrate) { store.callNarrate = it; refresh() }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            LevelChip("Online recognition (better; your voice goes to Google)", store.callOnlineSpeech) {
-                                store.callOnlineSpeech = it; refresh()
-                            }
-                        }
-                        var pause by remember { mutableFloatStateOf(store.callPauseMillis / 1000f) }
-                        Text("Pause before sending: ${"%.1f".format(pause)} s", color = Palette.Dim,
-                            style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
-                        Slider(value = pause, onValueChange = { pause = it }, valueRange = 1.5f..4f, steps = 4,
-                            onValueChangeFinished = { store.callPauseMillis = (pause * 1000).toInt() })
                         Missing(context, graph.calls.canListen(), onMic = { mic.launch(Manifest.permission.RECORD_AUDIO) })
                     }
                 }
             }
+        }
+        item(key = "recognition") {
+            RecognitionCard(reachable.firstOrNull()?.address?.machine)
         }
         item(key = "log-head") { Head(if (calls.isEmpty()) "No calls yet" else "Recent") }
         items(calls.take(30), key = { it.id }) { e ->
@@ -237,4 +238,124 @@ private fun CallRow(e: HistoryEntry, nowMillis: Long, canCall: Boolean, onCall: 
 fun Avatar(sender: String, size: Int) {
     val bitmap = remember(sender) { Avatar.bitmap(sender, size * 3).asImageBitmap() }
     Image(bitmap, contentDescription = null, modifier = Modifier.size(size.dp))
+}
+
+/**
+ * Who turns his voice into text in a call, the pause that ends a sentence,
+ * and a test that shows what each engine heard.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RecognitionCard(machine: String?) {
+    val context = LocalContext.current
+    val graph = AppGraph.get(context)
+    val store = graph.pushStore
+    val whisper = graph.ears.phoneWhisper
+    val model by whisper.state.collectAsState()
+    val test by graph.recognitionTest.status.collectAsState()
+    var chosen by remember { mutableStateOf(store.recognition) }
+    var hasKey by remember { mutableStateOf(store.googleSpeechKey != null) }
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = Palette.Surface),
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Column(Modifier.padding(14.dp)) {
+            Text("Recognition", color = Palette.Text, style = MaterialTheme.typography.titleSmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+                Recognition.entries.forEach { r ->
+                    FilterChip(
+                        selected = chosen == r,
+                        onClick = {
+                            store.recognition = r
+                            chosen = r
+                            if (r == Recognition.WHISPER_PHONE) whisper.fetch()
+                        },
+                        label = { Text(r.label) },
+                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Palette.Green,
+                            selectedLabelColor = Palette.Bg),
+                        modifier = Modifier.testTag("recognition-${r.name}"),
+                    )
+                }
+            }
+            Text(chosen.about, color = Palette.Dim, style = MaterialTheme.typography.bodySmall)
+            when (chosen) {
+                Recognition.WHISPER_PHONE -> {
+                    val (line, color) = when (val m = model) {
+                        PhoneWhisper.State.Ready -> "The model is on the phone." to Palette.Dim
+                        is PhoneWhisper.State.Downloading -> "Downloading the model: ${m.percent}% of 160 MB." to Palette.Amber
+                        is PhoneWhisper.State.Failed -> "The download failed: ${m.why}. Calls use Android online meanwhile." to Palette.Red
+                        PhoneWhisper.State.Missing -> "The model (160 MB) is not downloaded; calls use Android online meanwhile." to Palette.Amber
+                    }
+                    Text(line, color = color, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
+                    if (model is PhoneWhisper.State.Missing || model is PhoneWhisper.State.Failed) {
+                        TextButton(onClick = { whisper.fetch() }) { Text("Download", color = Palette.Green) }
+                    }
+                }
+                Recognition.WHISPER_MAC -> Text(
+                    "Set up once on each Mac: termulaa speech setup. Its words are in ~/.termulaa/vocabulary.txt there.",
+                    color = Palette.Dim, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp),
+                )
+                Recognition.GOOGLE_CLOUD -> {
+                    if (hasKey) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+                            Text("API key saved.", color = Palette.Dim, style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f))
+                            TextButton(onClick = { store.googleSpeechKey = null; hasKey = false }) {
+                                Text("Remove", color = Palette.Red)
+                            }
+                        }
+                    } else {
+                        var key by remember { mutableStateOf("") }
+                        OutlinedTextField(
+                            value = key, onValueChange = { key = it }, singleLine = true,
+                            label = { Text("Google Cloud API key") },
+                            visualTransformation = PasswordVisualTransformation(),
+                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp).testTag("google-key"),
+                        )
+                        TextButton(enabled = key.isNotBlank(), onClick = {
+                            store.googleSpeechKey = key
+                            key = ""
+                            hasKey = true
+                        }) { Text("Save key", color = Palette.Green) }
+                    }
+                    var words by remember { mutableStateOf(store.vocabulary.joinToString("\n")) }
+                    OutlinedTextField(
+                        value = words, onValueChange = { words = it },
+                        label = { Text("Words to expect, one per line") },
+                        minLines = 3, maxLines = 8,
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                    )
+                    TextButton(onClick = {
+                        store.vocabulary = Vocabulary.parse(words)
+                        words = store.vocabulary.joinToString("\n")
+                    }) { Text("Save words", color = Palette.Green) }
+                }
+                else -> {}
+            }
+            var pause by remember { mutableFloatStateOf(store.callPauseMillis / 1000f) }
+            Text("Pause before sending: ${"%.1f".format(pause)} s", color = Palette.Dim,
+                style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
+            Slider(value = pause, onValueChange = { pause = it }, valueRange = 1.5f..4f, steps = 4,
+                onValueChangeFinished = { store.callPauseMillis = (pause * 1000).toInt() })
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(
+                    enabled = graph.calls.canListen() && !graph.calls.inCall,
+                    onClick = { if (test.running) graph.recognitionTest.stop() else graph.recognitionTest.start(chosen, machine) },
+                    modifier = Modifier.testTag("recognition-test"),
+                ) { Text(if (test.running) "Stop" else "Test recognition", color = Palette.Green) }
+                if (test.doing.isNotEmpty()) {
+                    Text(test.doing, color = Palette.Amber, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            test.lines.forEach { l ->
+                Text(
+                    "${l.engine}${l.millis?.let { " (${"%.1f".format(it / 1000f)} s)" } ?: ""}: ${l.text}",
+                    color = Palette.Text, style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+        }
+    }
 }

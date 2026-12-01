@@ -23,6 +23,8 @@ android {
         versionCode = termulaaVersionCode
         versionName = termulaaVersion
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // sherpa-onnx's native libraries: arm64 only (phones, and the arm64 emulators here).
+        ndk { abiFilters += listOf("arm64-v8a") }
     }
 
     signingConfigs {
@@ -49,6 +51,15 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
+
+    packaging {
+        jniLibs {
+            // The Kotlin API needs only sherpa-onnx-jni and onnxruntime; the C and C++ APIs are unused.
+            excludes += listOf("**/libsherpa-onnx-c-api.so", "**/libsherpa-onnx-cxx-api.so")
+            // Compressed in the APK (about 28 MB of native code), unpacked at install.
+            useLegacyPackaging = true
+        }
+    }
 
     lint {
         lintConfig = file("lint.xml")
@@ -90,6 +101,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.1")
     implementation("com.github.android-password-store:kage:0.2.0") // age decryption of phone notifications
     implementation("com.github.sudiptadeb:amarit:v0.6.0") // update prompts from releases-android.json
+    implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v2.0.2") // Whisper on the phone (call recognition)
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")

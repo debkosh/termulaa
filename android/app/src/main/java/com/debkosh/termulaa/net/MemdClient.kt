@@ -14,6 +14,8 @@ import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.serializer
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
@@ -40,6 +42,8 @@ sealed class MemdError(message: String) : Exception(message) {
     class BadPayload(cause: Throwable) :
         MemdError("bad payload: ${cause.message ?: cause.javaClass.simpleName}")
     object NoServer : MemdError("no server configured") { private fun readResolve(): Any = NoServer }
+    /** The other end said why, in words fit to repeat. */
+    class Said(val reason: String) : MemdError(reason)
 }
 
 sealed class Outcome<out T> {
@@ -303,6 +307,38 @@ class MemdClient(
     }
 
     /**
+     * Has a machine's agent transcribe one utterance with Whisper (POST
+     * api/transcribe, a WAV body). Ok is the text; Err carries the agent's
+     * reason as [MemdError.Said] when it gave one ("downloading its model").
+     */
+    suspend fun transcribe(agentUrl: String, wav: ByteArray): Outcome<String> {
+        val base = baseProvider() ?: return Outcome.Err(MemdError.NoServer)
+        val path = if (agentUrl.endsWith("/")) "${agentUrl}api/transcribe" else "$agentUrl/api/transcribe"
+        val url = Urls.join(base, path).toHttpUrlOrNull() ?: return Outcome.Err(MemdError.NoServer)
+        val request = Request.Builder().url(url).post(wav.toRequestBody(WAV_TYPE)).build()
+        repeat(2) { attempt ->
+            val (code, body) = try {
+                execute(request).use { it.code to (it.body?.string() ?: "") }
+            } catch (e: IOException) {
+                return Outcome.Err(MemdError.Network(e))
+            }
+            when {
+                code in 200..299 -> return try {
+                    val text = WireJson.parseToJsonElement(body).jsonObject["text"]?.jsonPrimitive?.content
+                    if (text != null) Outcome.Ok(text) else Outcome.Err(MemdError.Http(code))
+                } catch (_: Exception) {
+                    Outcome.Err(MemdError.Http(code))
+                }
+                code == 401 && attempt == 0 && hasAnyAuth() && reAuthOnce() -> {}
+                code == 401 -> return Outcome.Err(MemdError.SignedOut(authNotice))
+                code == 503 || code == 500 -> return Outcome.Err(MemdError.Said(body.trim().take(200)))
+                else -> return Outcome.Err(MemdError.Http(code))
+            }
+        }
+        return Outcome.Err(MemdError.SignedOut(authNotice))
+    }
+
+    /**
      * Force a re-auth now (WebView got a 401 on the main frame). Returns true
      * when a fresh cookie was obtained.
      */
@@ -418,6 +454,7 @@ class MemdClient(
 
     companion object {
         private val JSON_TYPE = "application/json; charset=utf-8".toMediaType()
+        private val WAV_TYPE = "audio/wav".toMediaType()
         private const val KEY_USER = "creds.username"
         private const val KEY_PASS = "creds.password"
         private const val KEY_TOKEN = "creds.apptoken"

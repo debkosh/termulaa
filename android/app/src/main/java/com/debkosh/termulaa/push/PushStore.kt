@@ -3,6 +3,8 @@ package com.debkosh.termulaa.push
 import android.content.Context
 import com.debkosh.termulaa.net.EncryptedSecretStore
 import com.debkosh.termulaa.net.SecretStore
+import com.debkosh.termulaa.speech.Recognition
+import com.debkosh.termulaa.speech.Vocabulary
 
 /**
  * Phone-notification state, in its own encrypted file so signing out of memd
@@ -118,10 +120,24 @@ class PushStore(private val s: SecretStore) {
         get() = s.get(K_CALL_NARRATE) != "0"
         set(v) = s.put(K_CALL_NARRATE, if (v) null else "0")
 
-    /** Google's online recognition in calls (better; the voice goes to Google), else the offline model. */
-    var callOnlineSpeech: Boolean
-        get() = s.get(K_CALL_ONLINE) != "0"
-        set(v) = s.put(K_CALL_ONLINE, if (v) null else "0")
+    /**
+     * Who turns his voice into text in a call. Before 0.10 it was a switch,
+     * online or offline; its "offline" carries over as on device.
+     */
+    var recognition: Recognition
+        get() = s.get(K_RECOGNITION)?.let { runCatching { Recognition.valueOf(it) }.getOrNull() }
+            ?: if (s.get(K_CALL_ONLINE) == "0") Recognition.ANDROID_DEVICE else Recognition.ANDROID_ONLINE
+        set(v) = s.put(K_RECOGNITION, v.name)
+
+    /** The Google Cloud Speech-to-Text API key he pasted; kept only here, never shown or logged. */
+    var googleSpeechKey: String?
+        get() = s.get(K_GOOGLE_KEY)
+        set(v) = s.put(K_GOOGLE_KEY, v?.trim()?.takeIf { it.isNotEmpty() })
+
+    /** The words recognizers should expect, one per line (Google's phrase hints). */
+    var vocabulary: List<String>
+        get() = s.get(K_VOCABULARY)?.let { Vocabulary.parse(it) } ?: Vocabulary.DEFAULT
+        set(v) = s.put(K_VOCABULARY, v.joinToString("\n"))
 
     /** Silence that ends what he said in a call, in milliseconds. */
     var callPauseMillis: Int
@@ -230,5 +246,8 @@ class PushStore(private val s: SecretStore) {
         private const val K_CALL_NARRATE = "call_narrate"
         private const val K_CALL_ONLINE = "call_online_speech"
         private const val K_CALL_PAUSE = "call_pause_ms"
+        private const val K_RECOGNITION = "call_recognition"
+        private const val K_GOOGLE_KEY = "google_speech_key"
+        private const val K_VOCABULARY = "call_vocabulary"
     }
 }

@@ -1,29 +1,28 @@
 package com.debkosh.termulaa.call
 
 import android.content.Context
-import android.content.Intent
 import android.media.AudioAttributes
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import com.debkosh.termulaa.push.PushStore
-import java.util.Locale
+import com.debkosh.termulaa.speech.Ear
+import com.debkosh.termulaa.speech.EarHost
 
 /**
  * The call's voice: says lines with call audio, and between them listens with
- * an open mic, handing each finished sentence to [heard]. It never listens
- * while it speaks, so it does not hear itself. Main thread only.
+ * an open mic (an [Ear]), handing each finished sentence to [heard]. It never
+ * listens while it speaks, so it does not hear itself. Main thread only.
  */
 class CallVoice(
     private val context: Context,
     private val store: PushStore,
     private val heard: (String) -> Unit,
     private val hearing: (Boolean) -> Unit,
+    /** The listening half, chosen by the Recognition setting. */
+    private val makeEar: (EarHost) -> Ear,
 ) {
     private val main = Handler(Looper.getMainLooper())
     private var tts: TextToSpeech? = null
@@ -33,8 +32,7 @@ class CallVoice(
     private var sessionVoice: android.speech.tts.Voice? = null
     private var appVoice: android.speech.tts.Voice? = null
     private var speaking = false
-    private var recognizer: SpeechRecognizer? = null
-    private var listening = false
+    private var ear: Ear? = null
     private var open = false
 
     /** Whether the mic is muted by him. */
@@ -70,13 +68,13 @@ class CallVoice(
                 sayNext()
             }
         }
-        if (SpeechRecognizer.isRecognitionAvailable(context)) {
-            recognizer = SpeechRecognizer.createSpeechRecognizer(context).apply { setRecognitionListener(listener) }
-        }
+        ear = makeEar(object : EarHost {
+            override fun heard(text: String) = this@CallVoice.heard(text)
+            override fun hearing(on: Boolean) = this@CallVoice.hearing(on)
+            override fun mayListen() = open && !muted && !speaking && pending.isEmpty()
+            override fun trouble(line: String) = say(line, app = true)
+        })
     }
-
-    /** True when the phone has a speech recognizer at all. */
-    val canHear: Boolean get() = recognizer != null
 
     /**
      * The session speaks in his chosen voice; the app's own lines ("sent: …",
@@ -134,65 +132,12 @@ class CallVoice(
     }
 
     fun listen() {
-        val r = recognizer ?: return
-        if (!open || muted || speaking || listening || pending.isNotEmpty()) return
-        listening = true
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
-            .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, !store.callOnlineSpeech)
-            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, store.callPauseMillis.toLong())
-            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, store.callPauseMillis.toLong())
-        try {
-            r.startListening(intent)
-        } catch (_: Exception) {
-            listening = false
-        }
+        if (!open || muted || speaking || pending.isNotEmpty()) return
+        ear?.listen()
     }
 
     private fun stopListening() {
-        if (!listening) return
-        listening = false
-        hearing(false)
-        try {
-            recognizer?.cancel()
-        } catch (_: Exception) {
-        }
-    }
-
-    /** Listens again shortly: the recognizer needs a moment between sessions. */
-    private fun again() {
-        listening = false
-        main.postDelayed({ listen() }, 250)
-    }
-
-    private val listener = object : RecognitionListener {
-        override fun onReadyForSpeech(params: Bundle?) {}
-        override fun onBeginningOfSpeech() = hearing(true)
-        override fun onRmsChanged(rmsdB: Float) {}
-        override fun onBufferReceived(buffer: ByteArray?) {}
-        override fun onEndOfSpeech() = hearing(false)
-        override fun onPartialResults(partialResults: Bundle?) {}
-        override fun onEvent(eventType: Int, params: Bundle?) {}
-
-        override fun onError(error: Int) {
-            hearing(false)
-            if (!listening) return
-            // No speech or no match: just listen on. Anything else: a breath first.
-            if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) again()
-            else {
-                listening = false
-                main.postDelayed({ listen() }, 1000)
-            }
-        }
-
-        override fun onResults(results: Bundle?) {
-            hearing(false)
-            val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim()
-            again()
-            if (!text.isNullOrEmpty()) heard(text)
-        }
+        ear?.pause()
     }
 
     fun stop() {
@@ -200,8 +145,8 @@ class CallVoice(
         pending.clear()
         stopListening()
         main.removeCallbacksAndMessages(null)
-        recognizer?.destroy()
-        recognizer = null
+        ear?.close()
+        ear = null
         tts?.stop()
         tts?.shutdown()
         tts = null

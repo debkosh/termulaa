@@ -182,6 +182,7 @@ class ConnectViewModel(private val graph: AppGraph) : ViewModel() {
         is MemdError.SignedOut -> "Sign-in failed"
         MemdError.NoServer -> "Enter a server URL"
         is MemdError.BadPayload -> "Unexpected response from the server"
+        is MemdError.Said -> e.reason
     }
 }
 
@@ -198,6 +199,7 @@ internal fun describePairError(e: MemdError): String = when (e) {
     is MemdError.SignedOut -> "Pairing failed — get a fresh code from your dashboard"
     MemdError.NoServer -> "Enter a server URL"
     is MemdError.BadPayload -> "Unexpected response from the server"
+    is MemdError.Said -> e.reason
 }
 
 /** "Google Pixel 8" etc., trimmed to the contract's 64-char label cap. */

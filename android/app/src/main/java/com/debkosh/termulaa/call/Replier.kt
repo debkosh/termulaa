@@ -2,8 +2,10 @@ package com.debkosh.termulaa.call
 
 import com.debkosh.termulaa.net.AgentsResult
 import com.debkosh.termulaa.net.MemdClient
+import com.debkosh.termulaa.net.MemdError
 import com.debkosh.termulaa.net.Outcome
 import com.debkosh.termulaa.push.Address
+import java.io.IOException
 
 /**
  * Answers a session: types the words into its tmux pane on its machine,
@@ -12,7 +14,7 @@ import com.debkosh.termulaa.push.Address
  */
 class Replier(private val client: MemdClient) {
 
-    private val urls = HashMap<String, String>()
+    private val urls = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     /** Null when typed, else why not, said so he can hear it. */
     suspend fun send(to: Address, text: String): String? {
@@ -26,6 +28,24 @@ class Replier(private val client: MemdClient) {
                 if (again != null && again != url && client.typeInto(again, to.pane, text) is Outcome.Ok) null
                 else "could not reach the session"
             }
+        }
+    }
+
+    /** Has [machine] transcribe one recording with Whisper (POST api/transcribe). */
+    suspend fun transcribe(machine: String, wav: ByteArray): Result<String> {
+        var url = urls[machine] ?: lookUp(machine) ?: return Result.failure(IOException("$machine is not connected"))
+        var out = client.transcribe(url, wav)
+        if (out is Outcome.Err && out.error !is MemdError.Said) {
+            urls.remove(machine)
+            val again = lookUp(machine)
+            if (again != null && again != url) {
+                url = again
+                out = client.transcribe(url, wav)
+            }
+        }
+        return when (out) {
+            is Outcome.Ok -> Result.success(out.value)
+            is Outcome.Err -> Result.failure(IOException((out.error as? MemdError.Said)?.reason ?: "$machine could not transcribe it"))
         }
     }
 
