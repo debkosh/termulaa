@@ -26,13 +26,31 @@ session carries on the conversation while he is away from the screen.
   not know one exists until he answers.
 - **Open mic, no push-to-talk.** While the call is up the phone listens; a
   pause ends what he said. Call audio mode, so the echo is cancelled.
-- **Send first, then read back.** His words go to the session at once, and
-  the phone says what it sent ("sent: yes, but ask ux first") while the
-  session works, so the read-back fills the wait and a mishearing is caught.
+- **Send at once; the app says what is happening.** His words go to the
+  session straight away. The app itself says what is going on ("sent",
+  "working"), behind a setting. The session does not repeat back what he
+  said; that is extra work.
 - **In a call, the session never runs anything longer than about a
   minute.** Longer work goes to a background agent, and the session says so
   ("I've asked an agent to research this"), then stays in the conversation.
   He continues, or says bye.
+
+## The model: a developer on his team calling him
+
+- **Ringing** shows the session's name and project. He answers or declines;
+  a missed call leaves a voicemail, which is the notification, and the
+  session waits.
+- **Short work** (under a minute): the session puts him on hold, checks,
+  and comes back.
+- **Long work**: a background agent does it, and the session says so. When
+  it finishes, the session sends a notification as always; his ring settings
+  decide whether that rings as a call. Sessions only ever notify.
+- **Ending**: either side says bye. After a long silence, "are you still
+  there?", then hang up.
+- **A second caller** while he is on a call: a beep and its name (call
+  waiting); he switches or lets it go to voicemail.
+- **Call log**: each call shows in that session's conversation, with the
+  transcript.
 
 ## The shape
 
