@@ -106,6 +106,9 @@ Plain JSON, age-encrypted, then base64, posted as the body (well under ntfy's
   opens the Claude app on it.
 - `key`: defaults to `from`. A newer message with the same key replaces the
   old notification (Android notification tag).
+- `machine`, `pane`: where to answer it, filled in by `termulaa notify`
+  (the agent's label and `$TMUX_PANE`). The app types replies there; see
+  docs/call.md.
 - Cancel: `{"v":1,"cancel":"<key>"}` removes that notification.
 
 ## The sender: `termulaa notify`

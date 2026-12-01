@@ -250,6 +250,9 @@ func registerRoutes(mux *http.ServeMux, mgr *SessionManager, cfg *FullConfig) {
 		w.WriteHeader(http.StatusOK)
 	})
 
+	// REST API — answer a session from the phone (typein.go)
+	mux.HandleFunc("POST /api/type", handleType)
+
 	// REST API — Settings
 	mux.HandleFunc("GET /api/settings", func(w http.ResponseWriter, r *http.Request) {
 		jsonResponse(w, cfg)

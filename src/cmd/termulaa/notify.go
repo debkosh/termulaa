@@ -36,6 +36,10 @@ type notifyMessage struct {
 	Link   string `json:"link,omitempty"`
 	Key    string `json:"key,omitempty"`
 	Cancel string `json:"cancel,omitempty"`
+	// Machine and Pane say where to answer: the termulaa agent's label and
+	// the sender's tmux pane, which the app types a reply into (docs/call.md).
+	Machine string `json:"machine,omitempty"`
+	Pane    string `json:"pane,omitempty"`
 }
 
 // The limits keep the base64 ciphertext well under ntfy's 4096-byte message
@@ -156,6 +160,18 @@ func defaultFrom() string {
 	return h
 }
 
+// machineLabel is this machine's name on the rendezvous, as the tunnel
+// gives it: the saved label, else the host name.
+func machineLabel() string {
+	if l := strings.TrimSpace(loadRCState().Label); l != "" {
+		return l
+	}
+	if h, err := os.Hostname(); err == nil && h != "" {
+		return h
+	}
+	return "termulaa"
+}
+
 // clipBytes cuts s to at most n bytes on a character boundary.
 func clipBytes(s string, n int) string {
 	if len(s) <= n {
@@ -215,6 +231,8 @@ func runNotify(args []string, stdout, stderr io.Writer) int {
 		if m.Key == "" {
 			m.Key = m.From
 		}
+		m.Machine = machineLabel()
+		m.Pane = os.Getenv("TMUX_PANE")
 	default:
 		fmt.Fprint(stderr, helpFor("notify"))
 		return exitUsage
