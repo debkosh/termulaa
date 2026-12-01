@@ -33,6 +33,8 @@ interface EarHost {
     fun mayListen(): Boolean
     /** Something to say in the app's voice: why a sentence was lost. */
     fun trouble(line: String)
+    /** How loud the microphone is, in dBFS, a few times a second (recording engines only). */
+    fun level(db: Double) {}
 }
 
 /** The call's listening half; [CallVoice] starts and pauses it around speech. Main thread. */
@@ -186,6 +188,8 @@ class RecordingEar(
     private fun loop(r: AudioRecord, endpointer: Endpointer) {
         val vad = EnergyVad()
         var why = "it stopped"
+        var loudest = -100.0
+        var frames = 0
         try {
             r.startRecording()
             if (r.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
@@ -204,6 +208,12 @@ class RecordingEar(
                     got += n
                 }
                 if (got < FRAME) break
+                loudest = maxOf(loudest, EnergyVad.level(frame))
+                if (++frames % LEVEL_FRAMES == 0) {
+                    val db = loudest
+                    main.post { host.level(db) }
+                    loudest = -100.0
+                }
                 handle(endpointer.push(frame, vad.isSpeech(frame)))
             }
         } catch (e: Exception) {
@@ -288,6 +298,8 @@ class RecordingEar(
     companion object {
         private const val TAG = "termulaa"
         const val FRAME_MILLIS = 30
+        /** The level is reported every 150 ms. */
+        private const val LEVEL_FRAMES = 5
         const val FRAME = Wav.RATE * FRAME_MILLIS / 1000
     }
 }

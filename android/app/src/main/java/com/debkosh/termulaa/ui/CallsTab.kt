@@ -349,6 +349,14 @@ private fun RecognitionCard(machine: String?) {
                     Text(test.doing, color = Palette.Amber, style = MaterialTheme.typography.bodySmall)
                 }
             }
+            if (test.level != null || test.loudest != null) {
+                // What the microphone gives: speech should reach about -45 dB; -100 is silence.
+                Text(
+                    "Microphone: ${test.level?.let { "%.0f dB now, ".format(it) } ?: ""}loudest ${"%.0f".format(test.loudest ?: -100.0)} dB",
+                    color = Palette.Dim, style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 2.dp).testTag("mic-level"),
+                )
+            }
             test.lines.forEach { l ->
                 Text(
                     "${l.engine}${l.millis?.let { " (${"%.1f".format(it / 1000f)} s)" } ?: ""}: ${l.text}",

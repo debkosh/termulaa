@@ -20,7 +20,14 @@ import kotlinx.coroutines.withTimeoutOrNull
 class RecognitionTest(private val context: Context, private val ears: Ears) {
 
     data class Line(val engine: String, val text: String, val millis: Long? = null)
-    data class Status(val running: Boolean = false, val doing: String = "", val lines: List<Line> = emptyList())
+    data class Status(
+        val running: Boolean = false,
+        val doing: String = "",
+        val lines: List<Line> = emptyList(),
+        /** The microphone's level now and the loudest so far, in dBFS, while recording. */
+        val level: Double? = null,
+        val loudest: Double? = null,
+    )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val _status = MutableStateFlow(Status())
@@ -37,7 +44,7 @@ class RecognitionTest(private val context: Context, private val ears: Ears) {
             } finally {
                 ear?.close()
                 ear = null
-                _status.value = _status.value.copy(running = false, doing = "")
+                _status.value = _status.value.copy(running = false, doing = "", level = null)
             }
         }
     }
@@ -53,6 +60,10 @@ class RecognitionTest(private val context: Context, private val ears: Ears) {
         }
         override fun mayListen() = true
         override fun trouble(line: String) = onTrouble(line)
+        override fun level(db: Double) {
+            val s = _status.value
+            _status.value = s.copy(level = db, loudest = maxOf(db, s.loudest ?: -100.0))
+        }
     }
 
     private suspend fun live(r: Recognition) {
@@ -73,7 +84,8 @@ class RecognitionTest(private val context: Context, private val ears: Ears) {
         val sentence = withTimeoutOrNull(LISTEN_MILLIS) { pcm.await() }
         ear?.close()
         ear = null
-        if (sentence == null) return add(Line("Microphone", "nothing heard"))
+        if (sentence == null) return add(Line("Microphone",
+            "nothing heard; the loudest sound was ${"%.0f".format(_status.value.loudest ?: -100.0)} dB"))
         val engines = listOf(chosen) + Recognition.entries.filter { it.records && it != chosen }
         for (r in engines) {
             val t = ears.transcriber(r, machine)
