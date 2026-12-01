@@ -124,6 +124,12 @@ fun TermulaaNav(
             NotificationPermissionRequest()
             PollWhileResumed(vm)
 
+            val callState by graph.calls.state.collectAsState()
+            val callSession: (String) -> Unit = { sender ->
+                val err = graph.calls.call(sender)
+                if (err != null) scope.launch { snackbar.showSnackbar(err) }
+                else context.startActivity(android.content.Intent(context, com.debkosh.termulaa.call.CallActivity::class.java))
+            }
             MachinesScreen(
                 state = state,
                 snackbarHostState = snackbar,
@@ -153,7 +159,12 @@ fun TermulaaNav(
                     val base = graph.currentBase() ?: return@MachinesScreen
                     openUrl(context, Urls.join(base, "/#/termulaa"))
                 },
-                notifications = { NotificationsList(state.nowMillis) },
+                notifications = { NotificationsList(state.nowMillis, onCall = callSession) },
+                calls = { CallsTab(state.nowMillis, onCall = callSession) },
+                availability = if (graph.pushStore.enabled) {
+                    if (callState != null || graph.pushStore.availability != com.debkosh.termulaa.push.PushStore.Availability.OFF)
+                        "Available" else "Not available"
+                } else null,
             )
         }
 

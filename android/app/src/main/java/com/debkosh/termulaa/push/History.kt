@@ -22,18 +22,35 @@ data class HistoryEntry(
     val taken: Boolean = false,
     /** Seen in the app, in its conversation. */
     val read: Boolean = false,
+    /** Where to answer it: the sender's machine and tmux pane (docs/call.md). */
+    val machine: String = "",
+    val pane: String = "",
+    /** [MSG] from the session, [MINE] his answer, [CALL] a call in the log. */
+    val kind: String = MSG,
 ) {
     /** Who it is from, as a conversation is named. */
     val sender: String get() = from.ifBlank { "termulaa" }
+
+    companion object {
+        const val MSG = "msg"
+        const val MINE = "mine"
+        const val CALL = "call"
+    }
 }
 
 /** One sender's messages, newest first: a session is one person. */
 data class Conversation(val sender: String, val entries: List<HistoryEntry>) {
     val latest: HistoryEntry get() = entries.first()
-    val unread: Int get() = entries.count { !it.read && !it.taken }
+    val unread: Int get() = entries.count { !it.read && !it.taken && it.kind == HistoryEntry.MSG }
     /** The newest link, which opens the session. */
     val link: String get() = entries.firstOrNull { it.link.isNotEmpty() }?.link ?: ""
+    /** Where an answer goes, from its newest message that says; null when none does. */
+    val address: Address? get() = entries.firstOrNull { it.pane.isNotEmpty() && it.machine.isNotEmpty() }
+        ?.let { Address(it.machine, it.pane) }
 }
+
+/** A session's machine (its label on the server) and tmux pane. */
+data class Address(val machine: String, val pane: String)
 
 /**
  * The last [MAX] notifications, newest first, in a file in the app's
@@ -67,7 +84,14 @@ class History(private val file: File) {
 
     /** A sender's messages still standing (not taken back), newest first. */
     fun recent(sender: String, limit: Int): List<HistoryEntry> =
-        _entries.value.filter { it.sender == sender && !it.taken }.take(limit)
+        _entries.value.filter { it.sender == sender && !it.taken && it.kind == HistoryEntry.MSG }.take(limit)
+
+    /** A sender's conversation now, or null. */
+    fun conversation(sender: String): Conversation? =
+        _entries.value.filter { it.sender == sender }.takeIf { it.isNotEmpty() }?.let { Conversation(sender, it) }
+
+    /** The calls in the log, newest first. */
+    fun calls(): List<HistoryEntry> = _entries.value.filter { it.kind == HistoryEntry.CALL }
 
     @Synchronized
     fun clear() = save(emptyList())

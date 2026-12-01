@@ -24,6 +24,9 @@ data class PushMessage(
     val link: String? = null,
     val key: String? = null,
     val cancel: String? = null,
+    /** Where to answer: the sender's machine (its rendezvous label) and tmux pane. */
+    val machine: String? = null,
+    val pane: String? = null,
 )
 
 /** One line of ntfy's subscribe stream (WebSocket frame or JSON poll line). */

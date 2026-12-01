@@ -1,0 +1,383 @@
+package com.debkosh.termulaa.call
+
+import android.Manifest
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.telecom.CallAudioState
+import android.telecom.DisconnectCause
+import android.telecom.TelecomManager
+import androidx.core.content.ContextCompat
+import com.debkosh.termulaa.push.Address
+import com.debkosh.termulaa.push.Avatar
+import com.debkosh.termulaa.push.History
+import com.debkosh.termulaa.push.HistoryEntry
+import com.debkosh.termulaa.push.PushMessage
+import com.debkosh.termulaa.push.PushStore
+import com.debkosh.termulaa.push.Speaker
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** One line said in a call: by the session, or by him. */
+data class CallLine(val mine: Boolean, val text: String)
+
+data class CallState(
+    val sender: String,
+    val outgoing: Boolean,
+    val ringing: Boolean,
+    /** Epoch millis it connected; 0 while ringing. */
+    val since: Long = 0,
+    val lines: List<CallLine> = emptyList(),
+    val muted: Boolean = false,
+    val onSpeaker: Boolean = false,
+    /** He is talking right now. */
+    val hearing: Boolean = false,
+    /** What the app is doing, shown under the name. */
+    val doing: String = "",
+)
+
+/**
+ * Session calls (docs/call.md). Sessions only notify; his availability turns
+ * a notification into a call, which rings (or connects by itself). Once up,
+ * the message is said, the phone listens, and what he says is typed into the
+ * session's terminal. The session answers with notifications, said in the
+ * call. Either side ends it with a bye. One call at a time: another session's
+ * message while he is on a call stays a notification. Main thread only,
+ * except [offer].
+ */
+class Calls(
+    private val context: Context,
+    private val store: PushStore,
+    private val history: History,
+    private val replier: Replier,
+    private val speaker: Speaker,
+    /** Shows a message as an ordinary notification: missed, declined, or a call Android refused. */
+    private val voicemail: (PushMessage) -> Unit,
+) {
+    private val main = Handler(Looper.getMainLooper())
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val telecom = context.getSystemService(Context.TELECOM_SERVICE) as TelecomManager
+    private val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    private val ui = CallNotifications(context)
+
+    private val _state = MutableStateFlow<CallState?>(null)
+    val state: StateFlow<CallState?> = _state
+
+    private var connection: CallConnectionService.SessionConnection? = null
+    private var message: PushMessage? = null
+    private var address: Address? = null
+    private var voice: CallVoice? = null
+
+    val inCall: Boolean get() = _state.value != null
+
+    /**
+     * Takes [m] if a call is the way to give it: said in the call that is up
+     * with its sender, or rung as a new call. False leaves it a notification.
+     * Any thread.
+     */
+    fun offer(m: PushMessage, fresh: Boolean): Boolean {
+        val sender = m.from?.takeIf { it.isNotBlank() } ?: "termulaa"
+        val now = _state.value
+        if (now != null) {
+            if (now.sender != sender || now.ringing) return false
+            main.post { deliver(m) }
+            return true
+        }
+        if (!fresh || !wants(m)) return false
+        val to = Address(m.machine!!, m.pane!!)
+        main.post { ring(sender, m, to) }
+        return true
+    }
+
+    /** Whether [m] should ring now: he is available for its level, and nothing stops a call. */
+    fun wants(m: PushMessage): Boolean =
+        store.availability != PushStore.Availability.OFF &&
+            store.callsLevel(m.level) &&
+            !m.machine.isNullOrEmpty() && !m.pane.isNullOrEmpty() &&
+            (store.callAlways || speaker.earphones()) &&
+            nm.currentInterruptionFilter <= NotificationManager.INTERRUPTION_FILTER_ALL &&
+            canListen() && permitted()
+
+    fun canListen(): Boolean =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    private fun permitted(): Boolean = try {
+        CallConnectionService.register(context)
+        telecom.isIncomingCallPermitted(CallConnectionService.handle(context))
+    } catch (_: Exception) {
+        false
+    }
+
+    private fun ring(sender: String, m: PushMessage, to: Address) {
+        if (_state.value != null) return voicemail(m)
+        message = m
+        address = to
+        _state.value = CallState(sender, outgoing = false, ringing = true, doing = "Ringing")
+        try {
+            telecom.addNewIncomingCall(CallConnectionService.handle(context), Bundle().apply {
+                putParcelable(TelecomManager.EXTRA_INCOMING_CALL_ADDRESS, CallConnectionService.address(sender))
+            })
+        } catch (_: Exception) {
+            return failed()
+        }
+        main.postDelayed(ringTimeout, RING_MILLIS)
+    }
+
+    /**
+     * Calls a session: he starts it, from its conversation. A self-managed
+     * account needs MANAGE_OWN_CALLS (granted at install), not CALL_PHONE.
+     */
+    @android.annotation.SuppressLint("MissingPermission")
+    fun call(sender: String): String? {
+        if (_state.value != null) return "Already in a call"
+        if (!canListen()) return "Allow the microphone first"
+        val to = history.conversation(sender)?.address ?: return "This session has not said where to reach it"
+        address = to
+        message = null
+        _state.value = CallState(sender, outgoing = true, ringing = true, doing = "Calling")
+        return try {
+            CallConnectionService.register(context)
+            telecom.placeCall(CallConnectionService.address(sender), Bundle().apply {
+                putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, CallConnectionService.handle(context))
+            })
+            null
+        } catch (e: Exception) {
+            _state.value = null
+            "Android refused the call"
+        }
+    }
+
+    // ── Android's side (CallConnectionService) ─────────────────────────────
+
+    fun connected(c: CallConnectionService.SessionConnection, outgoing: Boolean) {
+        val s = _state.value ?: run {
+            c.end(DisconnectCause.CANCELED)
+            return
+        }
+        connection = c
+        c.setAddress(CallConnectionService.address(s.sender), TelecomManager.PRESENTATION_ALLOWED)
+        c.setCallerDisplayName(Avatar.name(s.sender), TelecomManager.PRESENTATION_ALLOWED)
+        if (outgoing) {
+            c.setActive()
+            begin()
+        } else if (store.availability == PushStore.Availability.CONNECT) {
+            main.post { answer(); openScreen() }
+        }
+    }
+
+    fun failed() {
+        main.removeCallbacks(ringTimeout)
+        val m = message
+        clear()
+        if (m != null) voicemail(m)
+    }
+
+    fun showRinging() {
+        val s = _state.value ?: return
+        ui.ringing(s.sender)
+    }
+
+    fun answer() {
+        val s = _state.value ?: return
+        if (!s.ringing || s.outgoing) return
+        main.removeCallbacks(ringTimeout)
+        ui.stopRinging()
+        connection?.setActive()
+        begin()
+    }
+
+    fun decline() {
+        val s = _state.value ?: return
+        if (!s.ringing) return hangUp()
+        main.removeCallbacks(ringTimeout)
+        connection?.end(DisconnectCause.REJECTED)
+        missed("Declined call")
+    }
+
+    private val ringTimeout = Runnable {
+        connection?.end(DisconnectCause.MISSED)
+        missed("Missed call")
+    }
+
+    private fun missed(what: String) {
+        val s = _state.value
+        val m = message
+        ui.stopRinging()
+        clear()
+        if (s != null) log(s.sender, what)
+        if (m != null) voicemail(m)
+    }
+
+    fun audioChanged(state: CallAudioState?) {
+        val s = _state.value ?: return
+        _state.value = s.copy(onSpeaker = state?.route == CallAudioState.ROUTE_SPEAKER, muted = state?.isMuted ?: s.muted)
+    }
+
+    // ── the call ───────────────────────────────────────────────────────────
+
+    private fun begin() {
+        val s = _state.value ?: return
+        _state.value = s.copy(ringing = false, since = System.currentTimeMillis(), doing = "Connected")
+        CallService.start(context)
+        if (!speaker.earphones()) {
+            @Suppress("DEPRECATION")
+            connection?.setAudioRoute(CallAudioState.ROUTE_SPEAKER)
+        }
+        speaker.stop()
+        val v = CallVoice(context, store, heard = ::heard, hearing = { h -> update { it.copy(hearing = h) } })
+        voice = v
+        v.start()
+        history.markRead(s.sender)
+        if (s.outgoing) {
+            type("[call] Sudipta is calling you from his phone. Tell him where things stand. " + RULES)
+            if (store.callNarrate) v.say("Calling ${Avatar.name(s.sender)}.")
+        } else {
+            type("[call] Sudipta answered your notification by phone. " + RULES)
+            message?.let { m -> say(Speaker.line(Avatar.name(s.sender), m.title ?: "", m.body, withBody = true)) }
+        }
+        quiet()
+    }
+
+    private fun deliver(m: PushMessage) {
+        val s = _state.value ?: return voicemail(m)
+        history.markRead(s.sender)
+        val text = listOfNotNull(m.title, m.body?.takeIf { it.isNotBlank() }).joinToString(". ")
+        say(Speaker.speakable(text))
+        quiet()
+    }
+
+    private fun say(text: String) {
+        update { it.copy(lines = it.lines + CallLine(false, text), doing = "") }
+        voice?.say(text)
+    }
+
+    private fun heard(text: String) {
+        val s = _state.value ?: return
+        quiet()
+        if (BYE.matches(text.lowercase().trim())) {
+            update { it.copy(lines = it.lines + CallLine(true, text)) }
+            voice?.say("Bye.")
+            main.postDelayed({ hangUp() }, 1500)
+            return
+        }
+        update { it.copy(lines = it.lines + CallLine(true, text), doing = "Sending") }
+        val now = System.currentTimeMillis()
+        history.add(HistoryEntry(id = "mine-$now", at = now / 1000, level = "info", from = s.sender,
+            title = text, read = true, kind = HistoryEntry.MINE))
+        scope.launch {
+            val err = send("[voice] $text")
+            update { it.copy(doing = if (err == null) "Sent" else "Not sent: $err") }
+            if (err != null) voice?.say("Not sent: $err.")
+            else if (store.callNarrate) voice?.say("Sent.")
+        }
+    }
+
+    private fun type(line: String) {
+        scope.launch {
+            val err = send(line)
+            if (err != null) {
+                update { it.copy(doing = "Not sent: $err") }
+                voice?.say("I could not reach the session: $err.")
+            }
+        }
+    }
+
+    private suspend fun send(text: String): String? {
+        val to = address ?: return "nowhere to send it"
+        return withContext(Dispatchers.IO) { replier.send(to, text) }
+    }
+
+    fun toggleMute() {
+        val s = _state.value ?: return
+        val muted = !s.muted
+        voice?.muted = muted
+        update { it.copy(muted = muted) }
+    }
+
+    @Suppress("DEPRECATION")
+    fun toggleSpeaker() {
+        val s = _state.value ?: return
+        connection?.setAudioRoute(if (s.onSpeaker) CallAudioState.ROUTE_WIRED_OR_EARPIECE else CallAudioState.ROUTE_SPEAKER)
+        update { it.copy(onSpeaker = !s.onSpeaker) }
+    }
+
+    /** Ends the call, from either side; a ringing call is declined. */
+    fun hangUp() {
+        val s = _state.value ?: return
+        if (s.ringing && !s.outgoing) return decline()
+        main.removeCallbacks(ringTimeout)
+        if (!s.ringing) {
+            type("[call ended] Sudipta hung up; he is not listening any more.")
+            val mins = ((System.currentTimeMillis() - s.since) / 60_000).toInt()
+            log(s.sender, (if (s.outgoing) "Outgoing call" else "Incoming call") +
+                if (mins < 1) ", under a minute" else ", $mins min")
+        }
+        connection?.end(DisconnectCause.LOCAL)
+        clear()
+    }
+
+    private fun clear() {
+        main.removeCallbacks(silence)
+        main.removeCallbacks(stillThere)
+        voice?.stop()
+        voice = null
+        ui.stopRinging()
+        CallService.stop(context)
+        connection = null
+        message = null
+        _state.value = null
+    }
+
+    private fun log(sender: String, what: String) {
+        val now = System.currentTimeMillis()
+        history.add(HistoryEntry(id = "call-$now", at = now / 1000, level = "info", from = sender,
+            title = what, read = true, kind = HistoryEntry.CALL))
+    }
+
+    // Two minutes with nothing said by either side: "are you still there?",
+    // then half a minute more and it hangs up, as a person would.
+    private val silence = Runnable {
+        voice?.say("Are you still there?")
+        main.postDelayed(stillThere, 30_000)
+    }
+    private val stillThere = Runnable { hangUp() }
+
+    private fun quiet() {
+        main.removeCallbacks(silence)
+        main.removeCallbacks(stillThere)
+        main.postDelayed(silence, 120_000)
+    }
+
+    private fun openScreen() {
+        // Over other apps is allowed when he gave "Display over other apps".
+        if (!Settings.canDrawOverlays(context)) return
+        try {
+            context.startActivity(Intent(context, CallActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Exception) {
+        }
+    }
+
+    private inline fun update(f: (CallState) -> CallState) {
+        _state.value?.let { _state.value = f(it) }
+    }
+
+    companion object {
+        const val RING_MILLIS = 30_000L
+        private val BYE = Regex("^(ok(ay)?,? )?(bye|bye bye|goodbye|good bye|hang up|that's all|that is all)( for now| now)?[.!]?$")
+        private const val RULES = "He is listening, not looking. Until [call ended]: answer him only with " +
+            "bin/notify info and a sentence or two, which the phone says in the call; never run anything " +
+            "yourself that takes more than about a minute (hand it to a background agent and say so); and " +
+            "stay available. His words arrive starting with [voice] and may be misheard. " +
+            "See Phone calls in your instructions."
+    }
+}

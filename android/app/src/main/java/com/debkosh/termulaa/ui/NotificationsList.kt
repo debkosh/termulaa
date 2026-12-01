@@ -21,6 +21,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.testTag
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -60,7 +72,7 @@ import java.util.Date
  * opens that sender's messages.
  */
 @Composable
-fun NotificationsList(nowMillis: Long) {
+fun NotificationsList(nowMillis: Long, onCall: (String) -> Unit = {}) {
     val context = LocalContext.current
     val graph = AppGraph.get(context)
     val entries by graph.pushHistory.entries.collectAsState()
@@ -70,7 +82,7 @@ fun NotificationsList(nowMillis: Long) {
     val selected = open?.let { s -> conversations.firstOrNull { it.sender == s } }
     if (selected != null) {
         BackHandler { open = null }
-        Thread(selected, nowMillis, onBack = { open = null })
+        Thread(selected, nowMillis, onBack = { open = null }, onCall = { onCall(selected.sender) })
         return
     }
 
@@ -82,7 +94,7 @@ fun NotificationsList(nowMillis: Long) {
             item(key = "empty") {
                 Text(
                     if (graph.pushStore.enabled) {
-                        "No notifications yet. Each session that sends one appears here, like a contact."
+                        "No chats yet. Each session that sends a notification appears here, like a contact."
                     } else {
                         "Session notifications are off. Turn them on in Settings > Notifications."
                     },
@@ -111,19 +123,13 @@ fun NotificationsList(nowMillis: Long) {
 }
 
 @Composable
-private fun AvatarImage(sender: String, size: Int) {
-    val bitmap = remember(sender) { Avatar.bitmap(sender, size * 3).asImageBitmap() }
-    Image(bitmap, contentDescription = null, modifier = Modifier.size(size.dp))
-}
-
-@Composable
 private fun ConversationRow(c: Conversation, nowMillis: Long, onTap: () -> Unit) {
     val latest = c.latest
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().clickable(onClick = onTap).padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
-        AvatarImage(c.sender, 44)
+        Avatar(c.sender, 44)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -139,8 +145,8 @@ private fun ConversationRow(c: Conversation, nowMillis: Long, onTap: () -> Unit)
                     style = MaterialTheme.typography.labelSmall)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                LevelDot(latest.level)
-                Text(latest.title, color = if (c.unread > 0) Palette.Text else Palette.Dim,
+                if (latest.kind == HistoryEntry.MSG) LevelDot(latest.level)
+                Text(preview(latest), color = if (c.unread > 0) Palette.Text else Palette.Dim,
                     style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     textDecoration = if (latest.taken) TextDecoration.LineThrough else null,
                     modifier = Modifier.weight(1f))
@@ -156,6 +162,12 @@ private fun ConversationRow(c: Conversation, nowMillis: Long, onTap: () -> Unit)
     }
 }
 
+private fun preview(e: HistoryEntry): String = when (e.kind) {
+    HistoryEntry.MINE -> "You: ${e.title}"
+    HistoryEntry.CALL -> "☎ ${e.title}"
+    else -> e.title
+}
+
 @Composable
 private fun LevelDot(level: String) {
     if (level == "info") return
@@ -168,19 +180,24 @@ private fun levelColor(level: String): Color = when (level) {
     else -> Palette.Green
 }
 
-/** One sender's messages, oldest at the top, like a chat. */
+/** One sender's messages, oldest at the top, like a chat; his answers on the right. */
 @Composable
-private fun Thread(c: Conversation, nowMillis: Long, onBack: () -> Unit) {
+private fun Thread(c: Conversation, nowMillis: Long, onBack: () -> Unit, onCall: () -> Unit) {
     val context = LocalContext.current
     val graph = AppGraph.get(context)
+    val scope = rememberCoroutineScope()
+    var draft by rememberSaveable(c.sender) { mutableStateOf("") }
+    var problem by remember(c.sender) { mutableStateOf<String?>(null) }
+    var sending by remember(c.sender) { mutableStateOf(false) }
+    val address = c.address
     LaunchedEffect(c.sender, c.entries.size) { graph.pushHistory.markRead(c.sender) }
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().imePadding()) {
         Row(verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().padding(end = 8.dp)) {
+            modifier = Modifier.fillMaxWidth().padding(end = 4.dp)) {
             IconButton(onClick = onBack) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Palette.Dim)
             }
-            AvatarImage(c.sender, 32)
+            Avatar(c.sender, 32)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(Avatar.name(c.sender), color = Palette.Text, style = MaterialTheme.typography.titleSmall,
@@ -189,8 +206,22 @@ private fun Thread(c: Conversation, nowMillis: Long, onBack: () -> Unit) {
                     Text(it, color = Palette.Dim, style = MaterialTheme.typography.labelSmall)
                 }
             }
-            if (c.link.startsWith("https://")) {
-                TextButton(onClick = { openUrl(context, c.link) }) { Text("Open session", color = Palette.Green) }
+            if (address != null) {
+                IconButton(onClick = onCall, modifier = Modifier.testTag("thread-call")) {
+                    Icon(Icons.Default.Call, "Call", tint = Palette.Green)
+                }
+            }
+            var menu by remember { mutableStateOf(false) }
+            Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "More", tint = Palette.Dim) }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    if (c.link.startsWith("https://")) {
+                        DropdownMenuItem(text = { Text("Open session") },
+                            onClick = { menu = false; openUrl(context, c.link) })
+                    }
+                    DropdownMenuItem(text = { Text("Clear this chat") },
+                        onClick = { menu = false; graph.pushHistory.clear(c.sender); onBack() })
+                }
             }
         }
         LazyColumn(
@@ -199,12 +230,77 @@ private fun Thread(c: Conversation, nowMillis: Long, onBack: () -> Unit) {
             contentPadding = PaddingValues(16.dp),
             reverseLayout = true,
         ) {
-            items(c.entries, key = { it.id }) { e -> Bubble(e, nowMillis) }
+            items(c.entries, key = { it.id }) { e ->
+                when (e.kind) {
+                    HistoryEntry.MINE -> Mine(e, nowMillis)
+                    HistoryEntry.CALL -> CallMark(e, nowMillis)
+                    else -> Bubble(e, nowMillis)
+                }
+            }
         }
-        TextButton(onClick = { graph.pushHistory.clear(c.sender); onBack() },
-            modifier = Modifier.align(Alignment.CenterHorizontally)) {
-            Text("Clear this conversation", color = Palette.Dim)
+        problem?.let {
+            Text(it, color = Palette.Amber, style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(horizontal = 16.dp))
         }
+        if (address == null) {
+            Text("This session has not said where to reach it, so it can only be read here.",
+                color = Palette.Dim, style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(16.dp))
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, bottom = 8.dp)) {
+                OutlinedTextField(
+                    value = draft, onValueChange = { draft = it; problem = null },
+                    placeholder = { Text("Message", color = Palette.Dim) },
+                    shape = RoundedCornerShape(24.dp), maxLines = 4,
+                    modifier = Modifier.weight(1f).testTag("reply"),
+                )
+                IconButton(
+                    enabled = draft.isNotBlank() && !sending,
+                    onClick = {
+                        val text = draft.trim()
+                        sending = true
+                        scope.launch {
+                            val err = withContext(Dispatchers.IO) { graph.replier.send(address, "[phone] $text") }
+                            sending = false
+                            if (err == null) {
+                                val now = System.currentTimeMillis()
+                                graph.pushHistory.add(HistoryEntry(id = "mine-$now", at = now / 1000, level = "info",
+                                    from = c.sender, title = text, read = true, kind = HistoryEntry.MINE))
+                                draft = ""
+                            } else problem = "Not sent: $err"
+                        }
+                    },
+                    modifier = Modifier.testTag("send"),
+                ) { Icon(Icons.AutoMirrored.Filled.Send, "Send", tint = if (draft.isNotBlank()) Palette.Green else Palette.Dim) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Mine(e: HistoryEntry, nowMillis: Long) {
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+        Column(
+            Modifier.fillMaxWidth(0.85f)
+                .background(Palette.Green.copy(alpha = 0.18f), RoundedCornerShape(14.dp, 4.dp, 14.dp, 14.dp))
+                .padding(12.dp),
+            horizontalAlignment = Alignment.End,
+        ) {
+            Text(e.title, color = Palette.Text, style = MaterialTheme.typography.bodyMedium)
+            Text(whenText(e.at * 1000, nowMillis), color = Palette.Dim, style = MaterialTheme.typography.labelSmall)
+        }
+    }
+}
+
+@Composable
+private fun CallMark(e: HistoryEntry, nowMillis: Long) {
+    val missed = e.title.startsWith("Missed") || e.title.startsWith("Declined")
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Text("☎ ${e.title} · ${whenText(e.at * 1000, nowMillis)}",
+            color = if (missed) Palette.Red else Palette.Dim, style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.background(Palette.Surface, RoundedCornerShape(10.dp))
+                .padding(horizontal = 10.dp, vertical = 4.dp))
     }
 }
 
@@ -212,7 +308,7 @@ private fun Thread(c: Conversation, nowMillis: Long, onBack: () -> Unit) {
 private fun Bubble(e: HistoryEntry, nowMillis: Long) {
     val context = LocalContext.current
     Card(
-        modifier = Modifier.fillMaxWidth(0.9f)
+        modifier = Modifier.fillMaxWidth(0.85f)
             .clickable(enabled = e.link.startsWith("https://")) { openUrl(context, e.link) },
         colors = CardDefaults.cardColors(containerColor = Palette.Surface),
         shape = RoundedCornerShape(topStart = 4.dp, topEnd = 14.dp, bottomEnd = 14.dp, bottomStart = 14.dp),
@@ -238,7 +334,7 @@ private fun Bubble(e: HistoryEntry, nowMillis: Long) {
     }
 }
 
-private fun whenText(at: Long, now: Long): String {
+internal fun whenText(at: Long, now: Long): String {
     val mins = (now - at) / 60_000
     return when {
         mins < 1 -> "now"

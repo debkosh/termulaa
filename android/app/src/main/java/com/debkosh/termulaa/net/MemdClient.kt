@@ -273,6 +273,36 @@ class MemdClient(
     }
 
     /**
+     * POST <base><agent.url>api/type: types [text] into the tmux [pane] on that
+     * machine and presses Enter, which is how the phone answers a session
+     * (docs/call.md). One re-auth on a 401, as for reads.
+     */
+    suspend fun typeInto(agentUrl: String, pane: String, text: String): Outcome<Unit> {
+        val base = baseProvider() ?: return Outcome.Err(MemdError.NoServer)
+        val path = if (agentUrl.endsWith("/")) "${agentUrl}api/type" else "$agentUrl/api/type"
+        val url = Urls.join(base, path).toHttpUrlOrNull() ?: return Outcome.Err(MemdError.NoServer)
+        val body = kotlinx.serialization.json.buildJsonObject {
+            put("pane", kotlinx.serialization.json.JsonPrimitive(pane))
+            put("text", kotlinx.serialization.json.JsonPrimitive(text))
+        }.toString()
+        val request = Request.Builder().url(url).post(body.toRequestBody(JSON_TYPE)).build()
+        repeat(2) { attempt ->
+            val code = try {
+                execute(request).use { it.code }
+            } catch (e: IOException) {
+                return Outcome.Err(MemdError.Network(e))
+            }
+            when {
+                code in 200..299 -> return Outcome.Ok(Unit)
+                code == 401 && attempt == 0 && hasAnyAuth() && reAuthOnce() -> {}
+                code == 401 -> return Outcome.Err(MemdError.SignedOut(authNotice))
+                else -> return Outcome.Err(MemdError.Http(code))
+            }
+        }
+        return Outcome.Err(MemdError.SignedOut(authNotice))
+    }
+
+    /**
      * Force a re-auth now (WebView got a 401 on the main frame). Returns true
      * when a fresh cookie was obtained.
      */

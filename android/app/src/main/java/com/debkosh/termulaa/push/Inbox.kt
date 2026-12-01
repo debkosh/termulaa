@@ -16,6 +16,8 @@ class Inbox(
     private val record: (HistoryEntry) -> Unit = {},
     /** Shows it on screen over other apps, when it arrives fresh. */
     private val popup: (PushMessage, Boolean) -> Unit = { _, _ -> },
+    /** Takes it as a call (rung, or said in the call that is up); true when it did. */
+    private val call: (PushMessage, Boolean) -> Boolean = { _, _ -> false },
     private val now: () -> Long = { System.currentTimeMillis() / 1000 },
 ) {
 
@@ -43,11 +45,12 @@ class Inbox(
             "blocker" -> store.speakBlocker
             else -> store.speakInfo
         }
-        val voiced = fresh && wanted && canSpeak(m)
         // Recorded first: the notification shows the sender's recent messages.
         record(HistoryEntry(id = ev.id, at = if (ev.time > 0) ev.time else now(), level = m.level!!,
             from = m.from ?: "", title = m.title!!, body = m.body ?: "", link = m.link ?: "",
-            key = m.key ?: ""))
+            key = m.key ?: "", machine = m.machine ?: "", pane = m.pane ?: ""))
+        if (call(m, fresh)) return "call"
+        val voiced = fresh && wanted && canSpeak(m)
         show(m, voiced)
         if (fresh) popup(m, voiced)
         if (voiced) speak(m)

@@ -84,6 +84,47 @@ class PushStore(private val s: SecretStore) {
         get() = s.get(K_GESTURE) != "0"
         set(v) = s.put(K_GESTURE, if (v) null else "0")
 
+    /**
+     * Whether he takes calls (docs/call.md): sessions only ever notify, and
+     * this decides whether a notification rings, connects by itself, or stays
+     * a notification.
+     */
+    enum class Availability { OFF, RING, CONNECT }
+
+    var availability: Availability
+        get() = s.get(K_AVAILABILITY)?.let { runCatching { Availability.valueOf(it) }.getOrNull() } ?: Availability.OFF
+        set(v) = s.put(K_AVAILABILITY, if (v == Availability.OFF) null else v.name)
+
+    /** Which levels become calls when he is available: decisions and blockers by default. */
+    var callInfo: Boolean
+        get() = s.get(K_CALL_INFO) == "1"
+        set(v) = s.put(K_CALL_INFO, if (v) "1" else null)
+
+    var callDecision: Boolean
+        get() = s.get(K_CALL_DECISION) != "0"
+        set(v) = s.put(K_CALL_DECISION, if (v) null else "0")
+
+    var callBlocker: Boolean
+        get() = s.get(K_CALL_BLOCKER) != "0"
+        set(v) = s.put(K_CALL_BLOCKER, if (v) null else "0")
+
+    /** Ring with no earphones in too (else only with them). */
+    var callAlways: Boolean
+        get() = s.get(K_CALL_ALWAYS) == "1"
+        set(v) = s.put(K_CALL_ALWAYS, if (v) "1" else null)
+
+    /** In a call, the app says what is happening ("sent", "could not reach it"). */
+    var callNarrate: Boolean
+        get() = s.get(K_CALL_NARRATE) != "0"
+        set(v) = s.put(K_CALL_NARRATE, if (v) null else "0")
+
+    fun callsLevel(level: String?): Boolean = when (level) {
+        "decision" -> callDecision
+        "blocker" -> callBlocker
+        "info" -> callInfo
+        else -> false
+    }
+
     var pauseMusic: Boolean
         get() = s.get(K_PAUSE) == "1"
         set(v) = s.put(K_PAUSE, if (v) "1" else null)
@@ -171,5 +212,11 @@ class PushStore(private val s: SecretStore) {
         private const val K_POPUP_SECONDS = "popup_seconds"
         private const val K_GESTURE = "gesture_stop"
         private const val K_SPEAK_BODY = "speak_body"
+        private const val K_AVAILABILITY = "call_availability"
+        private const val K_CALL_INFO = "call_info"
+        private const val K_CALL_DECISION = "call_decision"
+        private const val K_CALL_BLOCKER = "call_blocker"
+        private const val K_CALL_ALWAYS = "call_always"
+        private const val K_CALL_NARRATE = "call_narrate"
     }
 }

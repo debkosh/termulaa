@@ -113,6 +113,13 @@ class AppGraph private constructor(private val context: Context) {
     val speaker by lazy { Speaker(context, pushStore) }
     val pushHistory by lazy { History(java.io.File(context.noBackupFilesDir, "notifications.json")) }
     val popup by lazy { Popup(context, pushStore) }
+    val replier by lazy { com.debkosh.termulaa.call.Replier(client) }
+    val calls by lazy {
+        com.debkosh.termulaa.call.Calls(context, pushStore, pushHistory, replier, speaker) { m ->
+            val sender = m.from?.takeIf { it.isNotBlank() } ?: "termulaa"
+            pushNotifier.show(m, false, pushHistory.recent(sender, PushNotifier.RECENT))
+        }
+    }
     val pushInbox by lazy {
         Inbox(
             store = pushStore,
@@ -126,6 +133,7 @@ class AppGraph private constructor(private val context: Context) {
                 pushHistory.markTaken(key)
             },
             popup = popup::offer,
+            call = calls::offer,
             speak = { m ->
                 val key = m.key ?: m.from ?: "termulaa"
                 // Heard in full: the notification has done its job.
@@ -133,7 +141,7 @@ class AppGraph private constructor(private val context: Context) {
             },
             canSpeak = { m ->
                 val channel = pushNotifier.channelFor(m.level ?: "")
-                channel != null && pushNotifier.channelOn(channel) && speaker.quietReason() == null
+                channel != null && pushNotifier.channelOn(channel) && speaker.quietReason() == null && !calls.inCall
             },
             record = { pushHistory.add(it) },
         )

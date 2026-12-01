@@ -40,7 +40,7 @@ class Speaker(private val context: Context, private val store: PushStore) {
         else -> null
     }
 
-    private fun earphones(): Boolean {
+    fun earphones(): Boolean {
         val types = mutableSetOf(
             AudioDeviceInfo.TYPE_WIRED_HEADSET,
             AudioDeviceInfo.TYPE_WIRED_HEADPHONES,

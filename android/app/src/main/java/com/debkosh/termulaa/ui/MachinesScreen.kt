@@ -5,8 +5,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Computer
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -89,10 +93,15 @@ fun MachinesScreen(
     onSignOut: () -> Unit = {},
     onGoConnect: () -> Unit = {},
     onOpenDashboard: () -> Unit = {},
-    /** The Notifications tab's content; null shows machines only. */
+    /** The Chats tab's content; null shows machines only. */
     notifications: (@Composable () -> Unit)? = null,
+    /** The Calls tab's content, beside Chats. */
+    calls: (@Composable () -> Unit)? = null,
+    /** "Available" or "Not available", shown on Chats and Calls. */
+    availability: String? = null,
 ) {
-    var tab by rememberSaveable { mutableStateOf(if (notifications != null) 0 else 1) }
+    // 0 Chats, 1 Calls, 2 Machines.
+    var tab by rememberSaveable { mutableStateOf(if (notifications != null) 0 else 2) }
 
     Scaffold(
         containerColor = Palette.Bg,
@@ -104,11 +113,20 @@ fun MachinesScreen(
                     titleContentColor = Palette.Text,
                 ),
                 title = {
-                    Text("termulaa", fontFamily = FontFamily.Monospace, color = Palette.Green)
+                    Text(
+                        if (notifications == null) "termulaa" else listOf("Chats", "Calls", "Machines")[tab],
+                        color = Palette.Text,
+                    )
                 },
                 actions = {
+                    if (availability != null && tab != 2) {
+                        TextButton(onClick = { tab = 1 }, modifier = Modifier.testTag("availability")) {
+                            Text(availability, color = if (availability == "Available") Palette.Green else Palette.Dim,
+                                style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
                     // Live watch is about machines, so it shows on their tab only.
-                    if (notifications == null || tab == 1) {
+                    if (notifications == null || tab == 2) {
                         Text("watch", color = Palette.Dim, style = MaterialTheme.typography.labelSmall)
                         Switch(
                             checked = state.watchOn,
@@ -123,18 +141,35 @@ fun MachinesScreen(
                 },
             )
         },
+        bottomBar = {
+            if (notifications != null) {
+                NavigationBar(containerColor = Palette.Surface) {
+                    listOf(
+                        Triple("Chats", Icons.AutoMirrored.Filled.Chat, 0),
+                        Triple("Calls", Icons.Default.Call, 1),
+                        Triple("Machines", Icons.Default.Computer, 2),
+                    ).forEach { (label, icon, i) ->
+                        NavigationBarItem(
+                            selected = tab == i, onClick = { tab = i },
+                            icon = { Icon(icon, contentDescription = null) },
+                            label = { Text(label) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = Palette.Bg, indicatorColor = Palette.Green,
+                                selectedTextColor = Palette.Text, unselectedIconColor = Palette.Dim,
+                                unselectedTextColor = Palette.Dim,
+                            ),
+                            modifier = Modifier.testTag("tab-$label"),
+                        )
+                    }
+                }
+            }
+        },
     ) { padding ->
       Column(Modifier.padding(padding).fillMaxSize()) {
-        if (notifications != null) {
-            TabRow(selectedTabIndex = tab, containerColor = Palette.Bg, contentColor = Palette.Green) {
-                Tab(selected = tab == 0, onClick = { tab = 0 },
-                    text = { Text("Notifications", color = if (tab == 0) Palette.Text else Palette.Dim) })
-                Tab(selected = tab == 1, onClick = { tab = 1 },
-                    text = { Text("Machines", color = if (tab == 1) Palette.Text else Palette.Dim) })
-            }
-        }
         if (notifications != null && tab == 0) {
             notifications()
+        } else if (calls != null && tab == 1) {
+            calls()
         } else
         PullToRefreshBox(
             isRefreshing = state.refreshing,
