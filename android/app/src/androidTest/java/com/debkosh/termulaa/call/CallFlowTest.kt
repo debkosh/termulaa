@@ -99,7 +99,7 @@ class CallFlowTest {
             var mine: android.media.AudioRecordingConfiguration? = null
             while (mine == null && System.currentTimeMillis() < end) {
                 mine = audio.activeRecordingConfigurations.firstOrNull {
-                    it.clientAudioSource == android.media.MediaRecorder.AudioSource.VOICE_COMMUNICATION
+                    it.clientAudioSource == android.media.MediaRecorder.AudioSource.VOICE_RECOGNITION
                 }
                 if (mine == null) Thread.sleep(200)
             }

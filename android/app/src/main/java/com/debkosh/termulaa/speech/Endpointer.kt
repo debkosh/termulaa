@@ -5,8 +5,8 @@ import kotlin.math.sqrt
 
 /**
  * Speech or not, one frame at a time, by loudness over a tracked noise floor.
- * The call records with the voice-communication source, so the platform's
- * noise suppressor has already flattened steady noise.
+ * The floor follows steady noise (a fan, the street) so only a voice above it
+ * counts.
  */
 class EnergyVad(private val marginDb: Double = 10.0, private val minDb: Double = -55.0) {
     private var floor = -60.0

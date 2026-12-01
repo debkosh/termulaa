@@ -150,8 +150,10 @@ online/offline switch; its "offline" carries over as on device).
 
 - **The three recording engines** share one front end (`speech/Ear.kt`,
   `RecordingEar`): `AudioRecord` at 16 kHz mono from the
-  `VOICE_COMMUNICATION` source (so the call's echo canceller and noise
-  suppressor apply), 30 ms frames, an energy voice detector over a tracked
+  `VOICE_RECOGNITION` source (0.10.3; the one Android's recognizer uses,
+  which works on his phone; with `VOICE_COMMUNICATION` the recording
+  engines never heard him there, in the test or in a call; no echo canceller
+  is needed since the ear is closed while the phone speaks), 30 ms frames, an energy voice detector over a tracked
   noise floor (`EnergyVad`), and `Endpointer`: a sentence starts at the
   first speech frame with 300 ms from before it, and ends after the pause
   setting of no speech, keeping 300 ms of tail; under 250 ms of speech is

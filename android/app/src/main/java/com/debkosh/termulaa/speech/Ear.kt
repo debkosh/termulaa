@@ -128,8 +128,9 @@ class AndroidEar(
 }
 
 /**
- * Records the microphone itself (16 kHz mono, the voice-communication source
- * so the call's echo canceller applies), cuts sentences with [Endpointer] at
+ * Records the microphone itself (16 kHz mono, the voice-recognition source,
+ * the one Android's own recognizer uses; no echo canceller is needed, as it
+ * never listens while the phone speaks), cuts sentences with [Endpointer] at
  * his pause, and has [transcriber] turn each into text, in order.
  */
 class RecordingEar(
@@ -169,7 +170,7 @@ class RecordingEar(
         }
         val r = try {
             val min = AudioRecord.getMinBufferSize(Wav.RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-            AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, Wav.RATE, AudioFormat.CHANNEL_IN_MONO,
+            AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, Wav.RATE, AudioFormat.CHANNEL_IN_MONO,
                 AudioFormat.ENCODING_PCM_16BIT, maxOf(min, FRAME * 2 * 8))
         } catch (_: Exception) {
             null
