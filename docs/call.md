@@ -13,9 +13,9 @@ session carries on the conversation while he is away from the screen.
 
 - **Real calls.** It rings as an Android incoming call (full-screen answer
   and decline, lock screen, the earphone button answers and hangs up).
-- **Calls are one global switch**, off by default. Under it, each level
-  (info, decision, blocker) chooses on its own whether it rings or stays an
-  ordinary notification.
+- **Calls follow his availability** (below), off by default. Under it, each
+  level (info, decision, blocker) chooses on its own whether it becomes a
+  call or stays an ordinary notification.
 - **When it rings** is an option: only with earphones in (else it is the
   ordinary notification), or always.
 - **Android's rules stand:** Do Not Disturb and a real call in progress stop
@@ -51,6 +51,24 @@ session carries on the conversation while he is away from the screen.
   waiting); he switches or lets it go to voicemail.
 - **Call log**: each call shows in that session's conversation, with the
   transcript.
+
+## Availability, not call requests
+
+His developers do not know whether he can take a call; they just ping him.
+His phone knows. The app has an availability status, like a chat status:
+
+- **Not available**: everything stays a notification.
+- **Available, ring**: the levels he chose ring as calls; he picks up.
+- **Available, connect**: the levels he chose connect by themselves.
+
+"Only with earphones in" still applies on top: without them it is a
+notification.
+
+## Calling a session
+
+He can also start a call: tap a session in the conversation list and call
+it (or ops, to ask what everyone is doing). The opening line typed into the
+session says he called, and the session answers with where it stands.
 
 ## The shape
 
