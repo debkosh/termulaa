@@ -22,10 +22,37 @@ Client (reach a machine running the agent, from any terminal or script):
   termulaa shell <machine>             interactive terminal on a machine
   termulaa exec <machine> -- <cmd>     run a command there, stream its output, exit with its code
   termulaa notify <level> "<title>"    send a notification to the phone app (end to end encrypted)
+  termulaa speech setup                set up Whisper here for phone calls (model, vocabulary)
   termulaa help <command>              the full guide for one command
   termulaa help agents                 driving termulaa from an automation agent (no TTY)
 
 Server and agent flags:
+`
+
+const helpSpeech = `usage: termulaa speech setup
+       termulaa speech transcribe <file.wav>
+
+Whisper on this machine, for the phone app's "Whisper on the Mac"
+recognition in session calls (docs/call.md). The phone records what you
+say and posts it to this machine's agent (POST /api/transcribe), which
+runs whisper.cpp and answers with the text.
+
+setup        checks whisper.cpp (brew install whisper-cpp), writes the
+             vocabulary file if it is missing, and downloads the model
+             (` + speechModel + `, about 870 MB) to
+             ~/.termulaa/models/. Without it, the first call downloads
+             the model and the phone hears "downloading" until it is there.
+transcribe   transcribes one WAV file with the vocabulary, as a call would.
+
+~/.termulaa/vocabulary.txt holds the words Whisper should know (project
+names, Hindi words), one per line; it is read on every transcription, so
+edits apply at once.
+
+Exit codes:
+  0    done
+  2    bad arguments, or the file is not a WAV
+  255  whisper.cpp or the model is missing, the download failed, or
+       whisper.cpp failed
 `
 
 const helpPair = `usage: termulaa pair -server <url> [-label <name>] <code>
@@ -221,6 +248,8 @@ func helpFor(name string) string {
 		return fmt.Sprintf(helpShell, exitTransport)
 	case "notify":
 		return helpNotify
+	case "speech":
+		return helpSpeech
 	case "agents":
 		return fmt.Sprintf(helpAgents, exitTransport, exitTransport, exitTransport, exitTransport, exitInterrupt)
 	}
@@ -228,7 +257,7 @@ func helpFor(name string) string {
 }
 
 // helpTopics lists what `termulaa help <x>` accepts.
-var helpTopics = []string{"pair", "machines", "shell", "exec", "notify", "agents"}
+var helpTopics = []string{"pair", "machines", "shell", "exec", "notify", "speech", "agents"}
 
 func runHelp(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
