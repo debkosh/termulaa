@@ -113,7 +113,7 @@ class PushStore(private val s: SecretStore) {
         get() = s.get(K_CALL_ALWAYS) == "1"
         set(v) = s.put(K_CALL_ALWAYS, if (v) "1" else null)
 
-    /** In a call, the app says what is happening ("sent", "could not reach it"). */
+    /** In a call, the app reads back what it sent, in its own voice (and says when it could not). */
     var callNarrate: Boolean
         get() = s.get(K_CALL_NARRATE) != "0"
         set(v) = s.put(K_CALL_NARRATE, if (v) null else "0")

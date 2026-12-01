@@ -120,7 +120,12 @@ session: replies in speech ──notify (call key)──> phone speaks it, liste
   `[voice] <his words>`, then `[call ended] Sudipta hung up; ...`. A typed
   reply from a chat is `[phone] <text>`. The rules for sessions are in the
   global CLAUDE.md ("Phone calls and phone replies").
-- **Ending.** "Bye", "goodbye", "hang up", "that's all"; the button; the
+- **Two voices (0.9.2).** The session speaks in his chosen voice; the app's
+  own lines in another voice of the same language (else a higher pitch).
+  After each sentence the app reads back what it sent ("Sent: …"), a
+  setting on by default, so a mishearing is heard at once.
+- **Ending.** "Bye", "bye-bye", "goodbye", "hang up", "that's all" (punctuation
+  and dashes ignored); the button; the
   earphone button (Telecom). Two minutes of silence from both sides: "Are
   you still there?", then 30 seconds and it hangs up.
 - **One call at a time.** Another session's message during a call stays a

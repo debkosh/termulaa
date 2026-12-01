@@ -116,6 +116,9 @@ fun CallsTab(nowMillis: Long, onCall: (String) -> Unit) {
                             LevelChip("Only with earphones", !store.callAlways) { store.callAlways = !it; refresh() }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            LevelChip("Read back what was sent", store.callNarrate) { store.callNarrate = it; refresh() }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             LevelChip("Online recognition (better; your voice goes to Google)", store.callOnlineSpeech) {
                                 store.callOnlineSpeech = it; refresh()
                             }

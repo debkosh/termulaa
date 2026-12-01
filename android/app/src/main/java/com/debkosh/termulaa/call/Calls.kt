@@ -240,7 +240,7 @@ class Calls(
         history.markRead(s.sender)
         if (s.outgoing) {
             type("[call] Sudipta is calling you from his phone. Tell him where things stand. " + RULES)
-            if (store.callNarrate) v.say("Calling ${Avatar.name(s.sender)}.")
+            if (store.callNarrate) v.say("Calling ${Avatar.name(s.sender)}.", app = true)
         } else {
             type("[call] Sudipta answered your notification by phone. " + RULES)
             message?.let { m -> say(Speaker.line(Avatar.name(s.sender), m.title ?: "", m.body, withBody = true)) }
@@ -264,9 +264,9 @@ class Calls(
     private fun heard(text: String) {
         val s = _state.value ?: return
         quiet()
-        if (BYE.matches(text.lowercase().trim())) {
+        if (isBye(text)) {
             update { it.copy(lines = it.lines + CallLine(true, text)) }
-            voice?.say("Bye.")
+            voice?.say("Bye.", app = true)
             main.postDelayed({ hangUp() }, 1500)
             return
         }
@@ -277,8 +277,9 @@ class Calls(
         scope.launch {
             val err = send("[voice] $text")
             update { it.copy(doing = if (err == null) "Sent" else "Not sent: $err") }
-            if (err != null) voice?.say("Not sent: $err.")
-            else if (store.callNarrate) voice?.say("Sent.")
+            if (err != null) voice?.say("Not sent: $err.", app = true)
+            // What it understood, so a mishearing is caught while the session works.
+            else if (store.callNarrate) voice?.say("Sent: $text", app = true)
         }
     }
 
@@ -287,7 +288,7 @@ class Calls(
             val err = send(line)
             if (err != null) {
                 update { it.copy(doing = "Not sent: $err") }
-                voice?.say("I could not reach the session: $err.")
+                voice?.say("I could not reach the session: $err.", app = true)
             }
         }
     }
@@ -347,7 +348,7 @@ class Calls(
     // Two minutes with nothing said by either side: "are you still there?",
     // then half a minute more and it hangs up, as a person would.
     private val silence = Runnable {
-        voice?.say("Are you still there?")
+        voice?.say("Are you still there?", app = true)
         main.postDelayed(stillThere, 30_000)
     }
     private val stillThere = Runnable { hangUp() }
@@ -373,7 +374,11 @@ class Calls(
 
     companion object {
         const val RING_MILLIS = 30_000L
-        private val BYE = Regex("^(ok(ay)?,? )?(bye|bye bye|goodbye|good bye|hang up|that's all|that is all)( for now| now)?[.!]?$")
+        private val BYE = Regex("^(ok|okay|alright|thanks|thank you)? ?(bye|bye bye|goodbye|good bye|hang up|that's all|that is all)( for now| now| then)?$")
+
+        /** "Okay, bye-bye!" and the like end the call; punctuation and dashes do not matter. */
+        fun isBye(text: String): Boolean =
+            BYE.matches(text.lowercase().replace(Regex("[^a-z' ]+"), " ").replace(Regex("\\s+"), " ").trim())
         private const val RULES = "He is listening, not looking. Until [call ended]: answer him only with " +
             "bin/notify info and a sentence or two, which the phone says in the call; never run anything " +
             "yourself that takes more than about a minute (hand it to a background agent and say so); and " +

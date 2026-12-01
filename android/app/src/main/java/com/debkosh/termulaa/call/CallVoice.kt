@@ -28,7 +28,10 @@ class CallVoice(
     private val main = Handler(Looper.getMainLooper())
     private var tts: TextToSpeech? = null
     private var ttsReady = false
-    private val pending = ArrayDeque<String>()
+    private class Utterance(val text: String, val app: Boolean)
+    private val pending = ArrayDeque<Utterance>()
+    private var sessionVoice: android.speech.tts.Voice? = null
+    private var appVoice: android.speech.tts.Voice? = null
     private var speaking = false
     private var recognizer: SpeechRecognizer? = null
     private var listening = false
@@ -55,6 +58,7 @@ class CallVoice(
                         .build(),
                 )
                 store.voice?.let { name -> tts?.voices?.firstOrNull { it.name == name }?.let { tts?.voice = it } }
+                pickVoices()
                 tts?.setSpeechRate(store.speechRate)
                 tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(id: String?) {}
@@ -74,10 +78,33 @@ class CallVoice(
     /** True when the phone has a speech recognizer at all. */
     val canHear: Boolean get() = recognizer != null
 
-    /** Says [text] after anything already waiting; listening resumes after. */
-    fun say(text: String) {
+    /**
+     * The session speaks in his chosen voice; the app's own lines ("sent: …",
+     * "are you still there?") in another voice of the same language, so the
+     * two are never confused. Without a second voice, a higher pitch.
+     */
+    private fun pickVoices() {
+        val t = tts ?: return
+        val mine = try { t.voice } catch (_: Exception) { null }
+        sessionVoice = mine
+        val lang = mine?.locale?.language ?: java.util.Locale.getDefault().language
+        appVoice = try {
+            t.voices?.filter {
+                it.locale.language == lang && it.name != mine?.name && !it.isNetworkConnectionRequired &&
+                    android.speech.tts.TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features
+            }?.sortedBy { it.name }?.let { vs ->
+                // Prefer a different country's accent, which is easiest to tell apart.
+                vs.firstOrNull { it.locale.country != mine?.locale?.country } ?: vs.firstOrNull()
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /** Says [text] after anything already waiting; listening resumes after. [app] is the app's own voice. */
+    fun say(text: String, app: Boolean = false) {
         if (!open || text.isBlank()) return
-        pending.addLast(text)
+        pending.addLast(Utterance(text, app))
         stopListening()
         if (!speaking) sayNext()
     }
@@ -85,14 +112,20 @@ class CallVoice(
     private fun sayNext() {
         val t = tts ?: return
         if (!ttsReady) return
-        val text = pending.removeFirstOrNull()
-        if (text == null) {
+        val u = pending.removeFirstOrNull()
+        if (u == null) {
             speaking = false
             listen()
             return
         }
         speaking = true
-        t.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle(), "call-${System.nanoTime()}")
+        val v = if (u.app) appVoice else sessionVoice
+        try {
+            if (v != null) t.voice = v
+        } catch (_: Exception) {
+        }
+        t.setPitch(if (u.app && appVoice == null) 1.35f else 1f)
+        t.speak(u.text, TextToSpeech.QUEUE_FLUSH, Bundle(), "call-${System.nanoTime()}")
     }
 
     private fun spoken() {
