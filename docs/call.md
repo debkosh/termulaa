@@ -110,8 +110,10 @@ session: replies in speech ──notify (call key)──> phone speaks it, liste
   screen (`CallActivity`), insistent ringtone, 30 seconds, then a missed call
   and the ordinary notification. "Connect" answers at once and opens the call
   screen (over other apps when that permission is given). In the call,
-  `CallVoice` speaks with call audio and listens with Android's recognizer
-  (offline preferred, 1.5 s of silence ends a sentence), never both at once.
+  `CallVoice` speaks with call audio and listens with Android's recognizer,
+  never both at once. Online recognition by default (0.9.1: the offline
+  model misheard too much), switchable on the Calls tab; the pause that ends
+  a sentence is a setting, 1.5 to 4 seconds, 2.5 by default.
   `CallService` holds the microphone in the background.
 - **Lines typed into the session:** `[call] Sudipta answered your
   notification by phone. ...` or `[call] Sudipta is calling you ...`, then

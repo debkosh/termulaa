@@ -35,11 +35,13 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -113,6 +115,16 @@ fun CallsTab(nowMillis: Long, onCall: (String) -> Unit) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             LevelChip("Only with earphones", !store.callAlways) { store.callAlways = !it; refresh() }
                         }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            LevelChip("Online recognition (better; your voice goes to Google)", store.callOnlineSpeech) {
+                                store.callOnlineSpeech = it; refresh()
+                            }
+                        }
+                        var pause by remember { mutableFloatStateOf(store.callPauseMillis / 1000f) }
+                        Text("Pause before sending: ${"%.1f".format(pause)} s", color = Palette.Dim,
+                            style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
+                        Slider(value = pause, onValueChange = { pause = it }, valueRange = 1.5f..4f, steps = 4,
+                            onValueChangeFinished = { store.callPauseMillis = (pause * 1000).toInt() })
                         Missing(context, graph.calls.canListen(), onMic = { mic.launch(Manifest.permission.RECORD_AUDIO) })
                     }
                 }
@@ -122,8 +134,13 @@ fun CallsTab(nowMillis: Long, onCall: (String) -> Unit) {
         items(calls.take(30), key = { it.id }) { e ->
             CallRow(e, nowMillis, reachable.any { it.sender == e.sender }) { onCall(e.sender) }
         }
-        if (reachable.isNotEmpty()) {
-            item(key = "people-head") { Head("Call a session") }
+        item(key = "people-head") { Head("Call a session") }
+        if (reachable.isEmpty()) {
+            item(key = "people-none") {
+                Text("Sessions appear here once they send you a notification from 0.9 on.", color = Palette.Dim,
+                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp))
+            }
+        } else {
             items(reachable, key = { "p:" + it.sender }) { c ->
                 Row(
                     verticalAlignment = Alignment.CenterVertically,

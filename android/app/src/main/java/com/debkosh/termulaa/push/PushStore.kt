@@ -118,6 +118,16 @@ class PushStore(private val s: SecretStore) {
         get() = s.get(K_CALL_NARRATE) != "0"
         set(v) = s.put(K_CALL_NARRATE, if (v) null else "0")
 
+    /** Google's online recognition in calls (better; the voice goes to Google), else the offline model. */
+    var callOnlineSpeech: Boolean
+        get() = s.get(K_CALL_ONLINE) != "0"
+        set(v) = s.put(K_CALL_ONLINE, if (v) null else "0")
+
+    /** Silence that ends what he said in a call, in milliseconds. */
+    var callPauseMillis: Int
+        get() = s.get(K_CALL_PAUSE)?.toIntOrNull() ?: 2500
+        set(v) = s.put(K_CALL_PAUSE, v.toString())
+
     fun callsLevel(level: String?): Boolean = when (level) {
         "decision" -> callDecision
         "blocker" -> callBlocker
@@ -218,5 +228,7 @@ class PushStore(private val s: SecretStore) {
         private const val K_CALL_BLOCKER = "call_blocker"
         private const val K_CALL_ALWAYS = "call_always"
         private const val K_CALL_NARRATE = "call_narrate"
+        private const val K_CALL_ONLINE = "call_online_speech"
+        private const val K_CALL_PAUSE = "call_pause_ms"
     }
 }
