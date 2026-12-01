@@ -131,3 +131,15 @@ session: replies in speech ──notify (call key)──> phone speaks it, liste
 
 - Call waiting: a beep and the name; "hold on" switches, or it goes to
   voicemail.
+
+## Later (ideas from Sudipta, 2026-12-01, not designed yet)
+
+- **Screen sharing as a picture.** In a call, "look at this" (or a button)
+  takes one screenshot of the phone's screen and sends it to the session:
+  the agent saves it beside the session and types `[screenshot] <path>`.
+  No video. The other way too: a session can send a picture into the chat.
+- **An AI team.** Each repo is a team with one manager session that can
+  start new employee sessions. Every session is a contact who can ping him
+  directly, as orchestrator and workers do today. He manages a team through
+  its manager, or talks to any developer directly. The app's contacts would
+  group by team, with the manager first.
