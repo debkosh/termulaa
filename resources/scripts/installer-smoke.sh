@@ -4,15 +4,17 @@
 # pairing is saved, the tunnel agent runs without the token on its command
 # line, both run with --auto-update, and every kind of re-run is idempotent:
 # nothing new changes nothing, a new token restarts only the agent, a
-# machine set up by the old installer (no --auto-update) is brought over
-# without restarting its server, and where amarit is installed system-wide
-# the services are handed to amarit once and then left alone.
+# pairing code is redeemed for a token (a bad one is refused), a machine
+# set up by the old installer (no --auto-update) is brought over without
+# restarting its server, and where an amarit daemon runs the services are
+# handed to amarit once and then left alone.
 #
 # Run build/build.sh first. It installs into the real ~/.local/bin and starts
 # real processes, so it is meant for throwaway CI machines. The amarit part
-# runs when `amarit` is on PATH and either AMARIT_HOME names a scratch daemon
-# that is already running (local use) or passwordless sudo is available to
-# install amarit system-wide (CI); otherwise it is skipped with a note.
+# runs when `amarit` is on PATH: against the scratch daemon AMARIT_HOME names
+# when set (local use), else a system-wide daemon where passwordless sudo
+# allows (CI), else a per-user `amarit install`. The pairing-code part needs
+# python3 for its fake rendezvous; without it that part is skipped.
 
 set -euo pipefail
 
@@ -150,6 +152,49 @@ agent3=$(pid_of rc)
 [ "$agent3" != "$agent1" ] || fail "the tunnel agent did not pick up the new token"
 has_flag "$agent3" || fail "the restarted tunnel agent runs without --auto-update"
 
+echo "── 3b. pairing code: redeemed for a token, a bad code refused ──"
+if command -v python3 >/dev/null 2>&1; then
+    # A fake rendezvous that only knows /rc/api/redeem and one good code.
+    rm -f "$root/.tmp/smoke-rendezvous.port"
+    python3 - > "$root/.tmp/smoke-rendezvous.port" 2> "$root/.tmp/smoke-rendezvous.log" <<'PY' &
+import http.server, json, sys
+class H(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        ok = self.path == "/rc/api/redeem" and body.get("code") == "smk-cod e22" and body.get("label") == "ci-smoke"
+        out = {"token": "v1.smoke-code", "expires_at": "2099-01-01T00:00:00Z"} if ok else {"error": "invalid or expired code"}
+        data = json.dumps(out).encode()
+        self.send_response(200 if ok else 401)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+s = http.server.HTTPServer(("127.0.0.1", 0), H)
+print(s.server_address[1], flush=True)
+s.serve_forever()
+PY
+    fake_pid=$!
+    trap 'kill $fake_pid 2>/dev/null || true' EXIT
+    wait_for "the fake rendezvous" test -s "$root/.tmp/smoke-rendezvous.port"
+    fake="http://127.0.0.1:$(cat "$root/.tmp/smoke-rendezvous.port")"
+
+    install --service --rc-server "$fake" --rc-code WRONG-CODE && fail "a bad pairing code was accepted"
+    grep -q 'invalid or expired' "$root/.tmp/smoke-last.out" || fail "a bad code does not say it is invalid or expired"
+    grep -q 'smoke-two' "$HOME/.termulaa/rc.json" || fail "a bad code changed the saved pairing"
+    install --service --rc-token x --rc-code y && fail "--rc-token with --rc-code was accepted"
+
+    install --service --rc-server "$fake" --rc-code "smk-cod e22"
+    wait_for "the terminal server" server_answers
+    wait_for "the tunnel agent" agent_runs
+    grep -q 'smoke-code' "$HOME/.termulaa/rc.json" || fail "the redeemed token was not saved to rc.json"
+    grep -q "$fake" "$HOME/.termulaa/rc.json" || fail "the rendezvous was not saved with the redeemed token"
+    [ "$(pid_of server)" = "$server1" ] || fail "the terminal server was restarted for a pairing code"
+    [ "$(pid_of rc)" != "$agent3" ] || fail "the tunnel agent did not pick up the redeemed token"
+    ps -p "$(pid_of rc)" -o args= | grep -q 'smoke-code\|smk' && fail "the token or code is on the tunnel agent's command line"
+else
+    echo "SKIP: python3 is not available for the fake rendezvous"
+fi
+
 echo "── 4. a machine set up by the old installer (no --auto-update) ──"
 # Put the machine in the state the 0.6.0 installer left: the same services,
 # without the flag, running.
@@ -196,7 +241,7 @@ has_flag "$agent4b" || fail "the restarted tunnel agent runs without --auto-upda
 install --service
 [ "$(pid_of server)" = "$server4" ] && [ "$(pid_of rc)" = "$agent4b" ] || fail "a further re-run restarted something"
 
-echo "── 5. amarit installed system-wide: hand over once, then leave alone ──"
+echo "── 5. an amarit daemon is running: hand over once, then leave alone ──"
 amarit_ready=0
 if ! command -v amarit >/dev/null 2>&1; then
     echo "SKIP: amarit is not on PATH"
@@ -208,7 +253,10 @@ elif sudo -n true 2>/dev/null; then
     amarit_daemon_up || fail "amarit daemon did not come up after install --system"
     amarit_ready=1
 else
-    echo "SKIP: no passwordless sudo to install amarit system-wide"
+    amarit install
+    for i in $(seq 20); do amarit_daemon_up && break; sleep 0.5; done
+    amarit_daemon_up || fail "amarit daemon did not come up after a per-user install"
+    amarit_ready=1
 fi
 if [ "$amarit_ready" = 1 ]; then
     if [ "$path" = detached ]; then
