@@ -661,7 +661,7 @@ install_service_amarit() {
     else
         echo "✗ amarit unit termulaa did not start:" >&2
         printf '%s\n' "$out" | sed 's/^/    /' >&2
-        pid=$(termulaa_pids server | head -1)
+        pid=$(termulaa_pids server | awk 'NR == 1')
         if [ -n "$pid" ]; then
             echo "  A terminal server started by hand (PID $pid) holds the port; amarit keeps" >&2
             echo "  retrying and takes over as soon as that one stops." >&2
@@ -992,7 +992,7 @@ start_detached() {
     local pid old i
     mkdir -p "$LOG_DIR"
 
-    pid=$(termulaa_pids server | head -1)
+    pid=$(termulaa_pids server | awk 'NR == 1')
     if [ -n "$pid" ]; then
         echo "✓ Terminal server already running (PID $pid) — left alone so its terminals stay open"
         if ! has_auto_update "$pid"; then
