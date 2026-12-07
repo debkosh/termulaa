@@ -81,10 +81,10 @@ they restart. `--update-url <manifest>` points it at a mirror.
 **Under amarit.** `amarit run termulaa` and `amarit run termulaa -rc` keep
 both running and turn auto-update on; termulaa then checks every five
 minutes (`"interval": "5m"` in `amarit.json`; `AMARIT_UPDATE_INTERVAL=1h`
-in the unit's environment or `--update-interval` change it). Where amarit
-is installed system-wide (`sudo amarit install --system`), `install.sh
---service` registers exactly these two units instead of launchd or
-systemd services. Anywhere else, `--auto-update` does the same loop and
+in the unit's environment or `--update-interval` change it). Where an
+amarit daemon is running for the installing user, `install.sh --service`
+registers exactly these two units instead of launchd or systemd
+services. Anywhere else, `--auto-update` does the same loop and
 is off by default; the installer's services run with it.
 
 ### Manual
@@ -283,16 +283,20 @@ templates live in [resources/service/](resources/service/) if you prefer
 to install them by hand (replace the `@TERMULAA_BIN@` / `@HOME@`
 placeholders).
 
-**With amarit installed system-wide** (`sudo amarit install --system`,
-see [amarit](https://github.com/debkosh/amarit)), `--service` hands
-both processes to amarit instead, as the units `termulaa` and
-`termulaa-rc` (`amarit run -name ...`; amarit turns auto-update on). A
-machine that already has them is left exactly as it is. Services an
-earlier install set up through launchd or systemd are removed on that
-first switch, which closes the terminals they held, once. A per-user
-`amarit install`, or an installed amarit whose daemon is not running,
-does not count: the installer uses the service manager then, and says
-why.
+**With an amarit daemon running** for the installing user (see
+[amarit](https://github.com/debkosh/amarit): a per-user `amarit
+install`, a machine-wide `sudo amarit install --system`, or root's own
+daemon when the installer runs as root), `--service` hands both
+processes to amarit instead, as the units `termulaa` and `termulaa-rc`
+(`amarit run -name ...`; amarit turns auto-update on). They then live
+as long as that daemon does: a system daemon starts at boot with nobody
+logged in, a per-user one has the lifetimes in the table below. A
+machine that already has the units is left exactly as it is. Services
+an earlier install set up through launchd or systemd are removed on
+that first switch, which closes the terminals they held, once. An
+amarit whose daemon is not running does not count: the installer uses
+the service manager then and says why, or stops, without touching
+anything, when that amarit already holds termulaa units.
 
 **Pair before the tunnel agent can run as a service.** The agent needs a
 token, and under systemd/launchd there is no terminal to prompt on — it

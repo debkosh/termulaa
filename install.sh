@@ -17,7 +17,7 @@
 # --rc-token takes a tunnel token instead.)
 #
 # Services keep themselves current: they run with --auto-update, or under
-# amarit where amarit is installed system-wide. Re-running upgrades in place:
+# amarit where an amarit daemon is running. Re-running upgrades in place:
 # the binary is replaced and anything the service manager runs (termulaa /
 # termulaa-rc) is restarted onto the new binary. Processes started by hand
 # are detected and reported, never killed.
@@ -58,12 +58,13 @@ Options:
                 Either way both processes run with --auto-update and keep
                 themselves on the latest release (checked every five
                 minutes; the server hands its terminals over, so none
-                close). Where amarit is installed system-wide
-                (`sudo amarit install --system`), both are registered as
-                amarit units `termulaa` and `termulaa-rc` instead, and
-                amarit keeps them current. Services from an earlier
-                install are removed on that switch, which closes the
-                terminals they held, once.
+                close). Where an amarit daemon is running for this user
+                (`amarit install`, or `sudo amarit install --system`;
+                for root too), both are registered as amarit units
+                `termulaa` and `termulaa-rc` instead, and amarit keeps
+                them current. Services from an earlier install are
+                removed on that switch, which closes the terminals they
+                held, once.
   --no-service  Install the binary only (default).
   --rc-code CODE
                 Pair with a rendezvous using a one-time pairing code
@@ -558,29 +559,18 @@ flag_pending_note() {
 }
 
 # ── amarit ─────────────────────────────────────────────────────────────────
-# termulaa is handed to amarit only when amarit is installed system-wide, as
-# `amarit install --system` lays it down (amarit's cmd/amarit/service.go,
-# installSystem): on macOS /Library/LaunchDaemons/com.amarit.daemon.plist
-# loaded in the system domain, on Linux /etc/systemd/system/amarit-<user>
-# .service enabled. In both cases the daemon runs as the user and keeps its
-# units in ~/.amarit (or $AMARIT_HOME), talking through files only, so
-# `amarit ls` is the daemon's liveness check. A per-user `amarit install`,
-# or no amarit at all, takes the service-manager path with --auto-update.
-amarit_system_installed() {
-    command -v amarit >/dev/null 2>&1 || return 1
-    if [ "$os" = "darwin" ]; then
-        [ -f /Library/LaunchDaemons/com.amarit.daemon.plist ] \
-            && launchctl print system/com.amarit.daemon >/dev/null 2>&1
-    else
-        command -v systemctl >/dev/null 2>&1 \
-            && systemctl is-active --quiet "amarit-$(id -un)" 2>/dev/null
-    fi
-}
+# termulaa is handed to amarit whenever an amarit daemon is running for this
+# user, however it was installed: per-user (`amarit install`), for the
+# machine (`sudo amarit install --system`), or as root. The daemon keeps its
+# units in ~/.amarit (or $AMARIT_HOME) and talks through files only, so
+# `amarit ls` answering "daemon pid ..." is the whole check. Without a
+# running daemon, termulaa takes the service-manager path with --auto-update.
 
 # These read amarit's whole output: a reader that stops early (head, an
 # awk exit) can leave amarit with SIGPIPE, which pipefail then reports as
 # the pipeline's failure.
 amarit_daemon_ok() {
+    command -v amarit >/dev/null 2>&1 || return 1
     amarit ls 2>/dev/null | awk 'NR == 1 && $1 == "daemon" && $2 == "pid" { ok = 1 } END { exit !ok }'
 }
 
@@ -702,30 +692,24 @@ amarit_has_units() {
     [ -f "$base/units/termulaa.json" ] || [ -f "$base/units/termulaa-rc.json" ]
 }
 
-amarit_start_hint() {
-    if [ "$os" = "darwin" ]; then
-        echo "sudo launchctl kickstart -k system/com.amarit.daemon"
-    else
-        echo "sudo systemctl start amarit-$(id -un)"
-    fi
-}
+# Re-running amarit's own install (re)starts its daemon, whichever kind it is.
+AMARIT_START_HINT="amarit install, or sudo amarit install --system"
 
-# A system amarit whose daemon is down: when it already owns termulaa, a
-# second supervisor would collide with its units now (they keep running
-# without the daemon) and again the moment it comes back, so the installer
-# stops here. When it owns nothing yet, a plain service does no harm and
-# the next run hands over once the daemon is up.
+# amarit is here but its daemon is not running: when it already owns
+# termulaa, a second supervisor would collide with its units now (they keep
+# running without the daemon) and again the moment it comes back, so the
+# installer stops here. When it owns nothing yet, a plain service does no
+# harm and the next run hands over once the daemon is up.
 amarit_daemon_down() {
-    echo "⚠️  amarit is installed system-wide but its daemon is not running."
+    echo "⚠️  amarit is installed but no amarit daemon is running for $(id -un)."
     if amarit_has_units; then
         echo "   Its termulaa units are still registered, so nothing else is set up here:" >&2
-        echo "   two supervisors for one program would fight. Start the daemon:" >&2
-        echo "     $(amarit_start_hint)" >&2
-        echo "   then re-run this installer." >&2
+        echo "   two supervisors for one program would fight. Start the daemon" >&2
+        echo "   ($AMARIT_START_HINT), then re-run this installer." >&2
         exit 1
     fi
     echo "   termulaa is set up as a plain service with $AUTO_UPDATE instead. To hand it"
-    echo "   to amarit later, start the daemon ($(amarit_start_hint)) and re-run this installer."
+    echo "   to amarit later, start the daemon ($AMARIT_START_HINT) and re-run this installer."
     echo
 }
 
@@ -1056,10 +1040,10 @@ start_detached() {
 
 if [ "$SERVICE" = 1 ]; then
     echo
-    if amarit_system_installed && amarit_daemon_ok; then
+    if amarit_daemon_ok; then
         install_service_amarit
     else
-        if amarit_system_installed; then
+        if command -v amarit >/dev/null 2>&1; then
             amarit_daemon_down
         fi
         if service_manager_ok; then
