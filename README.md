@@ -46,8 +46,11 @@ Install, pair and keep the tunnel agent running in one command (see
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/debkosh/termulaa/main/install.sh \
-  | bash -s -- --service --rc-server https://your.server --rc-token <token>
+  | bash -s -- --service --rc-server https://your.server --rc-code <code>
 ```
+
+`<code>` is a one-time pairing code minted on the rendezvous (it lives
+for minutes); `--rc-token <token>` takes a tunnel token instead.
 
 ### Updating
 
@@ -62,7 +65,7 @@ only when you ask. Two ways to ask:
 only when they differ. With `--service` it restarts the tunnel agent
 onto the new binary and leaves a terminal server that is already on the
 installed version untouched, so open terminals survive; with
-`--rc-token` it also re-pairs. Without `--service` it restarts whatever
+`--rc-code` or `--rc-token` it also re-pairs. Without `--service` it restarts whatever
 the service manager runs (server first, then the tunnel agent). A
 `termulaa` you started by hand keeps running the old binary — the
 installer names those processes but never kills them. Pass
@@ -147,14 +150,16 @@ knows nothing about terminals — it is a dumb byte pump.
 Pairing:
 
 1. Start termulaa normally (`termulaa`).
-2. Open `<rendezvous>/rc` in a browser, sign in, mint a tunnel token.
-3. Run `termulaa -rc` on the same machine and paste the token when
-   prompted. It persists to `~/.termulaa/rc.json` along with the server
-   URL; later runs reconnect without prompting. `termulaa -rc` stays in
+2. Open `<rendezvous>/rc` in a browser, sign in, mint a tunnel token,
+   or a one-time pairing code where the rendezvous offers them.
+3. With a code, run `termulaa -rc-code <code>` on the machine: it trades
+   the code for a token and saves that. With a token, run `termulaa -rc`
+   and paste it when prompted. It persists to `~/.termulaa/rc.json` along with the server
+   URL; later runs reconnect without prompting. The agent stays in
    the foreground and stops with its terminal — to pair without running
-   it, use `termulaa -rc-save -rc-token <token>`, which saves the
-   settings and exits, then let a [service](#run-it-as-a-service) run
-   the agent.
+   it, use `termulaa -rc-save -rc-code <code>` (or `-rc-token <token>`),
+   which saves the settings and exits, then let a
+   [service](#run-it-as-a-service) run the agent.
 4. Open your terminal from the rendezvous in any browser — either a
    link on its `/rc` page (path-prefix serving) or its dedicated view
    host with the pairing link it gives you, depending on how the
@@ -163,8 +168,14 @@ Pairing:
 The token is an opaque string to termulaa — it is stored and presented
 verbatim, never parsed. Tokens expire by design (the rendezvous decides
 when); when one does, the agent stops with a message pointing at
-`<rendezvous>/rc`. Mint a fresh token and run `-rc` again with
-`-rc-token <new token>`, or re-run the installer with `--rc-token`.
+`<rendezvous>/rc`. Mint a fresh code or token and pair again with
+`-rc-code` / `-rc-token`, or re-run the installer with `--rc-code` /
+`--rc-token`.
+
+A pairing code is used once and lives for minutes; the token it turns
+into is an ordinary token. The code is sent as typed (case, dashes and
+spaces don't matter to the rendezvous). A wrong, used or expired code
+gets one answer, `invalid or expired`: mint a new one.
 
 Prefer the saved pairing over flags once a machine is paired: a token
 passed as `-rc-token` sits on the agent's command line, readable by
@@ -199,6 +210,7 @@ Flags:
 | `-rc` | run the tunnel agent (does not start the terminal server) |
 | `-rc-server URL` | rendezvous base URL |
 | `-rc-token TOKEN` | tunnel token (otherwise saved/prompted) |
+| `-rc-code CODE` | one-time pairing code: redeemed for a token, which is saved like `-rc-token`'s (not with `-rc-token`) |
 | `-rc-target HOST:PORT` | local termulaa to splice to (default `127.0.0.1:<port>`) |
 | `-rc-label NAME` | agent label shown on the rendezvous (saved to `~/.termulaa/rc.json`, so you only pass it once; default: saved label, else hostname) |
 | `-rc-tunnels N` | pooled tunnel connections, 1–8 (default 4) |
@@ -303,15 +315,15 @@ token, and under systemd/launchd there is no terminal to prompt on — it
 exits immediately with `no token entered`. So the installer starts the
 terminal server right away but leaves the agent service installed,
 *not* started, until `~/.termulaa/rc.json` holds a token. Give the
-installer the token and it does all three steps — save the pairing,
-install the services, start the agent:
+installer a pairing code (or a token with `--rc-token`) and it does all
+three steps — save the pairing, install the services, start the agent:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/debkosh/termulaa/main/install.sh \
-  | bash -s -- --service --rc-server https://your.server --rc-token <token> --rc-label my-box
+  | bash -s -- --service --rc-server https://your.server --rc-code <code> --rc-label my-box
 ```
 
-When a token expires the agent exits the same way; mint a fresh one and
+When a token expires the agent exits the same way; mint a fresh code and
 run that command again with it. A terminal server that is already on
 the installed version is left alone on every re-run, because restarting
 it closes the terminals it holds — only the tunnel agent is restarted.
