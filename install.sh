@@ -634,6 +634,14 @@ remove_legacy_services() {
 # running is left exactly as it is: amarit keeps it on the latest release
 # itself (the unit's own --auto-update, turned on by the daemon), and a
 # restart here would only close terminals.
+# A unit amarit already has but is not running: stopped by hand, or waiting
+# to retry after its program exited (a server whose port was taken). amarit
+# refuses to register a name twice, so enable it and restart it now rather
+# than waiting out its backoff. amarit restart waits until it is up.
+amarit_unit_revive() {
+    amarit start "$1" 2>&1 && amarit restart "$1" 2>&1
+}
+
 install_service_amarit() {
     local out pid
     remove_legacy_services
@@ -645,6 +653,14 @@ install_service_amarit() {
             echo "   open; amarit moves it to $tag in place within minutes"
         else
             echo "✓ amarit unit termulaa already running (PID $pid) — left alone"
+        fi
+    elif [ -n "$(amarit_unit_state termulaa)" ]; then
+        if out=$(amarit_unit_revive termulaa); then
+            echo "✓ amarit unit termulaa started again (it was registered but not running)"
+        else
+            echo "✗ amarit unit termulaa is registered but did not start:" >&2
+            printf '%s\n' "$out" | sed 's/^/    /' >&2
+            restart_failed="$restart_failed termulaa"
         fi
     elif out=$(amarit run -name termulaa "$dest" 2>&1); then
         echo "✓ amarit unit termulaa registered and running (amarit keeps it current)"
@@ -674,6 +690,14 @@ install_service_amarit() {
             fi
         else
             echo "✓ amarit unit termulaa-rc already running (PID $(amarit_unit_pid termulaa-rc)) — left alone"
+        fi
+    elif [ -n "$(amarit_unit_state termulaa-rc)" ]; then
+        if out=$(amarit_unit_revive termulaa-rc); then
+            echo "✓ amarit unit termulaa-rc started again (it was registered but not running)"
+        else
+            echo "✗ amarit unit termulaa-rc is registered but did not start:" >&2
+            printf '%s\n' "$out" | sed 's/^/    /' >&2
+            restart_failed="$restart_failed termulaa-rc"
         fi
     elif out=$(amarit run -name termulaa-rc "$dest" -rc 2>&1); then
         echo "✓ amarit unit termulaa-rc registered and running (token found in ~/.termulaa/rc.json)"

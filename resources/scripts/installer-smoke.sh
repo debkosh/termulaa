@@ -287,6 +287,38 @@ if [ "$amarit_ready" = 1 ]; then
         [ "$(grep -c 'left alone' "$root/.tmp/smoke-last.out")" = 2 ] || fail "amarit re-run $n did not report both units left alone"
     done
     echo "amarit: switched once, then left alone (server unit pid $u5, agent unit pid $r5)"
+
+    echo "── 6. a registered unit that is not running is started again ──"
+    amarit stop termulaa-rc; amarit stop termulaa
+    for i in $(seq 20); do [ "$(amarit_state termulaa)" = stopped ] && break; sleep 0.5; done
+    install --service
+    [ "$(amarit_state termulaa)" = running ] || fail "a stopped server unit was not started again"
+    [ "$(amarit_state termulaa-rc)" = running ] || fail "a stopped agent unit was not started again"
+    [ "$(grep -c 'started again' "$root/.tmp/smoke-last.out")" = 2 ] || fail "the re-run did not report both units started again"
+    wait_for "the terminal server after a stopped unit" server_answers
+
+    # Backoff: something else holds the port, so the server unit keeps
+    # exiting; once the port is free a re-run brings it up without waiting.
+    if command -v python3 >/dev/null 2>&1; then
+        amarit stop termulaa
+        # ls says stopped before the old server lets go of the port.
+        for i in $(seq 40); do server_answers 2>/dev/null || break; sleep 0.5; done
+        python3 -c 'import socket,time; s=socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind(("127.0.0.1", '"$port"')); s.listen(); time.sleep(600)' &
+        blocker=$!
+        sleep 1
+        kill -0 "$blocker" 2>/dev/null || fail "could not hold port $port for the backoff case"
+        amarit start termulaa
+        for i in $(seq 40); do [ "$(amarit_state termulaa)" = backoff ] && break; sleep 0.5; done
+        [ "$(amarit_state termulaa)" = backoff ] || fail "the server unit did not back off with its port taken (state $(amarit_state termulaa))"
+        kill "$blocker"; wait "$blocker" 2>/dev/null || true
+        install --service
+        [ "$(amarit_state termulaa)" = running ] || fail "a backed-off server unit was not started again"
+        grep -q 'amarit unit termulaa started again' "$root/.tmp/smoke-last.out" || fail "the re-run did not report the server unit started again"
+        wait_for "the terminal server after backoff" server_answers
+        echo "amarit: stopped and backed-off units started again by a re-run"
+    else
+        echo "SKIP: backoff case needs python3 to hold the port"
+    fi
 fi
 
 echo "OK: installer smoke test passed ($path path; server PID $(pid_of server), agent PID $(pid_of rc))"
