@@ -1,4 +1,9 @@
-# termulaa
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/lockup-dark.svg">
+    <img src="docs/brand/lockup.svg" alt="termulaa" height="56">
+  </picture>
+</h1>
 
 [![build](https://github.com/debkosh/termulaa/actions/workflows/build.yml/badge.svg)](https://github.com/debkosh/termulaa/actions/workflows/build.yml)
 [![release](https://img.shields.io/github/v/release/debkosh/termulaa?sort=semver)](https://github.com/debkosh/termulaa/releases/latest)
