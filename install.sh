@@ -11,7 +11,10 @@
 # Install, pair with a rendezvous and keep the tunnel agent running, in one go:
 #
 #   curl -fsSL https://raw.githubusercontent.com/debkosh/termulaa/main/install.sh \
-#     | bash -s -- --service --rc-server https://memd.example.com --rc-token <token>
+#     | bash -s -- --service --rc-server https://memd.example.com --rc-code <code>
+#
+# (--rc-code takes a one-time pairing code minted on the rendezvous;
+# --rc-token takes a tunnel token instead.)
 #
 # Services keep themselves current: they run with --auto-update, or under
 # amarit where amarit is installed system-wide. Re-running upgrades in place:
@@ -32,6 +35,7 @@ SERVICE=0
 RESTART=1
 RC_SERVER=""
 RC_TOKEN=""
+RC_CODE=""
 RC_LABEL=""
 
 usage() {
@@ -47,7 +51,7 @@ Options:
                 per-user service: systemd user units on Linux (no sudo),
                 launchd LaunchAgents on macOS. The terminal server starts
                 immediately; the remote-access tunnel agent starts once a
-                token is saved (see --rc-token). Where no service manager
+                token is saved (see --rc-code). Where no service manager
                 can serve this account — SSH into a Mac account with no
                 desktop login, a container — termulaa is started detached
                 instead: it outlives the terminal, but not a restart.
@@ -61,15 +65,22 @@ Options:
                 install are removed on that switch, which closes the
                 terminals they held, once.
   --no-service  Install the binary only (default).
+  --rc-code CODE
+                Pair with a rendezvous using a one-time pairing code
+                minted there: trade it for a tunnel token and save that
+                (and --rc-server / --rc-label when given) to
+                ~/.termulaa/rc.json, then (re)start the tunnel agent if
+                it runs as a service. Needs termulaa v0.11.0 or newer.
   --rc-token TOKEN
-                Pair with a rendezvous: save the tunnel token (and
-                --rc-server / --rc-label when given) to ~/.termulaa/rc.json,
-                then (re)start the tunnel agent if it runs as a service.
-                Needs termulaa v0.5.2 or newer.
+                Pair with a tunnel token instead of a code: saved the
+                same way. Needs termulaa v0.5.2 or newer. Not with
+                --rc-code.
   --rc-server URL
-                Rendezvous base URL to pair with. Requires --rc-token.
+                Rendezvous base URL to pair with. Requires --rc-code or
+                --rc-token.
   --rc-label LABEL
-                Name this machine shows up under. Requires --rc-token.
+                Name this machine shows up under. Requires --rc-code or
+                --rc-token.
   --no-restart  Stage the binary without restarting anything. Whatever is
                 running keeps executing the previous version until you
                 restart it yourself. Cannot be combined with --service.
@@ -105,6 +116,8 @@ while [ $# -gt 0 ]; do
         --rc-server=*) RC_SERVER="${1#*=}" ;;
         --rc-token)    need_value "$1" $#; RC_TOKEN="$2"; shift ;;
         --rc-token=*)  RC_TOKEN="${1#*=}" ;;
+        --rc-code)     need_value "$1" $#; RC_CODE="$2"; shift ;;
+        --rc-code=*)   RC_CODE="${1#*=}" ;;
         --rc-label)    need_value "$1" $#; RC_LABEL="$2"; shift ;;
         --rc-label=*)  RC_LABEL="${1#*=}" ;;
         -h|--help)    usage; exit 0 ;;
@@ -118,10 +131,15 @@ if [ "$SERVICE" = 1 ] && [ "$RESTART" = 0 ]; then
     exit 1
 fi
 
+if [ -n "$RC_TOKEN" ] && [ -n "$RC_CODE" ]; then
+    echo "--rc-code and --rc-token cannot be used together (try --help)." >&2
+    exit 1
+fi
+
 # Without a token the binary would prompt on stdin, which under `curl | bash`
 # is this script.
-if [ -z "$RC_TOKEN" ] && { [ -n "$RC_SERVER" ] || [ -n "$RC_LABEL" ]; }; then
-    echo "--rc-server and --rc-label need --rc-token (try --help)." >&2
+if [ -z "$RC_TOKEN" ] && [ -z "$RC_CODE" ] && { [ -n "$RC_SERVER" ] || [ -n "$RC_LABEL" ]; }; then
+    echo "--rc-server and --rc-label need --rc-code or --rc-token (try --help)." >&2
     exit 1
 fi
 
@@ -240,10 +258,18 @@ if [ "$os" = "darwin" ]; then
     echo "     xattr -d com.apple.quarantine $dest"
 fi
 
-# ── Pairing (--rc-token) ────────────────────────────────────────────────────
+# ── Pairing (--rc-code / --rc-token) ────────────────────────────────────────
 paired_now=0
-if [ -n "$RC_TOKEN" ]; then
-    pair_args=(-rc-save -rc-token "$RC_TOKEN")
+if [ -n "$RC_TOKEN" ] || [ -n "$RC_CODE" ]; then
+    if [ -n "$RC_CODE" ]; then
+        pair_flag=--rc-code
+        pair_needs=v0.11.0
+        pair_args=(-rc-save -rc-code "$RC_CODE")
+    else
+        pair_flag=--rc-token
+        pair_needs=v0.5.2
+        pair_args=(-rc-save -rc-token "$RC_TOKEN")
+    fi
     if [ -n "$RC_SERVER" ]; then
         pair_args+=(-rc-server "$RC_SERVER")
     fi
@@ -258,7 +284,7 @@ if [ -n "$RC_TOKEN" ]; then
         echo "✗ Could not save the pairing:" >&2
         case "$pair_out" in
             *"flag provided but not defined"*)
-                echo "  $dest is too old for --rc-token (needs v0.5.2 or newer)." >&2
+                echo "  $dest is too old for $pair_flag (needs $pair_needs or newer)." >&2
                 ;;
             *)
                 printf '%s\n' "$pair_out" | sed 's/^/  /' >&2
@@ -502,9 +528,10 @@ rc_paired() {
 print_pair_steps() {
     echo
     echo "   Remote access: the tunnel agent needs a token before it can run."
-    echo "   Mint one on your rendezvous, then re-run this installer with it:"
+    echo "   Mint a pairing code on your rendezvous, then re-run this installer with it:"
     echo "     curl -fsSL https://raw.githubusercontent.com/$REPO/main/install.sh \\"
-    echo "       | bash -s -- --service --rc-server <url> --rc-token <token>"
+    echo "       | bash -s -- --service --rc-server <url> --rc-code <code>"
+    echo "   (or --rc-token <token> with a tunnel token)"
 }
 
 # Writes body $2 to file $1 only when it differs; succeeds when it wrote.
