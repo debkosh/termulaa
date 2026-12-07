@@ -239,8 +239,9 @@ the server's token minting. Body `{"ttl": <days>}` (optional; the
 lifetime of the token the code will become). Response `200`
 `{"code": "<code>", "expires_at": "<RFC 3339, when the code expires>"}`.
 How codes look, how long they live and how many a user may hold are the
-server's choice; a code SHOULD be single-use and short-lived (minutes),
-and SHOULD be easy to type. The agent never calls this endpoint.
+server's choice (memd lets the user pick the code's life, in hours, with
+an optional `"code_ttl"`); a code MUST work only once, SHOULD expire, and
+SHOULD be easy to type. The agent never calls this endpoint.
 
 **Redeem** — `POST <server>/rc/api/redeem`, unauthenticated: the code is
 the credential.
