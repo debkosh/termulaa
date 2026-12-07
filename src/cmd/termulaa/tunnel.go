@@ -52,6 +52,8 @@ const (
 	localDialTimeout  = 10 * time.Second
 	tunnelPath        = "/rc/tunnel"
 	pairPath          = "/rc"
+	redeemPath        = "/rc/api/redeem"
+	redeemTimeout     = 30 * time.Second
 	spliceCopyBufSize = 32 * 1024
 
 	// supersededCloseReason is the machine-readable reason in the rendezvous's
@@ -65,6 +67,7 @@ type TunnelConfig struct {
 	Server   string // rendezvous base URL, e.g. https://memd.debkosh.com
 	Target   string // local termulaa address, e.g. 127.0.0.1:17380
 	Token    string // tunnel token (overrides the saved one when set)
+	Code     string // one-time pairing code, redeemed for a token
 	Label    string // agent label shown on the rendezvous (default: hostname)
 	Tunnels  int    // pool size: number of concurrent smux tunnels
 	Takeover bool   // disconnect another live agent holding this token
@@ -135,6 +138,9 @@ func rcDialer(insecure bool) *websocket.Dialer {
 // soon as the settings are on disk, so a service can be paired without a
 // foreground run.
 func runTunnelAgent(cfg TunnelConfig) error {
+	if cfg.Code != "" && cfg.Token != "" {
+		return errors.New("-rc-code and -rc-token cannot be used together")
+	}
 	st := loadRCState()
 	if cfg.Server != "" {
 		st.Server = cfg.Server
@@ -182,6 +188,13 @@ func runTunnelAgent(cfg TunnelConfig) error {
 		return err
 	}
 
+	if cfg.Code != "" {
+		tok, err := redeemCode(st.Server, cfg.Code, cfg.Label, st.Insecure)
+		if err != nil {
+			return err
+		}
+		st.Token = tok
+	}
 	if strings.TrimSpace(st.Token) == "" {
 		tok, err := promptForToken(st.Server)
 		if err != nil {
@@ -511,6 +524,47 @@ func splice(a, b io.ReadWriteCloser) {
 func copyBytes(dst io.Writer, src io.Reader) {
 	buf := make([]byte, spliceCopyBufSize)
 	io.CopyBuffer(dst, src, buf)
+}
+
+// redeemCode trades a one-time pairing code for a tunnel token (rc protocol
+// §7.1). The code goes as typed; the rendezvous normalises it.
+func redeemCode(server, code, label string, insecure bool) (string, error) {
+	base := strings.TrimRight(server, "/")
+	body, _ := json.Marshal(map[string]string{"code": code, "label": label})
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	if insecure {
+		tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+	}
+	client := &http.Client{Timeout: redeemTimeout, Transport: tr}
+	resp, err := client.Post(base+redeemPath, "application/json", strings.NewReader(string(body)))
+	if err != nil {
+		return "", fmt.Errorf("could not reach %s to redeem the code: %v", base, err)
+	}
+	defer resp.Body.Close()
+	data, _ := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
+	var out struct {
+		Token     string `json:"token"`
+		ExpiresAt string `json:"expires_at"`
+		Error     string `json:"error"`
+	}
+	json.Unmarshal(data, &out)
+	switch {
+	case resp.StatusCode == http.StatusOK && out.Token != "":
+		log.Printf("rc: pairing code redeemed at %s; token expires %s", base, out.ExpiresAt)
+		return out.Token, nil
+	case resp.StatusCode == http.StatusUnauthorized:
+		return "", fmt.Errorf("the pairing code is invalid or expired; mint a new one at %s%s", base, pairPath)
+	case resp.StatusCode == http.StatusTooManyRequests:
+		return "", fmt.Errorf("too many pairing attempts from this address; wait a minute and try again")
+	case resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusMethodNotAllowed:
+		return "", fmt.Errorf("%s does not offer pairing codes (%s); use a tunnel token from %s%s", base, resp.Status, base, pairPath)
+	default:
+		msg := out.Error
+		if msg == "" {
+			msg = strings.TrimSpace(string(data))
+		}
+		return "", fmt.Errorf("redeeming the pairing code at %s failed: %s %s", base, resp.Status, msg)
+	}
 }
 
 // promptForToken tells the user where to mint a token and reads it from stdin.

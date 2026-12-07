@@ -225,6 +225,46 @@ retire themselves; the agent's re-pair message points users at
 Servers SHOULD never log full tokens (log a hash prefix instead), and
 the agent does the same.
 
+### 7.1 Pairing codes (optional)
+
+A server MAY let a signed-in user mint a short one-time code that a
+machine trades for a token, so a token never has to be copied onto the
+machine by hand (`termulaa -rc-code CODE`, `install.sh --rc-code CODE`).
+A server that does not offer codes simply lacks these endpoints; the
+agent then reports that codes are not offered and the user pastes a
+token instead.
+
+**Mint** — `POST <server>/rc/api/codes`, authenticated the same way as
+the server's token minting. Body `{"ttl": <days>}` (optional; the
+lifetime of the token the code will become). Response `200`
+`{"code": "<code>", "expires_at": "<RFC 3339, when the code expires>"}`.
+How codes look, how long they live and how many a user may hold are the
+server's choice; a code SHOULD be single-use and short-lived (minutes),
+and SHOULD be easy to type. The agent never calls this endpoint.
+
+**Redeem** — `POST <server>/rc/api/redeem`, unauthenticated: the code is
+the credential.
+
+```
+request:  {"code": "<as the user typed it>", "label": "<machine label>"}
+200:      {"token": "<tunnel token>", "expires_at": "<RFC 3339>", "open_url": "<optional>"}
+401:      {"error": "invalid or expired code"}     (every miss, whatever the reason)
+429:      throttled
+```
+
+- The agent sends the code exactly as typed. The server MUST do any
+  normalising (case, dashes, spaces) itself.
+- The label is the one the agent would connect with (`-rc-label`, else
+  the saved label, else the hostname); the server MAY attach it to the
+  minted token.
+- The returned token is an ordinary token (section 7): the agent stores
+  it in `~/.termulaa/rc.json` exactly as if it had been pasted, and from
+  then on the code plays no part.
+- The server MUST answer every failed redeem with the same `401`, so a
+  caller cannot tell an unknown code from a used or expired one, and
+  MUST rate-limit redeems per client address (`429`), since the
+  endpoint is open. It MUST NOT log full codes or tokens.
+
 ## 8. Reconnection, instance identity, and conflicts
 
 The agent maintains its pool of tunnels independently: each tunnel

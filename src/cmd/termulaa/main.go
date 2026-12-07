@@ -153,11 +153,12 @@ func main() {
 	rcServer := flag.String("rc-server", "", "rendezvous base URL for -rc (default from ~/.termulaa/rc.json, else the reference rendezvous)")
 	rcTarget := flag.String("rc-target", "", "local termulaa address for -rc to splice to (default 127.0.0.1:<port>)")
 	rcToken := flag.String("rc-token", "", "tunnel token for -rc (default from ~/.termulaa/rc.json; prompts if unset)")
+	rcCode := flag.String("rc-code", "", "one-time pairing code from the rendezvous: redeems it for a tunnel token and saves that to ~/.termulaa/rc.json (not with -rc-token; implies -rc)")
 	rcLabel := flag.String("rc-label", "", "agent label shown on the rendezvous for -rc (persisted to ~/.termulaa/rc.json; default: saved label, else hostname)")
 	rcTunnels := flag.Int("rc-tunnels", 0, "pooled tunnel connections for -rc, 1-8 (default 4)")
 	rcTakeover := flag.Bool("rc-takeover", false, "for -rc: disconnect another agent currently connected with this token (default: refuse and exit)")
 	rcInsecure := flag.Bool("rc-insecure", false, "skip TLS verification for -rc dials (dev only; persisted to ~/.termulaa/rc.json)")
-	rcSave := flag.Bool("rc-save", false, "save the -rc-server, -rc-token and -rc-label settings to ~/.termulaa/rc.json and exit without connecting (implies -rc)")
+	rcSave := flag.Bool("rc-save", false, "save the -rc-server, -rc-token (or -rc-code) and -rc-label settings to ~/.termulaa/rc.json and exit without connecting (implies -rc)")
 	versionFlag := flag.Bool("version", false, "print the termulaa version and exit")
 	flag.Usage = func() {
 		fmt.Fprint(flag.CommandLine.Output(), usage)
@@ -175,7 +176,7 @@ func main() {
 	// Remote-control agent mode. This is a separate, dumb byte pump — it does
 	// NOT start the terminal server and does NOT relax the loopback bind. See
 	// tunnel.go and SECURITY.md.
-	if *rcFlag || *rcSave {
+	if *rcFlag || *rcSave || *rcCode != "" {
 		var insecure *bool
 		flag.Visit(func(f *flag.Flag) {
 			if f.Name == "rc-insecure" {
@@ -186,6 +187,7 @@ func main() {
 			Server:   *rcServer,
 			Target:   *rcTarget,
 			Token:    *rcToken,
+			Code:     *rcCode,
 			Label:    *rcLabel,
 			Tunnels:  *rcTunnels,
 			Takeover: *rcTakeover,
