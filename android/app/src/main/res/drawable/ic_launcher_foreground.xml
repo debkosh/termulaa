@@ -1,19 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Simple terminal prompt glyph: green ">" chevron plus "_" underscore. -->
+<!-- The termulaa icon (docs/brand/icon.svg): a white prompt chevron and a sky
+     block cursor, drawn on the icon's 100-unit grid and scaled into the
+     adaptive icon's safe zone. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <path
-        android:pathData="M36,40 L50,54 L36,68"
-        android:strokeColor="#34D399"
-        android:strokeWidth="7"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:fillColor="#00000000" />
-    <path
-        android:pathData="M56,68 L74,68"
-        android:strokeColor="#34D399"
-        android:strokeWidth="7"
-        android:strokeLineCap="round"
-        android:fillColor="#00000000" />
+    <group android:scaleX="0.8" android:scaleY="0.8"
+        android:translateX="14" android:translateY="14">
+        <path
+            android:pathData="M26,32 L44,50 L26,68"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="11"
+            android:strokeLineJoin="miter"
+            android:fillColor="#00000000" />
+        <path
+            android:pathData="M54,36h18v32h-18z"
+            android:fillColor="#0EA5E9" />
+    </group>
 </vector>
