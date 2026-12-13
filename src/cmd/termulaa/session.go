@@ -1085,6 +1085,9 @@ func resolveShell(preferred string) string {
 	if path, err := exec.LookPath("bash"); err == nil {
 		return path
 	}
+	if path, err := exec.LookPath("sh"); err == nil {
+		return path
+	}
 	return "/bin/sh"
 }
 
