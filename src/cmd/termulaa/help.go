@@ -23,10 +23,31 @@ Client (reach a machine running the agent, from any terminal or script):
   termulaa exec <machine> -- <cmd>     run a command there, stream its output, exit with its code
   termulaa notify <level> "<title>"    send a notification to the phone app (end to end encrypted)
   termulaa speech setup                set up Whisper here for phone calls (model, vocabulary)
+  termulaa pkg install <name>...       on a phone paired through the app: install Termux packages
   termulaa help <command>              the full guide for one command
   termulaa help agents                 driving termulaa from an automation agent (no TTY)
 
 Server and agent flags:
+`
+
+const helpPkg = `usage: termulaa pkg install <name>...
+       termulaa pkg remove <name>...
+       termulaa pkg list
+       termulaa pkg update
+
+On a phone paired through the termulaa app (docs/phone-agent.md), installs
+packages from Termux's repository, with their dependencies, into the app's
+own prefix ($PREFIX). Each program then works by name in commands run there,
+e.g. termulaa exec phone -- 'curl -s http://192.168.1.6/json/info'.
+The shell there also has pkg as a short name for termulaa pkg.
+
+update       fetch the package list again (otherwise it is kept a day)
+
+Exit codes:
+  0    done
+  1    an unknown package, a bad download, or not on a paired phone
+  2    bad arguments
+  255  the package repository could not be reached
 `
 
 const helpSpeech = `usage: termulaa speech setup
@@ -250,6 +271,8 @@ func helpFor(name string) string {
 		return helpNotify
 	case "speech":
 		return helpSpeech
+	case "pkg":
+		return helpPkg
 	case "agents":
 		return fmt.Sprintf(helpAgents, exitTransport, exitTransport, exitTransport, exitTransport, exitInterrupt)
 	}
@@ -257,7 +280,7 @@ func helpFor(name string) string {
 }
 
 // helpTopics lists what `termulaa help <x>` accepts.
-var helpTopics = []string{"pair", "machines", "shell", "exec", "notify", "speech", "agents"}
+var helpTopics = []string{"pair", "machines", "shell", "exec", "notify", "speech", "pkg", "agents"}
 
 func runHelp(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {

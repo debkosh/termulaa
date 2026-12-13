@@ -17,6 +17,8 @@ require (
 	github.com/sudiptadeb/amarit v0.3.1
 )
 
+require github.com/ulikunitz/xz v0.5.18
+
 require (
 	filippo.io/hpke v0.4.0 // indirect
 	golang.org/x/crypto v0.55.0 // indirect

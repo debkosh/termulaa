@@ -54,14 +54,16 @@ Full threat model in [SECURITY.md](SECURITY.md). Short version:
 ## Design philosophy
 
 **"Simple is Hard, Easy is Easy"** — small surface, minimal deps, no
-frameworks. Five Go deps: `creack/pty`, `gorilla/websocket`,
+frameworks. Six Go deps: `creack/pty`, `gorilla/websocket`,
 `xtaci/smux` (justified third: multiplexes all `-rc` viewer connections
 over a small pool of outbound tunnels; hand-rolled stream framing would
 be riskier) and `debkosh/amarit` (self-update from the release
 manifest and keep-alive; `amarit.json` at the repo root is its only
 configuration, stamped in by `build/build.sh`) and `filippo.io/age`
 (encrypts `termulaa notify` messages to the phone app's key; see
-`docs/notify.md`). Frontend is vendored — no npm, no bundler, no build step.
+`docs/notify.md`) and `ulikunitz/xz` (Termux's packages are xz-compressed
+and Android has no xz for `termulaa pkg` to call; see
+`docs/phone-agent.md`). Frontend is vendored — no npm, no bundler, no build step.
 The terminal emulator in `src/internal/vterm` is written in-repo for the
 same reason: it adds no dependency, and its fidelity is checked against
 the shipped xterm.js bundle rather than assumed.
@@ -104,7 +106,7 @@ A tab created with `{"command": "..."}` runs that one command
 (`shell -lc`) instead of a shell and is finished when it exits; it is
 never revived. The non-browser side of all this is specified in
 `docs/terminal-protocol.md`; the client that speaks it is
-`src/internal/termclient` plus the `pair|machines|shell|exec|notify|help`
+`src/internal/termclient` plus the `pair|machines|shell|exec|notify|pkg|help`
 subcommands in `src/cmd/termulaa/client.go`. Those subcommands are
 dispatched before `amarit.Start` and never start the server or agent.
 
@@ -222,8 +224,8 @@ xterm.js the reconnected screen is wrong.
 
 ## Don't do
 
-- Don't introduce new deps lightly. Four is the current total
-  (`xtaci/smux` and `debkosh/amarit` justified — see Design philosophy).
+- Don't introduce new deps lightly. Six is the current total
+  (each justified — see Design philosophy).
   Adding another needs a real justification.
 - Don't add frameworks to the frontend. Plain HTML + Alpine + Twind is
   the aesthetic.
