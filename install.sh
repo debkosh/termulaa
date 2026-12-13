@@ -151,6 +151,10 @@ case "$os_raw" in
     Darwin) os="darwin" ;;
     *) echo "Unsupported OS: $os_raw"; exit 1 ;;
 esac
+# Termux is Linux to everything below, but only the android build can look
+# up names there (Android has no /etc/resolv.conf).
+asset_os=$os
+[ "$(uname -o 2>/dev/null)" = Android ] && asset_os="android"
 
 arch_raw=$(uname -m)
 case "$arch_raw" in
@@ -208,12 +212,12 @@ fi
 # ── Download + install ──────────────────────────────────────────────────────
 if [ "$updated" = 1 ]; then
     # Asset names are fully determined by the tag, so no API lookup is needed.
-    asset="termulaa-${os}-${arch}-${tag}"
+    asset="termulaa-${asset_os}-${arch}-${tag}"
     url="https://github.com/$REPO/releases/download/$tag/$asset"
 
     code=$(curl -sSL -o /dev/null -w '%{http_code}' -m 60 "$url" 2>/dev/null || echo 000)
     if [ "$code" != "200" ]; then
-        echo "No binary for $os/$arch in $tag (HTTP $code)." >&2
+        echo "No binary for $asset_os/$arch in $tag (HTTP $code)." >&2
         echo "  Looked for: $asset" >&2
         echo "  Available assets: https://github.com/$REPO/releases/tag/$tag" >&2
         exit 1

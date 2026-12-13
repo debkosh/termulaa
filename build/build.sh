@@ -97,8 +97,16 @@ build_one() {
     local AMARIT_PROJECT
     AMARIT_PROJECT="$(base64 < "$PROJECT_ROOT/amarit.json" | tr -d '\n')"
 
-    if CGO_ENABLED=0 GOOS="$GOOS" GOARCH="$GOARCH" go build \
-        -ldflags "-X main.Version=$EMBED_VERSION -X main.BuildTime=$BUILD_TIME -X main.GitCommit=$GIT_COMMIT -X github.com/sudiptadeb/amarit.stampedProject=$AMARIT_PROJECT -X github.com/sudiptadeb/amarit.stampedVersion=${EMBED_VERSION#v} -s -w" \
+    # Android has no /etc/resolv.conf: only a cgo build, linked by the NDK,
+    # asks the system resolver. 16 KB pages need 16 KB-aligned segments.
+    local CGO=0 CC_FOR="" EXTLD=""
+    if [ "$GOOS" = "android" ]; then
+        local NDK="${ANDROID_NDK_HOME:-$(ls -d "$HOME/Library/Android/sdk/ndk/"* 2>/dev/null | tail -1)}"
+        CGO=1 CC_FOR="$(ls "$NDK"/toolchains/llvm/prebuilt/*/bin/aarch64-linux-android26-clang | head -1)"
+        EXTLD="-extldflags=-Wl,-z,max-page-size=16384"
+    fi
+    if CGO_ENABLED=$CGO CC=$CC_FOR GOOS="$GOOS" GOARCH="$GOARCH" go build \
+        -ldflags "-X main.Version=$EMBED_VERSION -X main.BuildTime=$BUILD_TIME -X main.GitCommit=$GIT_COMMIT -X github.com/sudiptadeb/amarit.stampedProject=$AMARIT_PROJECT -X github.com/sudiptadeb/amarit.stampedVersion=${EMBED_VERSION#v} -s -w $EXTLD" \
         -o "$TARGET_DIR/$OUTPUT_NAME" \
         "$CMD_PATH"; then
         [ "$GOOS" != "windows" ] && chmod +x "$TARGET_DIR/$OUTPUT_NAME"
@@ -116,6 +124,7 @@ build_all_platforms() {
     build_one "$CMD_NAME" "$CMD_PATH" "linux" "arm64"
     build_one "$CMD_NAME" "$CMD_PATH" "darwin" "amd64"
     build_one "$CMD_NAME" "$CMD_PATH" "darwin" "arm64"
+    build_one "$CMD_NAME" "$CMD_PATH" "android" "arm64"
 }
 
 rm -rf "$DIST_DIR"

@@ -102,6 +102,7 @@ jobs:
               cp "dist/$os/termulaa-$arch-$TAG" "release/termulaa-$os-$arch-$TAG"
             done
           done
+          cp "dist/android/termulaa-arm64-$TAG" "release/termulaa-android-arm64-$TAG"
           cp android/app/build/outputs/apk/release/app-release.apk "release/termulaa-android-$TAG.apk"
           cp android/app/build/outputs/apk/release/app-release.apk "release/termulaa.apk"
 
