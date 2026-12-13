@@ -571,9 +571,11 @@ func handleSessionWS(w http.ResponseWriter, r *http.Request, mgr *SessionManager
 		}
 		if from >= 0 {
 			sess.AttachClientFrom(client, from)
+			close(client.joined)
 			return
 		}
 		replayed := sess.AttachClient(client, true)
+		close(client.joined)
 		// The snapshot is a faithful copy of the terminal state, but a
 		// full-screen application repainting from its own model is the
 		// last word on what the screen should show. The first resize

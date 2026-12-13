@@ -221,6 +221,7 @@ func (r *RingBuffer) LoadFrom(path string, total int64) error {
 type wsClient struct {
 	conn       *websocket.Conn
 	done       chan struct{}
+	joined     chan struct{} // closed once the session has queued this client's replay
 	tabID      string
 	ownerToken string
 	// raw clients attached to the byte stream (?from=) and get the PTY's
@@ -259,6 +260,7 @@ func newWSClient(conn *websocket.Conn, tabID, ownerToken string) *wsClient {
 	return &wsClient{
 		conn:       conn,
 		done:       make(chan struct{}),
+		joined:     make(chan struct{}),
 		tabID:      tabID,
 		ownerToken: ownerToken,
 		notify:     make(chan struct{}, 1),
@@ -321,8 +323,15 @@ func (c *wsClient) takePending() (frames []outFrame, overflow bool) {
 func (c *wsClient) writePump(sess *Session) {
 	ping := time.NewTicker(wsPingInterval)
 	defer ping.Stop()
+	// The exit notice waits for the join: a session that ends before its
+	// replay is queued would otherwise report its exit with no output.
+	var dead <-chan struct{}
+	joined := c.joined
 	for {
 		select {
+		case <-joined:
+			joined = nil
+			dead = sess.Done()
 		case <-ping.C:
 			if err := c.conn.WriteMessage(websocket.PingMessage, nil); err != nil {
 				return
@@ -345,7 +354,7 @@ func (c *wsClient) writePump(sess *Session) {
 			}
 		case <-c.done:
 			return
-		case <-sess.Done():
+		case <-dead:
 			// Session died — flush what is queued, in order, then notify
 			// the client. The exit notice is a TextMessage so xterm.js never
 			// renders it as terminal output.

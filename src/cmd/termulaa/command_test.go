@@ -306,3 +306,26 @@ func TestCommandOutputIsExactBytesAndPictureIsNotStairStepped(t *testing.T) {
 		t.Fatalf("live picture bytes = %q, want c\\r\\nd\\r\\n", live)
 	}
 }
+
+func TestRawAttachKeepsOutputOfCommandThatEndsBeforeTheJoin(t *testing.T) {
+	srv := httptest.NewServer(newTestMux(t))
+	defer srv.Close()
+
+	tabID, sessionID := commandTab(t, srv, "sleep 0.5; printf late")
+	tabWS, token := ownTab(t, srv, tabID)
+	defer tabWS.Close()
+
+	// No resize is sent, so the join waits out attachGrace and the command
+	// ends first; the exit must still follow its output.
+	u := "ws" + strings.TrimPrefix(srv.URL, "http") + "/ws/session/" + sessionID + "?tab_id=" + tabID + "&token=" + token + "&from=0"
+	ws, _, err := websocket.DefaultDialer.Dial(u, nil)
+	if err != nil {
+		t.Fatalf("dial session ws: %v", err)
+	}
+	defer ws.Close()
+	ws.SetReadDeadline(time.Now().Add(10 * time.Second))
+	offset, output, ctl := readRaw(t, ws)
+	if offset != 0 || string(output) != "late" || ctl["type"] != "exit" {
+		t.Fatalf("offset=%d output=%q ctl=%v, want the whole output and then exit", offset, output, ctl)
+	}
+}
