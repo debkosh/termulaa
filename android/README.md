@@ -29,6 +29,12 @@ Connect → Machines → Terminal.)*
   Android online or on device, Whisper on the phone (a 160 MB model, fetched
   when chosen), Whisper on the session's Mac (`termulaa speech setup` there),
   or Google Cloud with your API key. [docs/call.md](../docs/call.md).
+- **This phone as a machine** — Settings > This phone pairs the phone with a
+  dashboard "Pair a computer" code; it then shows up in `termulaa machines` and
+  sessions can `termulaa exec` on it, e.g. to reach devices on the home
+  network. Runs the APK's own termulaa binary on a socket other apps cannot
+  reach, holds wake and Wi-Fi locks, starts at boot.
+  [docs/phone-agent.md](../docs/phone-agent.md).
 - **Updates itself** — checks the latest release's `releases-android.json`
   (amarit) and offers each new version; Settings > About > Check for updates.
 - **Terminal** — the full termulaa web UI (tabs, split panes, key bar) in a
@@ -67,9 +73,11 @@ host alias `10.0.2.2`).
 
 ## Build
 
-Requirements: JDK 17+ and an Android SDK with platform 35.
+Requirements: JDK 17+, an Android SDK with platform 35, and the NDK, because
+the APK carries the termulaa binary built by `build/build.sh` (run it first).
 
 ```sh
+build/build.sh
 cd android
 ANDROID_HOME=/path/to/android-sdk ./gradlew :app:assembleRelease
 # → app/build/outputs/apk/release/app-release.apk

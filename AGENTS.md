@@ -204,6 +204,7 @@ xterm.js the reconnected screen is wrong.
 | `src/internal/vterm/` | Headless terminal emulator; `Snapshot()` is what a reconnecting client replays |
 | `src/cmd/termulaa/tabs.go` | Binary split-tree layout helpers |
 | `src/cmd/termulaa/tunnel.go` | `-rc` reverse tunnel agent (pooled smux tunnels) |
+| `android/app/src/main/java/com/debkosh/termulaa/agent/` | The phone as a machine: the APK's own termulaa binary on a private socket plus the agent, kept up by a foreground service (`docs/phone-agent.md`) |
 | `src/cmd/termulaa/wsconn.go` | WebSocket-as-net.Conn adapter for the tunnel |
 | `src/cmd/termulaa/client.go` | Terminal client subcommands (`pair`, `machines`, `shell`, `exec`); `help.go` their guides; `tty_*.go` local raw mode |
 | `src/cmd/termulaa/speech.go` | `POST /api/transcribe` (whisper.cpp with `~/.termulaa/vocabulary.txt`) and `termulaa speech setup`; the phone's "Whisper on the Mac" in calls (docs/call.md) |

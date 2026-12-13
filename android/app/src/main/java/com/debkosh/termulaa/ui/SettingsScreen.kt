@@ -69,7 +69,7 @@ fun SettingsScreen(
         var tab by rememberSaveable { mutableIntStateOf(0) }
         Column(Modifier.padding(padding).fillMaxSize()) {
             TabRow(selectedTabIndex = tab, containerColor = Palette.Bg, contentColor = Palette.Green) {
-                listOf("Notifications", "Terminals", "App").forEachIndexed { i, name ->
+                listOf("Notifications", "Terminals", "This phone", "App").forEachIndexed { i, name ->
                     Tab(selected = tab == i, onClick = { tab = i },
                         text = { Text(name, color = if (tab == i) Palette.Text else Palette.Dim) })
                 }
@@ -84,6 +84,7 @@ fun SettingsScreen(
                     0 -> PushSettings()
                     1 -> TerminalSettings(serverUrl, pollMinutes, offlineAlerts, onPollMinutes,
                         onOfflineAlerts, onSignOut, onNotificationSettings)
+                    2 -> AgentSettings()
                     else -> AppSettings(versionName, onOpenProject)
                 }
                 Spacer(Modifier.height(24.dp))

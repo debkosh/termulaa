@@ -80,6 +80,21 @@ val amaritProjectFile = tasks.register<Copy>("amaritProjectFile") {
 android.sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/amarit/assets"))
 tasks.named("preBuild") { dependsOn(amaritProjectFile) }
 
+// The termulaa binary itself, built by ../build/build.sh for android/arm64, rides in
+// the APK as a native library: Android extracts it to nativeLibraryDir, the one
+// place an app may execute files from (docs/phone-agent.md).
+val agentBinary = tasks.register<Copy>("agentBinary") {
+    val built = rootProject.file("../dist/android/termulaa-arm64-v$termulaaVersion")
+    doFirst {
+        check(built.exists()) { "missing $built: run build/build.sh first" }
+    }
+    from(built)
+    rename { "libtermulaa.so" }
+    into(layout.buildDirectory.dir("generated/agent/jniLibs/arm64-v8a"))
+}
+android.sourceSets.getByName("main").jniLibs.srcDir(layout.buildDirectory.dir("generated/agent/jniLibs"))
+tasks.named("preBuild") { dependsOn(agentBinary) }
+
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2025.04.01")
     implementation(composeBom)
