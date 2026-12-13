@@ -180,9 +180,14 @@ func runTunnelAgent(cfg TunnelConfig) error {
 		return fmt.Errorf("-rc-tunnels must be between 1 and %d", maxRCTunnels)
 	}
 
-	_, port, err := net.SplitHostPort(cfg.Target)
-	if err != nil {
-		return fmt.Errorf("invalid target %q (want host:port): %w", cfg.Target, err)
+	// A socket target still names the server's port: the rendezvous
+	// rewrites Host to 127.0.0.1:<port>, which the server checks.
+	port := strconv.Itoa(loadFullConfig().Port)
+	if !isSocketTarget(cfg.Target) {
+		var err error
+		if _, port, err = net.SplitHostPort(cfg.Target); err != nil {
+			return fmt.Errorf("invalid target %q (want host:port or a socket path): %w", cfg.Target, err)
+		}
 	}
 	if _, err := wsURL(st.Server, tunnelPath, nil); err != nil {
 		return err
@@ -498,13 +503,20 @@ func serveTunnel(ctx context.Context, ws *websocket.Conn, target string) error {
 
 func serveStream(stream net.Conn, target string) {
 	defer stream.Close()
-	local, err := net.DialTimeout("tcp", target, localDialTimeout)
+	network := "tcp"
+	if isSocketTarget(target) {
+		network = "unix"
+	}
+	local, err := net.DialTimeout(network, target, localDialTimeout)
 	if err != nil {
 		log.Printf("rc: local dial %s failed: %v", target, err)
 		return
 	}
 	splice(stream, local)
 }
+
+// isSocketTarget reports whether target is a Unix socket path (-socket).
+func isSocketTarget(target string) bool { return strings.HasPrefix(target, "/") }
 
 // splice copies bytes both ways until either side closes, then closes both.
 func splice(a, b io.ReadWriteCloser) {

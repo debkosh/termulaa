@@ -149,9 +149,10 @@ func main() {
 	_ = amaritOpts
 
 	portFlag := flag.Int("port", 0, "listen port (overrides config)")
+	socketFlag := flag.String("socket", "", "listen on this Unix socket instead of 127.0.0.1:<port>, for a device whose loopback other users share (Android); pair with -rc-target <same path>")
 	rcFlag := flag.Bool("rc", false, "run the remote-access reverse tunnel agent (dials out to a rendezvous server; see docs/rc-protocol.md)")
 	rcServer := flag.String("rc-server", "", "rendezvous base URL for -rc (default from ~/.termulaa/rc.json, else the reference rendezvous)")
-	rcTarget := flag.String("rc-target", "", "local termulaa address for -rc to splice to (default 127.0.0.1:<port>)")
+	rcTarget := flag.String("rc-target", "", "local termulaa address for -rc to splice to: host:port, or the absolute path given to -socket (default 127.0.0.1:<port>)")
 	rcToken := flag.String("rc-token", "", "tunnel token for -rc (default from ~/.termulaa/rc.json; prompts if unset)")
 	rcCode := flag.String("rc-code", "", "one-time pairing code from the rendezvous: redeems it for a tunnel token and saves that to ~/.termulaa/rc.json (not with -rc-token; implies -rc)")
 	rcLabel := flag.String("rc-label", "", "agent label shown on the rendezvous for -rc (persisted to ~/.termulaa/rc.json; default: saved label, else hostname)")
@@ -260,7 +261,14 @@ func main() {
 	}
 
 	ln := inheritedListener
-	if ln == nil {
+	if ln == nil && *socketFlag != "" {
+		os.Remove(*socketFlag)
+		var err error
+		if ln, err = net.Listen("unix", *socketFlag); err != nil {
+			log.Fatalf("Server error: %v", err)
+		}
+		addr = "unix:" + *socketFlag
+	} else if ln == nil {
 		var err error
 		if ln, err = net.Listen("tcp", addr); err != nil {
 			log.Fatalf("Server error: %v", err)

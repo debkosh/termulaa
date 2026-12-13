@@ -411,3 +411,38 @@ func TestSaveOnlyRejectsBadServer(t *testing.T) {
 		t.Fatalf("rc.json must not be written for a rejected url, stat err = %v", statErr)
 	}
 }
+
+func TestServeStreamDialsASocketTarget(t *testing.T) {
+	// t.TempDir is too long for a socket path on macOS (104 bytes).
+	dir, err := os.MkdirTemp("", "ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	sock := dir + "/t.sock"
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		io.Copy(c, c)
+		c.Close()
+	}()
+
+	a, b := net.Pipe()
+	go serveStream(b, sock)
+	a.SetDeadline(time.Now().Add(5 * time.Second))
+	if _, err := a.Write([]byte("ping")); err != nil {
+		t.Fatal(err)
+	}
+	got := make([]byte, 4)
+	if _, err := io.ReadFull(a, got); err != nil || string(got) != "ping" {
+		t.Fatalf("echo through socket target = %q, %v", got, err)
+	}
+	a.Close()
+}

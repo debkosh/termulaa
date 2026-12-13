@@ -216,10 +216,15 @@ Flags:
 | `-rc-server URL` | rendezvous base URL |
 | `-rc-token TOKEN` | tunnel token (otherwise saved/prompted) |
 | `-rc-code CODE` | one-time pairing code: redeemed for a token, which is saved like `-rc-token`'s (not with `-rc-token`) |
-| `-rc-target HOST:PORT` | local termulaa to splice to (default `127.0.0.1:<port>`) |
+| `-rc-target HOST:PORT` | local termulaa to splice to (default `127.0.0.1:<port>`), or the socket path the server was given with `-socket` |
 | `-rc-label NAME` | agent label shown on the rendezvous (saved to `~/.termulaa/rc.json`, so you only pass it once; default: saved label, else hostname) |
 | `-rc-tunnels N` | pooled tunnel connections, 1–8 (default 4) |
 | `-rc-insecure` | skip TLS verification — dev-only, for self-signed rendezvous certs |
+
+The server's `-socket PATH` listens on a Unix socket instead of
+`127.0.0.1:<port>`, for a device whose loopback other users share: the
+Android app uses it so other apps cannot reach the shell
+([docs/phone-agent.md](docs/phone-agent.md)).
 
 See [SECURITY.md](SECURITY.md) for why this does not violate the
 loopback rule, and what the residual risks are.
