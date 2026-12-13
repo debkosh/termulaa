@@ -38,10 +38,39 @@ home network.
   exemption when switched on; starts at boot and after an update
   (`AgentBootReceiver`); and `AgentWorker` restarts it every 15 minutes if it is
   wanted and gone. The notification has a Stop action.
-- **The shell.** Commands run as the app's user under `/system/bin/sh` with
-  `HOME=<filesDir>/home` and `TMPDIR=<cacheDir>`. Stock Android has no curl or
-  wget; toybox `nc` does plain HTTP:
-  `printf 'GET /json/info HTTP/1.0\r\n\r\n' | nc -w 5 192.168.1.6 80`.
+- **The shell.** Commands run as the app's user under `/system/bin/sh -lc`
+  with `HOME=<filesDir>/home`, `TMPDIR=<cacheDir>` and `PREFIX=<filesDir>/usr`.
+  The app rewrites `~/.profile` at each start: it defines `termulaa` (the
+  binary's path changes with every update), `pkg`, and loads the functions
+  `pkg` writes.
+
+## Packages: `pkg install curl`
+
+Stock Android has no curl, wget or jq. `termulaa pkg install <name>` (or
+`pkg install <name>` in a command on the phone) installs them from Termux's
+repository, the way Termux's own `pkg` does:
+
+- It fetches `Packages` for aarch64 (kept a day; `pkg update` refreshes it),
+  resolves dependencies, downloads each `.deb`, checks its SHA-256 against the
+  list (fetched over HTTPS; the repository's GPG signature is not checked) and
+  unpacks the files under `data/data/com.termux/files/usr/` into `$PREFIX`.
+  Symlinks into Termux's prefix are pointed at ours.
+- Android refuses to execute a file an app wrote (W^X, API 29+), and Termux
+  escapes that only by targeting API 28. So nothing is executed directly:
+  `pkg` writes `$PREFIX/etc/termulaa-pkg.sh` with a shell function per program
+  in `$PREFIX/bin`, which runs it through the system loader,
+  `LD_LIBRARY_PATH=$PREFIX/lib /system/bin/linker64 $PREFIX/bin/<name>`.
+  Shell scripts with an `sh` shebang run through `/system/bin/sh`. Loading a
+  file into memory is still allowed; only `execve` of it is not.
+- `CURL_CA_BUNDLE` and `SSL_CERT_FILE` point at the `ca-certificates`
+  package's bundle, because Termux's builds look for it in Termux's prefix.
+- `pkg list`, `pkg remove <name>`.
+
+Limits: programs are reachable by name only from the shell (functions), not
+when another program execs them by path or name; programs whose names are not
+shell identifiers (`curl-config`) get no function; packages that hard-code
+other paths in Termux's prefix (data files, helpers they exec) may not work.
+curl (nine packages, about 4.5 MB to download) and jq work.
 
 ## Known limits
 
@@ -55,6 +84,6 @@ home network.
 
 ## Termux
 
-Without the app, the same binary runs in Termux. `install.sh` fetches the
-android build there (`uname -o` says Android), and the release lists
+Termux itself is not needed. Without the app, the same binary also runs in
+Termux: `install.sh` fetches the android build there (`uname -o` says Android), and the release lists
 `android/arm64` in `amarit.json`, so it keeps itself current.

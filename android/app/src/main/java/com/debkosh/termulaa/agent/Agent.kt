@@ -17,6 +17,8 @@ class Agent(private val context: Context) {
     val binary: File get() = File(context.applicationInfo.nativeLibraryDir, "libtermulaa.so")
     val home: File get() = File(context.filesDir, "home").apply { mkdirs() }
     val socket: File get() = File(context.filesDir, "t.sock")
+    /** Where `termulaa pkg` installs Termux packages. */
+    val prefix: File get() = File(context.filesDir, "usr")
     val log: File get() = File(context.filesDir, "agent.log")
     private val rcState: File get() = File(home, ".termulaa/rc.json")
 
@@ -41,8 +43,29 @@ class Agent(private val context: Context) {
         .apply {
             environment()["HOME"] = home.path
             environment()["TMPDIR"] = context.cacheDir.path
+            environment()["PREFIX"] = prefix.path
+            environment()["CURL_CA_BUNDLE"] = "${prefix.path}/etc/tls/cert.pem"
+            environment()["SSL_CERT_FILE"] = "${prefix.path}/etc/tls/cert.pem"
             environment().remove("SHELL")
         }
+
+    /**
+     * Commands run as `sh -lc`, which reads ~/.profile: it names termulaa (its
+     * path changes with every update, so this is rewritten at each start) and
+     * the functions `termulaa pkg` writes for what it installed.
+     */
+    fun writeProfile() {
+        File(home, ".profile").writeText(
+            """
+            |# Written by the termulaa app at each start.
+            |termulaa() { "${binary.path}" "${'$'}@"; }
+            |pkgload() { [ -f "${'$'}PREFIX/etc/termulaa-pkg.sh" ] && . "${'$'}PREFIX/etc/termulaa-pkg.sh"; }
+            |pkg() { termulaa pkg "${'$'}@"; set -- ${'$'}?; pkgload; return ${'$'}1; }
+            |pkgload
+            |
+            """.trimMargin(),
+        )
+    }
 
     /**
      * Trades a dashboard "Pair a computer" code for a tunnel token, saved to

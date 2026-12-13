@@ -76,6 +76,7 @@ class AgentService : Service() {
 
     private fun start() {
         trimLog(agent.log)
+        agent.writeProfile()
         holdLocks()
         runners += Runner("server", agent.serverCommand())
         runners += Runner("agent", agent.agentCommand())

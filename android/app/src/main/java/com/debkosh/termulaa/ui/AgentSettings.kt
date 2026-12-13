@@ -82,6 +82,11 @@ private fun AgentSettingsBody(refresh: () -> Unit) {
         })
     }
 
+    Text(
+        "Need a tool such as curl or jq? A session can run: pkg install curl",
+        color = Palette.Dim, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp),
+    )
+
     SectionLabel("Keep it running")
     val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
     if (!pm.isIgnoringBatteryOptimizations(context.packageName)) {
