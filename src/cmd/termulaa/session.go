@@ -749,21 +749,19 @@ func (s *Session) readPump() {
 
 // AttachClient adds a WebSocket client to this session's broadcast list.
 //
-// When replay is true the client first receives a snapshot of the
-// terminal state (scrollback, screen, cursor, modes) serialised for the
-// terminal's current size. The snapshot and the join happen under outMu,
-// so the client's view continues exactly where the snapshot ends: no
-// chunk is lost between the two and none is delivered twice. The returned
-// value reports whether a snapshot was sent.
-func (s *Session) AttachClient(c *wsClient, replay bool) (replayed bool) {
+// The client first receives a snapshot of the terminal state (scrollback,
+// screen, cursor, modes) serialised for the terminal's current size. The
+// snapshot and the join happen under outMu, so the client's view continues
+// exactly where the snapshot ends: no chunk is lost between the two and
+// none is delivered twice. The returned value reports whether a snapshot
+// was sent.
+func (s *Session) AttachClient(c *wsClient) (replayed bool) {
 	s.outMu.Lock()
 	defer s.outMu.Unlock()
 
-	if replay {
-		if msg := s.snapshotMessage(); msg != nil {
-			c.queueText(msg)
-			replayed = true
-		}
+	if msg := s.snapshotMessage(); msg != nil {
+		c.queueText(msg)
+		replayed = true
 	}
 
 	s.mu.Lock()

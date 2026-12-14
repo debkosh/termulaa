@@ -573,7 +573,7 @@ func handleSessionWS(w http.ResponseWriter, r *http.Request, mgr *SessionManager
 			close(client.joined)
 			return
 		}
-		replayed := sess.AttachClient(client, true)
+		replayed := sess.AttachClient(client)
 		close(client.joined)
 		// The snapshot is a faithful copy of the terminal state, but a
 		// full-screen application repainting from its own model is the
