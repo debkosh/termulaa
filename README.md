@@ -107,7 +107,7 @@ and drop it somewhere on your `PATH`.
 git clone https://github.com/debkosh/termulaa
 cd termulaa
 build/build.sh              # cross-compiles to dist/<os>/
-./dist/darwin/termulaa-arm64-v0.1.0
+./dist/darwin/termulaa-arm64-v$(cat VERSION)
 ```
 
 ## Run
