@@ -97,7 +97,7 @@ fresh shell in the saved cwd.
 
 ```
 /ws/tab/{tabID}           # tab ownership + layout commands
-/ws/session/{sessionID}   # per-session PTY I/O; ?mode=watch for read-only
+/ws/session/{sessionID}   # per-session PTY I/O
                           # ?from=N replays the raw output stream from byte N
                           # (resumable; for non-browser clients)
 ```
