@@ -64,6 +64,7 @@ import com.debkosh.termulaa.push.HistoryEntry
 import com.debkosh.termulaa.push.PushStore.Availability
 import com.debkosh.termulaa.speech.PhoneWhisper
 import com.debkosh.termulaa.speech.Recognition
+import com.debkosh.termulaa.speech.RecordingEar
 import com.debkosh.termulaa.speech.Vocabulary
 
 /**
@@ -356,6 +357,20 @@ private fun RecognitionCard(machine: String?) {
                     color = Palette.Dim, style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(top = 2.dp).testTag("mic-level"),
                 )
+            }
+            val last = RecordingEar.lastSentence(context)
+            if (!test.running && last.exists()) {
+                TextButton(onClick = {
+                    try {
+                        android.media.MediaPlayer().apply {
+                            setDataSource(last.path)
+                            setOnCompletionListener { it.release() }
+                            prepare()
+                            start()
+                        }
+                    } catch (_: Exception) {
+                    }
+                }, modifier = Modifier.testTag("play-last")) { Text("Play the last sentence heard", color = Palette.Green) }
             }
             test.lines.forEach { l ->
                 Text(

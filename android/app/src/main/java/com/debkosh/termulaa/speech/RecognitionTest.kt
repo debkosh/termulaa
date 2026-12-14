@@ -81,7 +81,7 @@ class RecognitionTest(private val context: Context, private val ears: Ears) {
 
     private suspend fun recorded(chosen: Recognition, machine: String?) {
         val pcm = CompletableDeferred<ShortArray>()
-        val capture = Transcriber { p -> pcm.complete(p); Result.success("") }
+        val capture = Transcriber { p -> pcm.complete(p); Result.success("(recorded)") }
         // A short tone says the microphone is open, as Android's recognizer does; it ends before recording starts.
         try {
             val tone = ToneGenerator(AudioManager.STREAM_MUSIC, 80)
