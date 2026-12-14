@@ -243,7 +243,6 @@
       active: false,
       reconnectTimer: null,
       disposed: false,
-      scrollbackLoaded: false,
       replayingScrollback: false,
     };
 
@@ -416,7 +415,6 @@
             pane.term.write(bytes, function() {
               pane.replayingScrollback = false;
             });
-            pane.scrollbackLoaded = true;
             return;
           }
           if (msg.type === 'exit') {
