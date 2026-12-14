@@ -41,7 +41,6 @@ type stateFile struct {
 // tabClient represents a WebSocket connection to a tab's control channel.
 type tabClient struct {
 	conn  *websocket.Conn
-	tabID string
 	token string
 
 	// wmu serialises writes: the read loop, BroadcastTabEvent and
@@ -764,7 +763,7 @@ func (m *SessionManager) ResumeTabClient(tabID, token string, conn *websocket.Co
 		m.mu.Unlock()
 		return nil
 	}
-	tc := &tabClient{conn: conn, tabID: tabID, token: token}
+	tc := &tabClient{conn: conn, token: token}
 	m.tabClients[tabID][idx] = tc
 	m.mu.Unlock()
 	old.conn.Close()

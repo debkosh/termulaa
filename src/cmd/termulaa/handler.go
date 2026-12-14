@@ -369,7 +369,6 @@ func handleTabWS(w http.ResponseWriter, r *http.Request, mgr *SessionManager) {
 	if tc == nil {
 		tc = &tabClient{
 			conn:  conn,
-			tabID: tabID,
 			token: generateID(),
 		}
 		mgr.RegisterTabClient(tabID, tc)
