@@ -219,6 +219,8 @@ Flags:
 | `-rc-target HOST:PORT` | local termulaa to splice to (default `127.0.0.1:<port>`), or the socket path the server was given with `-socket` |
 | `-rc-label NAME` | agent label shown on the rendezvous (saved to `~/.termulaa/rc.json`, so you only pass it once; default: saved label, else hostname) |
 | `-rc-tunnels N` | pooled tunnel connections, 1–8 (default 4) |
+| `-rc-takeover` | disconnect another agent that is connected with this token (default: refuse and exit) |
+| `-rc-save` | pair without running the agent: save the server, label and token (a `-rc-code` is traded for one) to `~/.termulaa/rc.json`, then exit |
 | `-rc-insecure` | skip TLS verification — dev-only, for self-signed rendezvous certs |
 
 The server's `-socket PATH` listens on a Unix socket instead of
