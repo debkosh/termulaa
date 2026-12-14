@@ -42,8 +42,6 @@ class CallVoice(
             if (v) stopListening() else listen()
         }
 
-    val isSpeaking: Boolean get() = speaking || pending.isNotEmpty()
-
     fun start() {
         open = true
         tts = TextToSpeech(context) { status ->

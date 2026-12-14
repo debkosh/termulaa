@@ -18,9 +18,6 @@ val WireJson: Json = Json {
 @Serializable
 data class LoginRequest(val username: String, val password: String)
 
-@Serializable
-data class ApiError(val error: String? = null)
-
 /** POST /api/app/redeem — pairing-code exchange (no auth). */
 @Serializable
 data class RedeemRequest(val code: String, val label: String)

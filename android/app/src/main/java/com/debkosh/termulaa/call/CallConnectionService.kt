@@ -3,7 +3,6 @@ package com.debkosh.termulaa.call
 import android.content.ComponentName
 import android.content.Context
 import android.net.Uri
-import android.os.Bundle
 import android.telecom.CallAudioState
 import android.telecom.Connection
 import android.telecom.ConnectionRequest
@@ -89,10 +88,7 @@ class CallConnectionService : ConnectionService() {
         }
 
         const val SCHEME = "termulaa"
-        const val EXTRA_SENDER = "sender"
 
         fun address(sender: String): Uri = Uri.fromParts(SCHEME, sender, null)
-
-        fun extras(sender: String) = Bundle().apply { putString(EXTRA_SENDER, sender) }
     }
 }
