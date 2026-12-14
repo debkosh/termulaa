@@ -468,12 +468,16 @@ resources/service/   # systemd user unit + launchd plist templates
 resources/images/    # README screenshots + GIFs
 ```
 
-Four Go dependencies: [`creack/pty`](https://github.com/creack/pty),
+Six Go dependencies: [`creack/pty`](https://github.com/creack/pty),
 [`gorilla/websocket`](https://github.com/gorilla/websocket),
 [`xtaci/smux`](https://github.com/xtaci/smux) (multiplexes remote-access
-viewers over the `-rc` tunnel pool), and
+viewers over the `-rc` tunnel pool),
 [`debkosh/amarit`](https://github.com/debkosh/amarit) (opt-in
-self-update from the release manifest, configured by `amarit.json`). Frontend is vendored — Alpine.js,
+self-update from the release manifest, configured by `amarit.json`),
+[`filippo.io/age`](https://github.com/FiloSottile/age) (encrypts
+`termulaa notify` messages to the phone app's key) and
+[`ulikunitz/xz`](https://github.com/ulikunitz/xz) (unpacks the
+xz-compressed Termux packages that `termulaa pkg` installs). Frontend is vendored — Alpine.js,
 Twind, xterm.js + addons — no npm, no bundler, no build step.
 
 ## Runtime state
