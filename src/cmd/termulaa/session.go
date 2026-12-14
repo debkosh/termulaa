@@ -832,10 +832,6 @@ func (s *Session) InAltScreen() bool {
 	return s.term.AltScreen()
 }
 
-// Terminal returns the session's terminal state; the caller must not
-// retain it across other session operations.
-func (s *Session) Terminal() *vterm.Terminal { return s.term }
-
 // NudgeRedraw makes the foreground application repaint by delivering two
 // SIGWINCHs: the size is bumped one column narrower and then restored.
 // Full-screen programs redraw from their model on a size change, which is
