@@ -213,9 +213,7 @@ func main() {
 
 	// Create manager with the runtime settings it needs.
 	mgrCfg := &Config{
-		Port:             fullCfg.Port,
 		Shell:            fullCfg.Shell,
-		DeleteOnClose:    fullCfg.DeleteOnClose,
 		CleanupAfterDays: fullCfg.CleanupAfterDays,
 		ScrollbackBytes:  scrollbackBytes,
 		HistoryLimit:     fullCfg.HistoryLimit,

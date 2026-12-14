@@ -20,9 +20,7 @@ import (
 
 // Config holds the termulaa runtime configuration.
 type Config struct {
-	Port             int
 	Shell            string
-	DeleteOnClose    bool
 	CleanupAfterDays int
 	ScrollbackBytes  int
 	HistoryLimit     int

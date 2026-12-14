@@ -218,7 +218,7 @@ func TestRawAttachResumesFromOffset(t *testing.T) {
 func TestRawAttachReportsOverwrittenBytes(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	cfg := defaultFullConfig()
-	mgr := NewSessionManager(&Config{Port: cfg.Port, ScrollbackBytes: 8})
+	mgr := NewSessionManager(&Config{ScrollbackBytes: 8})
 	mux := http.NewServeMux()
 	registerRoutes(mux, mgr, cfg)
 	srv := httptest.NewServer(mux)

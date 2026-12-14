@@ -6,7 +6,7 @@ import (
 )
 
 func stateTestConfig() *Config {
-	return &Config{Port: 1, CleanupAfterDays: 30, DefaultCols: 80, DefaultRows: 24}
+	return &Config{CleanupAfterDays: 30, DefaultCols: 80, DefaultRows: 24}
 }
 
 // A tab that has gone a long time without a rename or a layout change, but

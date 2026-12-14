@@ -51,7 +51,7 @@ func newTestMux(t *testing.T) *http.ServeMux {
 	t.Helper()
 	t.Setenv("HOME", t.TempDir())
 	cfg := defaultFullConfig()
-	mgr := NewSessionManager(&Config{Port: cfg.Port})
+	mgr := NewSessionManager(&Config{})
 	mux := http.NewServeMux()
 	registerRoutes(mux, mgr, cfg)
 	return mux
