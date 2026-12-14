@@ -214,7 +214,7 @@ func registerRoutes(mux *http.ServeMux, mgr *SessionManager, cfg *FullConfig) {
 			http.Error(w, "invalid id", http.StatusBadRequest)
 			return
 		}
-		if err := mgr.DeleteTab(id, true); err != nil {
+		if err := mgr.DeleteTab(id); err != nil {
 			http.Error(w, err.Error(), http.StatusNotFound)
 			return
 		}

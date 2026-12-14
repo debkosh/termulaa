@@ -648,8 +648,8 @@ func (m *SessionManager) UpdateTab(id string, name string, layout *LayoutNode) e
 	return nil
 }
 
-// DeleteTab removes a tab and optionally kills its sessions.
-func (m *SessionManager) DeleteTab(id string, killSessions bool) error {
+// DeleteTab removes a tab and kills its sessions.
+func (m *SessionManager) DeleteTab(id string) error {
 	m.mu.Lock()
 	tab, ok := m.tabs[id]
 	if !ok {
@@ -661,15 +661,13 @@ func (m *SessionManager) DeleteTab(id string, killSessions bool) error {
 
 	m.DisconnectTabOwner(id)
 
-	if killSessions {
-		for _, sid := range tab.SessionIDs() {
-			if err := m.DeleteSession(sid); err != nil {
-				log.Printf("manager: failed to delete session %s while deleting tab %s: %v", sid, id, err)
-			}
+	for _, sid := range tab.SessionIDs() {
+		if err := m.DeleteSession(sid); err != nil {
+			log.Printf("manager: failed to delete session %s while deleting tab %s: %v", sid, id, err)
 		}
 	}
 
-	log.Printf("manager: deleted tab %s (killSessions=%v)", id, killSessions)
+	log.Printf("manager: deleted tab %s (killSessions=true)", id)
 	return nil
 }
 
