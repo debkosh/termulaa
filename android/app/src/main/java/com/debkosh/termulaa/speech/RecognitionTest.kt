@@ -1,11 +1,14 @@
 package com.debkosh.termulaa.speech
 
 import android.content.Context
+import android.media.AudioManager
+import android.media.ToneGenerator
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -79,6 +82,14 @@ class RecognitionTest(private val context: Context, private val ears: Ears) {
     private suspend fun recorded(chosen: Recognition, machine: String?) {
         val pcm = CompletableDeferred<ShortArray>()
         val capture = Transcriber { p -> pcm.complete(p); Result.success("") }
+        // A short tone says the microphone is open, as Android's recognizer does; it ends before recording starts.
+        try {
+            val tone = ToneGenerator(AudioManager.STREAM_MUSIC, 80)
+            tone.startTone(ToneGenerator.TONE_PROP_BEEP, 150)
+            delay(300)
+            tone.release()
+        } catch (_: RuntimeException) {
+        }
         ear = RecordingEar(context, { ears.pauseMillis }, capture, host({}, { add(Line("Microphone", it)) }))
             .also { it.listen() }
         val sentence = withTimeoutOrNull(LISTEN_MILLIS) { pcm.await() }
