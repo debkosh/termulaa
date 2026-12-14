@@ -47,9 +47,6 @@ func SignIn(ctx context.Context, creds Credentials) (*Client, error) {
 	}
 }
 
-// Server is the rendezvous base URL.
-func (c *Client) Server() string { return c.server }
-
 // Machine is one connected agent.
 type Machine struct {
 	ID          string    `json:"id"`
