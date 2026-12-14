@@ -150,10 +150,10 @@ online/offline switch; its "offline" carries over as on device).
 
 - **The three recording engines** share one front end (`speech/Ear.kt`,
   `RecordingEar`): `AudioRecord` at 16 kHz mono from the
-  `VOICE_RECOGNITION` source (0.10.3; the one Android's recognizer uses,
-  which works on his phone; with `VOICE_COMMUNICATION` the recording
-  engines never heard him there, in the test or in a call; no echo canceller
-  is needed since the ear is closed while the phone speaks), 32 ms frames, the Silero voice model
+  `VOICE_COMMUNICATION` source (in a call Android routes it to the call's
+  microphone, earphones included; 0.10.3 to 0.14.1 used `VOICE_RECOGNITION`,
+  which worked in the test but gave calls on his phone empty, early-cut
+  sentences), 32 ms frames, the Silero voice model
   (`VoiceDetector`, `assets/silero_vad.onnx`, 640 KB, run by sherpa-onnx;
   since 0.14.1: loudness took his room at -25 dB for speech, so a sentence
   never ended) deciding speech or not for each, and `Endpointer`: a sentence starts at the

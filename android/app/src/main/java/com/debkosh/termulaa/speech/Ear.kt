@@ -128,10 +128,11 @@ class AndroidEar(
 }
 
 /**
- * Records the microphone itself (16 kHz mono, the voice-recognition source,
- * the one Android's own recognizer uses; no echo canceller is needed, as it
- * never listens while the phone speaks), cuts sentences with [Endpointer] at
- * his pause, and has [transcriber] turn each into text, in order.
+ * Records the microphone itself (16 kHz mono, the voice-communication source:
+ * in a call Android routes that one to the call's microphone, earphones
+ * included), cuts sentences with [Endpointer] at his pause, and has
+ * [transcriber] turn each into text, in order. The last sentence is kept as
+ * a WAV ([lastSentence]) so the test can play back what a call heard.
  */
 class RecordingEar(
     private val context: Context,
@@ -153,9 +154,13 @@ class RecordingEar(
     init {
         scope.launch {
             for (pcm in queue) {
+                try {
+                    lastSentence(context).writeBytes(Wav.encode(pcm))
+                } catch (_: java.io.IOException) {
+                }
                 val out = transcriber.transcribe(pcm)
                 main.post {
-                    out.onSuccess { if (it.isNotBlank()) host.heard(it) }
+                    out.onSuccess { if (it.isNotBlank()) host.heard(it) else host.trouble("That came through empty.") }
                         .onFailure { host.trouble("Not heard: ${it.message ?: "the recognizer failed"}.") }
                 }
             }
@@ -170,7 +175,7 @@ class RecordingEar(
         }
         val r = try {
             val min = AudioRecord.getMinBufferSize(Wav.RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-            AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, Wav.RATE, AudioFormat.CHANNEL_IN_MONO,
+            AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, Wav.RATE, AudioFormat.CHANNEL_IN_MONO,
                 AudioFormat.ENCODING_PCM_16BIT, maxOf(min, FRAME * 2 * 8))
         } catch (_: Exception) {
             null
@@ -300,6 +305,9 @@ class RecordingEar(
 
     companion object {
         private const val TAG = "termulaa"
+        /** The last sentence any recording ear cut, as WAV. */
+        fun lastSentence(context: Context) = java.io.File(context.cacheDir, "last-sentence.wav")
+
         const val FRAME_MILLIS = 32
         /** The level is reported every 160 ms. */
         private const val LEVEL_FRAMES = 5
