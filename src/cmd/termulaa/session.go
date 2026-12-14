@@ -40,7 +40,7 @@ type RingBuffer struct {
 	pos  int
 	full bool
 	// total counts every byte ever written, so the buffer's contents are
-	// the stream's bytes [total-Len, total): a client that knows how many
+	// the stream's bytes [total-len, total): a client that knows how many
 	// bytes it has seen can be given exactly the rest.
 	total int64
 	mu    sync.Mutex
@@ -170,17 +170,6 @@ func cleanReplayStart(data []byte, wrapped bool) []byte {
 		return data[nl+1:]
 	}
 	return data
-}
-
-// Len returns the current amount of data in the buffer.
-func (r *RingBuffer) Len() int {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	if r.full {
-		return len(r.buf)
-	}
-	return r.pos
 }
 
 // LoadFrom reads a file into the ring buffer, replacing any existing
