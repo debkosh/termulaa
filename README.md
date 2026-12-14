@@ -458,12 +458,16 @@ browser tab you leave open next to whatever you're building.
 ## Layout
 
 ```
+install.sh           # release installer: binary, services, pairing
 build/build.sh       # cross-compile to dist/<os>/
 src/cmd/termulaa/    # Go sources + embedded ui/
+src/cmd/ptyharness/  # drives `termulaa shell` under a PTY for the client end-to-end test
 src/internal/        # vterm (headless terminal emulator), termclient (terminal client logic)
-docs/                # rc-protocol.md and terminal-protocol.md — the protocol specs
+android/             # the Android app
+npm/                 # the npm package, which fetches the release binary
+docs/                # rc-protocol.md and terminal-protocol.md — the protocol specs; design and research notes; brand/
 resources/plans/     # design docs
-resources/scripts/   # run + benchmark helpers
+resources/scripts/   # run + benchmark helpers, installer smoke test, client end-to-end test
 resources/service/   # systemd user unit + launchd plist templates
 resources/images/    # README screenshots + GIFs
 ```
