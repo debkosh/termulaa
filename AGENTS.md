@@ -78,10 +78,12 @@ the shipped xterm.js bundle rather than assumed.
 | **Tab** | A named layout of panes. What the user sees. |
 | **Pane** | A slot in a tab's binary split tree. Points to a session ID. |
 
-A session's PTY stays alive after the browser tab closes. Reattach
-replays the scrollback ring buffer from the live session's memory;
-dead-session revival replays the on-disk scrollback file, then spawns a
-fresh shell in the saved cwd.
+A session's PTY stays alive after the browser tab closes. Reattach sends
+a snapshot of the session's headless terminal (`src/internal/vterm`),
+which every PTY byte is fed to; the ring buffer is replayed only to raw
+`?from=N` clients. Dead-session revival keeps that terminal (rebuilt
+from the on-disk scrollback file after a restart), then spawns a fresh
+shell in the saved cwd.
 
 ### State persistence
 
