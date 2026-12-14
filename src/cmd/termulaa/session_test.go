@@ -17,7 +17,7 @@ func TestShellQuotePath(t *testing.T) {
 
 func TestSessionLastOutputStampedByReadPump(t *testing.T) {
 	dir := t.TempDir()
-	s, err := NewSession(generateID(), findShell(), dir, 80, 24, filepath.Join(dir, "hist"), 0, defaultScrollbackBytes, nil)
+	s, err := NewSession(generateID(), resolveShell(""), dir, 80, 24, filepath.Join(dir, "hist"), 0, defaultScrollbackBytes, nil)
 	if err != nil {
 		t.Fatalf("NewSession: %v", err)
 	}

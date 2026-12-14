@@ -1054,7 +1054,7 @@ func (s *Session) Done() <-chan struct{} {
 }
 
 // ---------------------------------------------------------------------------
-// findShell — locate the best available shell binary
+// resolveShell — locate the best available shell binary
 // ---------------------------------------------------------------------------
 
 func resolveShell(preferred string) string {
@@ -1083,8 +1083,4 @@ func resolveShell(preferred string) string {
 		return path
 	}
 	return "/bin/sh"
-}
-
-func findShell() string {
-	return resolveShell("")
 }
