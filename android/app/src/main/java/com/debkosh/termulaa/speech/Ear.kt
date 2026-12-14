@@ -187,11 +187,12 @@ class RecordingEar(
     }
 
     private fun loop(r: AudioRecord, endpointer: Endpointer) {
-        val vad = EnergyVad()
         var why = "it stopped"
         var loudest = -100.0
         var frames = 0
+        var vad: VoiceDetector? = null
         try {
+            vad = VoiceDetector(context.assets)
             r.startRecording()
             if (r.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
                 why = "it would not start"
@@ -209,7 +210,7 @@ class RecordingEar(
                     got += n
                 }
                 if (got < FRAME) break
-                loudest = maxOf(loudest, EnergyVad.level(frame))
+                loudest = maxOf(loudest, Level.db(frame))
                 if (++frames % LEVEL_FRAMES == 0) {
                     val db = loudest
                     main.post { host.level(db) }
@@ -217,9 +218,10 @@ class RecordingEar(
                 }
                 handle(endpointer.push(frame, vad.isSpeech(frame)))
             }
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             why = "it failed: ${e.message ?: e.javaClass.simpleName}"
         } finally {
+            vad?.close()
             // Still running means nobody paused it: the microphone stopped by itself.
             val byItself = running
             // Paused while he was talking: what he said so far still counts.
@@ -298,9 +300,9 @@ class RecordingEar(
 
     companion object {
         private const val TAG = "termulaa"
-        const val FRAME_MILLIS = 30
-        /** The level is reported every 150 ms. */
+        const val FRAME_MILLIS = 32
+        /** The level is reported every 160 ms. */
         private const val LEVEL_FRAMES = 5
-        const val FRAME = Wav.RATE * FRAME_MILLIS / 1000
+        const val FRAME = VoiceDetector.WINDOW
     }
 }

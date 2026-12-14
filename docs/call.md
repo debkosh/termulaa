@@ -153,8 +153,10 @@ online/offline switch; its "offline" carries over as on device).
   `VOICE_RECOGNITION` source (0.10.3; the one Android's recognizer uses,
   which works on his phone; with `VOICE_COMMUNICATION` the recording
   engines never heard him there, in the test or in a call; no echo canceller
-  is needed since the ear is closed while the phone speaks), 30 ms frames, an energy voice detector over a tracked
-  noise floor (`EnergyVad`), and `Endpointer`: a sentence starts at the
+  is needed since the ear is closed while the phone speaks), 32 ms frames, the Silero voice model
+  (`VoiceDetector`, `assets/silero_vad.onnx`, 640 KB, run by sherpa-onnx;
+  since 0.14.1: loudness took his room at -25 dB for speech, so a sentence
+  never ended) deciding speech or not for each, and `Endpointer`: a sentence starts at the
   first speech frame with 300 ms from before it, and ends after the pause
   setting of no speech, keeping 300 ms of tail; under 250 ms of speech is
   dropped (a cough), 30 s is the cap. Sentences are transcribed one at a

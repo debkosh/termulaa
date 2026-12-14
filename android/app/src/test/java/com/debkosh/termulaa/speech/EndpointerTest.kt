@@ -1,12 +1,9 @@
 package com.debkosh.termulaa.speech
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.PI
-import kotlin.math.sin
 
 class EndpointerTest {
     private fun frame(mark: Int) = ShortArray(480) { mark.toShort() }
@@ -61,37 +58,5 @@ class EndpointerTest {
         run(e, List(20) { true })
         assertTrue(e.flush() is Endpointer.Event.Ended)
         assertNull(e.flush())
-    }
-
-    @Test
-    fun `a recorded sentence between silences comes out whole, as one utterance`() {
-        val b = java.io.File("src/androidTest/assets/rishi-sample.wav").readBytes()
-        val buf = java.nio.ByteBuffer.wrap(b).order(java.nio.ByteOrder.LITTLE_ENDIAN)
-        var at = 12
-        while (String(b, at, 4) != "data") at += 8 + buf.getInt(at + 4)
-        val voice = ShortArray(buf.getInt(at + 4) / 2) { buf.getShort(at + 8 + it * 2) }
-        val hiss = java.util.Random(1)
-        val silence = ShortArray(16_000) { (hiss.nextGaussian() * 30).toInt().toShort() }
-        val audio = silence + voice + silence + silence + silence
-        val vad = EnergyVad()
-        val e = Endpointer(frameMillis = 30, pauseMillis = 2500)
-        val events = (0 until audio.size / 480).mapNotNull { i ->
-            val f = audio.copyOfRange(i * 480, i * 480 + 480)
-            e.push(f, vad.isSpeech(f))
-        }
-        assertEquals(2, events.size)
-        val pcm = (events[1] as Endpointer.Event.Ended).pcm
-        // All of the sentence (its pauses between clauses included), little more.
-        assertTrue("${pcm.size} of ${voice.size}", pcm.size >= voice.size - 4800 && pcm.size <= voice.size + 16_000)
-    }
-
-    @Test
-    fun `the vad hears a voice over a quiet room and not the room`() {
-        val vad = EnergyVad()
-        val room = ShortArray(480) { if (it % 2 == 0) 20 else -20 }
-        val voice = ShortArray(480) { (3000 * sin(2 * PI * 200 * it / 16000)).toInt().toShort() }
-        repeat(30) { assertFalse(vad.isSpeech(room)) }
-        assertTrue(vad.isSpeech(voice))
-        assertFalse(vad.isSpeech(ShortArray(480)))
     }
 }

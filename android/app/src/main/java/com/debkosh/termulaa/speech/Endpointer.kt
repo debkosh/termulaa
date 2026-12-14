@@ -3,31 +3,15 @@ package com.debkosh.termulaa.speech
 import kotlin.math.log10
 import kotlin.math.sqrt
 
-/**
- * Speech or not, one frame at a time, by loudness over a tracked noise floor.
- * The floor follows steady noise (a fan, the street) so only a voice above it
- * counts.
- */
-class EnergyVad(private val marginDb: Double = 10.0, private val minDb: Double = -55.0) {
-    private var floor = -60.0
-
-    fun isSpeech(frame: ShortArray): Boolean {
-        val db = level(frame)
-        val speech = db > floor + marginDb && db > minDb
-        if (db < floor) floor = db
-        else if (!speech) floor += (db - floor) * 0.05
-        return speech
-    }
-
-    companion object {
-        /** dBFS of a frame; -100 for silence. */
-        fun level(frame: ShortArray): Double {
-            if (frame.isEmpty()) return -100.0
-            var sum = 0.0
-            for (s in frame) sum += s.toDouble() * s
-            val rms = sqrt(sum / frame.size) / 32768.0
-            return if (rms <= 0.00001) -100.0 else 20 * log10(rms)
-        }
+/** Loudness of a frame, for the microphone level the test shows. */
+object Level {
+    /** dBFS of a frame; -100 for silence. */
+    fun db(frame: ShortArray): Double {
+        if (frame.isEmpty()) return -100.0
+        var sum = 0.0
+        for (s in frame) sum += s.toDouble() * s
+        val rms = sqrt(sum / frame.size) / 32768.0
+        return if (rms <= 0.00001) -100.0 else 20 * log10(rms)
     }
 }
 
