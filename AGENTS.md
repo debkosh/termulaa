@@ -190,8 +190,11 @@ xterm.js the reconnected screen is wrong.
   pushed directly by the maintainer.
 - Releases tagged `v0.x.y` / `v1.x.y` — pushing a tag, or pushing `main`
   when `VERSION` names a tag that doesn't exist yet, triggers
-  `.github/workflows/release.yml`, which cross-builds 4 platforms and
-  cuts a GitHub Release with binaries attached.
+  `.github/workflows/release.yml`, which cross-builds the five targets
+  (linux and darwin on amd64 and arm64, plus android/arm64), builds and
+  signs the Android app, and cuts a GitHub Release with the binaries,
+  the APK and the update manifests attached; a second job publishes the
+  npm package.
 - Binary naming at release: `termulaa-<os>-<arch>-v<tag>` (the workflow
   renames `build/build.sh`'s internal `termulaa-...` names).
 

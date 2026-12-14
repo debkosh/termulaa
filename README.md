@@ -501,6 +501,10 @@ Builds produced by `build/build.sh` and the release workflow:
 
 - `darwin/amd64`, `darwin/arm64`
 - `linux/amd64`, `linux/arm64`
+- `android/arm64`: what the Android app carries, and what `install.sh`
+  fetches under Termux. It is linked by the Android NDK
+  (`ANDROID_NDK_HOME`, or one under `~/Library/Android/sdk/ndk/`);
+  without one, `build/build.sh` still builds the other four and exits 1.
 
 **Windows is not supported.** PTY handling via `creack/pty` is
 POSIX-only; Windows would need a ConPTY port. Tracked as an open issue.
