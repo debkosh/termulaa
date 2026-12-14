@@ -106,7 +106,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.1")
     implementation("com.github.android-password-store:kage:0.2.0") // age decryption of phone notifications
-    implementation("com.github.sudiptadeb:amarit:v0.6.0") // update prompts from releases-android.json
+    implementation("com.github.debkosh:amarit:v0.16.1") // update prompts from releases-android.json
     implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v2.0.2") // Whisper on the phone (call recognition)
 
     testImplementation("junit:junit:4.13.2")
