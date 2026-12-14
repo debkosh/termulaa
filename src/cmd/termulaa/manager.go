@@ -508,21 +508,6 @@ func (m *SessionManager) ListSessions() []SessionInfo {
 	return list
 }
 
-// KillSession terminates a session's PTY.
-func (m *SessionManager) KillSession(id string) error {
-	m.mu.RLock()
-	s, ok := m.sessions[id]
-	m.mu.RUnlock()
-
-	if !ok {
-		return fmt.Errorf("session %s not found", id)
-	}
-
-	s.Kill()
-	log.Printf("manager: killed session %s", id)
-	return nil
-}
-
 // DeleteSession kills (if alive) and removes a session from the registry.
 func (m *SessionManager) DeleteSession(id string) error {
 	m.mu.Lock()
