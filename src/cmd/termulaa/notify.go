@@ -26,7 +26,7 @@ import (
 )
 
 // notifyMessage is the plaintext the app decrypts. Field names are the wire
-// contract with android/…/notify/Message.kt.
+// contract with PushMessage in android/…/push/Wire.kt.
 type notifyMessage struct {
 	V      int    `json:"v"`
 	Level  string `json:"level,omitempty"`

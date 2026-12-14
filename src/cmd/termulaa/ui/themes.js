@@ -1,5 +1,5 @@
 // ignorei18n_start
-// Theme definitions and defaults — shared by options.js and splits.js
+// Theme definitions and defaults, read by app.js
 window.TERMINAL_THEMES = {
   dark: {
     background: '#1e1e1e',

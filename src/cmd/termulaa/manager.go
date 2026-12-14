@@ -67,7 +67,7 @@ type SessionManager struct {
 	tabs       map[string]*Tab
 	tabClients map[string][]*tabClient // tabID → connected tab WS clients
 	mu         sync.RWMutex
-	cfg        *Config // defined in main.go
+	cfg        *Config
 	dataDir    string
 	shell      string
 	ctx        context.Context

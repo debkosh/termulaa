@@ -932,7 +932,7 @@ func (s *Session) Resize(cols, rows int) (changed bool) {
 	return changed
 }
 
-// HandleFileDrop decodes a base64-encoded file and saves it to /tmp.
+// HandleFileDrop decodes a base64-encoded file and saves it to os.TempDir().
 // Returns the file path on success.
 func (s *Session) HandleFileDrop(name, dataB64 string) (string, error) {
 	data, err := base64.StdEncoding.DecodeString(dataB64)
