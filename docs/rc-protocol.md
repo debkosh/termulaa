@@ -72,7 +72,7 @@ Query parameters sent by the agent:
 |-------|---------|
 | `agent` | human-readable label for display (default: the machine's hostname) |
 | `session` | 0-based index of this tunnel within the agent's pool |
-| `port` | the local TCP port the agent splices streams to — the server MUST use it for header rewriting (section 6) |
+| `port` | the local termulaa's port, by default the TCP port the agent splices streams to (section 5) — the server MUST use it for header rewriting (section 6) |
 | `instance` | the agent's per-process instance id (section 8.1). Generated ONCE per process from a cryptographically random source and sent identically on every tunnel of the pool. It MUST NOT be derived from the token, hostname, or anything else stable across restarts — a restarted process must present a brand-new id. 1–64 characters from `[A-Za-z0-9._-]`; the reference agent sends 32 lowercase hex characters (128 random bits). |
 | `takeover` | `1` to displace a live incumbent instance holding the same token (section 8.2). Omitted otherwise; the agent sends it only on explicit operator request (`-rc-takeover`). |
 
@@ -133,6 +133,12 @@ WebSocket). For every accepted stream the agent:
 1. dials `127.0.0.1:<port>` over TCP,
 2. copies bytes in both directions,
 3. closes both ends when either side closes.
+
+A termulaa started with `-socket PATH` listens on that Unix socket
+instead of a TCP port; an agent given the same path as `-rc-target`
+dials the socket in step 1. Nothing changes for the server: the agent
+still reports the `port` that termulaa is configured with, which is the
+one its Host allowlist names (section 6).
 
 The agent MUST NOT inspect or transform the bytes. The server SHOULD
 spread streams across the pool (e.g. least-loaded live tunnel) so
