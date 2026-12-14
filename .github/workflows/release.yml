@@ -72,7 +72,7 @@ jobs:
 
 
       # The Android app ships with every release: built from android/, signed
-      # with the committed sideload keystore (install-continuity only — see
+      # with the private key in the repo secrets (android/sign-release.sh,
       # android/README.md), and uploaded under both a versioned name and the
       # stable "termulaa.apk" that releases/latest/download links point at.
       # Installed apps update themselves from releases-android.json (amarit).
@@ -90,6 +90,17 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
           cd android
           ./gradlew --no-daemon :app:assembleRelease
+
+      - name: Sign Android app
+        if: steps.rel.outputs.release == 'true'
+        env:
+          KEY_B64: ${{ secrets.TERMULAA_ANDROID_KEY_B64 }}
+          TERMULAA_ANDROID_KEY_PASS: ${{ secrets.TERMULAA_ANDROID_KEY_PASS }}
+        run: |
+          export TERMULAA_ANDROID_KEY="$RUNNER_TEMP/termulaa-release.p12"
+          printf %s "$KEY_B64" | base64 -d > "$TERMULAA_ANDROID_KEY"
+          android/sign-release.sh
+          rm -f "$TERMULAA_ANDROID_KEY"
 
       - name: Rename release assets
         if: steps.rel.outputs.release == 'true'

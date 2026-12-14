@@ -27,21 +27,12 @@ android {
         ndk { abiFilters += listOf("arm64-v8a") }
     }
 
-    signingConfigs {
-        create("sideload") {
-            storeFile = rootProject.file("signing/sideload.jks")
-            storePassword = "termulaa-sideload"
-            keyAlias = "termulaa"
-            keyPassword = "termulaa-sideload"
-        }
-    }
-
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("sideload")
+            // Left unsigned here: sign-release.sh signs it with the private key (README).
         }
     }
 

@@ -38,3 +38,6 @@ coverage.*
 *.prof
 *.pprof
 __debug_bin*
+
+# Keys when there is no kosh (KEYKOSH_ROOT)
+.keys/

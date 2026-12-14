@@ -80,20 +80,30 @@ the APK carries the termulaa binary built by `build/build.sh` (run it first).
 build/build.sh
 cd android
 ANDROID_HOME=/path/to/android-sdk ./gradlew :app:assembleRelease
+ANDROID_HOME=/path/to/android-sdk ./sign-release.sh
 # → app/build/outputs/apk/release/app-release.apk
 
 # tests (JVM + Robolectric) and lint, run against the release variant:
 ANDROID_HOME=... ./gradlew :app:testReleaseUnitTest :app:lintRelease
 ```
 
-## Sideload keystore disclaimer
+## Signing
 
-`signing/sideload.jks` is **committed to this repository on purpose**, along
-with its passwords in `app/build.gradle.kts`. It exists solely so that every
-build — yours, mine, CI's — signs with the same key and Android will install
-one build **over** another without an uninstall (install continuity).
+Releases are signed with a private key. It lives in the maintainer's key folder
+(`$KEYKOSH_ROOT/termulaa/android-release.p12`, password in `android-release.env`
+beside it; without `KEYKOSH_ROOT`, `.keys/` at the repo root) and in the repo
+secrets `TERMULAA_ANDROID_KEY_B64` and `TERMULAA_ANDROID_KEY_PASS` for CI.
+`sign-release.sh` signs the APK Gradle leaves unsigned. A build of your own
+installs over a release only after you uninstall the release.
 
-It provides **zero authenticity**: anyone can build and sign an APK with this
-public key. Do not trust an APK because it carries this signature; trust only
-APKs you built yourself or obtained from a source you trust. If you fork this
-project for real distribution, generate your own private keystore.
+Releases up to 0.13.0 were signed with `signing/sideload.jks`, a key committed
+here with its passwords, so anyone could sign as termulaa. It stays only to
+sign `signing/lineage`, Android's proof that the private key replaces it: a
+phone with an old release takes the next one as an update and keeps its
+pairing, and after that refuses any APK signed with the old key alone. The
+lineage lets the old key carry the app's data and its own permissions across;
+it can't roll the app back. Android 8, which predates rotation, still sees the
+old key. Apps that trust termulaa by its certificate (other
+apps sharing their logs, [docs/phone-agent.md](../docs/phone-agent.md)) name
+the private key's SHA-256,
+`26e451d29eed939d0855891860a16745612d627d3e6be9cac71e8fbf4e02a0bc`.

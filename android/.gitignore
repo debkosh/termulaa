@@ -2,5 +2,5 @@
 build/
 local.properties
 *.hprof
-# NOTE: signing/sideload.jks is deliberately committed — install-continuity
-# only, zero authenticity (see README).
+# signing/sideload.jks is committed on purpose: it is the old public key, kept only to
+# sign the lineage that rotates installed apps to the private key (README).
