@@ -67,9 +67,6 @@ window.TERMINAL_DEFAULTS = {
   theme: 'dark',
   fontFamily: "'JetBrains Mono', monospace",
   fontSize: 14,
-  cursorStyle: 'block',
-  cursorBlink: true,
-  agentPort: 17380,
 };
 
 // ignorei18n_end
