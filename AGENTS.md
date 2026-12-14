@@ -197,8 +197,9 @@ xterm.js the reconnected screen is wrong.
   signs the Android app, and cuts a GitHub Release with the binaries,
   the APK and the update manifests attached; a second job publishes the
   npm package.
-- Binary naming at release: `termulaa-<os>-<arch>-v<tag>` (the workflow
-  renames `build/build.sh`'s internal `termulaa-...` names).
+- Binary naming at release: `termulaa-<os>-<arch>-<tag>`, e.g.
+  `termulaa-linux-arm64-v0.14.1` (the workflow copies them from
+  `build/build.sh`'s `dist/<os>/termulaa-<arch>-<tag>`).
 
 ## Files agents commonly touch
 
