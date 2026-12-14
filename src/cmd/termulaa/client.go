@@ -1,8 +1,9 @@
 package main
 
-// The terminal client: `termulaa pair|machines|shell|exec|notify|help`. It talks
-// to a rendezvous the way the phone app does and never starts the server,
-// the agent, or amarit; main dispatches here before any of those.
+// The client commands: `termulaa pair|machines|shell|exec|notify|speech|pkg|phone|help`.
+// The terminal client among them (pair, machines, shell, exec) talks to a
+// rendezvous the way the phone app does. None starts the server, the agent,
+// or amarit; main dispatches here before any of those.
 
 import (
 	"context"

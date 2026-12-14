@@ -131,9 +131,9 @@ func saveFullConfig(cfg *FullConfig) error {
 }
 
 func main() {
-	// The terminal client (pair, machines, shell, exec, help) is a plain
-	// command-line program: no server, no agent, no self-update. It is
-	// dispatched before amarit.Start so none of that machinery runs for it.
+	// The client commands (clientCommands in client.go) are plain
+	// command-line programs: no server, no agent, no self-update. They are
+	// dispatched before amarit.Start so none of that machinery runs for them.
 	if len(os.Args) > 1 && isClientCommand(os.Args[1]) {
 		os.Exit(runClient(os.Args[1:], os.Stdout, os.Stderr))
 	}
