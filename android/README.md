@@ -6,8 +6,9 @@ sessions on remote machines; the phone is for checking on them, getting
 notified when a session produces output or a machine drops offline, and
 opening the full termulaa web terminal when you need to interact.
 
-*(Screenshots later — the app is a dark terminal-styled three-screen UI:
-Connect → Machines → Terminal.)*
+*(Screenshots later — the app is a dark terminal-styled UI: Connect, then
+a home screen with Chats, Calls and Machines tabs, plus Settings and the
+Terminal.)*
 
 ## What it does
 
