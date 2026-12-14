@@ -24,6 +24,7 @@ Client (reach a machine running the agent, from any terminal or script):
   termulaa notify <level> "<title>"    send a notification to the phone app (end to end encrypted)
   termulaa speech setup                set up Whisper here for phone calls (model, vocabulary)
   termulaa pkg install <name>...       on a phone paired through the app: install Termux packages
+  termulaa phone logs <package> [name] on a phone paired through the app: another app's shared logs
   termulaa help <command>              the full guide for one command
   termulaa help agents                 driving termulaa from an automation agent (no TTY)
 
@@ -48,6 +49,26 @@ Exit codes:
   1    an unknown package, a bad download, or not on a paired phone
   2    bad arguments
   255  the package repository could not be reached
+`
+
+const helpPhone = `usage: termulaa phone logs <package> [<name>]
+       termulaa phone read <content-uri>
+
+On a phone paired through the termulaa app (docs/phone-agent.md), asks the
+app for what only an app can reach. logs reads the logs another app shares
+with termulaa, at content://<package>.logs/<name>; with no name it reads
+list, which names the rest. The app must share them with termulaa's key
+(docs/phone-agent.md, "Other apps' logs"). termulaa shares its own the same
+way, e.g. termulaa exec phone -- 'termulaa phone logs com.debkosh.termulaa logcat'.
+
+read reads any content URI the termulaa app is allowed to.
+
+Exit codes:
+  0    done
+  1    the app refused (not installed, not shared with termulaa, no such
+       log), or not on a paired phone
+  2    bad arguments
+  255  the termulaa app is not answering
 `
 
 const helpSpeech = `usage: termulaa speech setup
@@ -273,6 +294,8 @@ func helpFor(name string) string {
 		return helpSpeech
 	case "pkg":
 		return helpPkg
+	case "phone":
+		return helpPhone
 	case "agents":
 		return fmt.Sprintf(helpAgents, exitTransport, exitTransport, exitTransport, exitTransport, exitInterrupt)
 	}
@@ -280,7 +303,7 @@ func helpFor(name string) string {
 }
 
 // helpTopics lists what `termulaa help <x>` accepts.
-var helpTopics = []string{"pair", "machines", "shell", "exec", "notify", "speech", "pkg", "agents"}
+var helpTopics = []string{"pair", "machines", "shell", "exec", "notify", "speech", "pkg", "phone", "agents"}
 
 func runHelp(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {

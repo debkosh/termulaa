@@ -225,7 +225,9 @@ The server's `-socket PATH` listens on a Unix socket instead of
 `127.0.0.1:<port>`, for a device whose loopback other users share: the
 Android app uses it so other apps cannot reach the shell
 ([docs/phone-agent.md](docs/phone-agent.md)). On such a phone,
-`termulaa pkg install curl` installs Termux packages into the app.
+`termulaa pkg install curl` installs Termux packages into the app, and
+`termulaa phone logs <package>` reads the logs another app of ours shares
+with termulaa.
 
 See [SECURITY.md](SECURITY.md) for why this does not violate the
 loopback rule, and what the residual risks are.

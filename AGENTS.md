@@ -106,7 +106,7 @@ A tab created with `{"command": "..."}` runs that one command
 (`shell -lc`) instead of a shell and is finished when it exits; it is
 never revived. The non-browser side of all this is specified in
 `docs/terminal-protocol.md`; the client that speaks it is
-`src/internal/termclient` plus the `pair|machines|shell|exec|notify|pkg|help`
+`src/internal/termclient` plus the `pair|machines|shell|exec|notify|pkg|phone|help`
 subcommands in `src/cmd/termulaa/client.go`. Those subcommands are
 dispatched before `amarit.Start` and never start the server or agent.
 
