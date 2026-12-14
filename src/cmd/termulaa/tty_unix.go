@@ -5,6 +5,7 @@ package main
 import (
 	"os"
 	"syscall"
+	"unsafe"
 
 	"github.com/creack/pty"
 )
@@ -13,6 +14,15 @@ import (
 type ttyState struct {
 	fd      uintptr
 	termios syscall.Termios
+}
+
+// ioctlTermios reads or writes a terminal's settings; the two requests are
+// named per platform in tty_darwin.go and tty_linux.go.
+func ioctlTermios(fd uintptr, req uint, t *syscall.Termios) error {
+	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, fd, uintptr(req), uintptr(unsafe.Pointer(t))); errno != 0 {
+		return errno
+	}
+	return nil
 }
 
 // isTerminal reports whether f is a terminal.
