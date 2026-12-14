@@ -194,31 +194,6 @@
     el.addEventListener('touchend', function() { lastY = null; }, { passive: true });
   }
 
-  // ── Scrollback Cleanup ──────────────────────────────────────────────────────
-
-  function stripQueryResponses(bytes) {
-    var text = '';
-    for (var i = 0; i < bytes.length; i++) text += String.fromCharCode(bytes[i]);
-    // DA1 (device attributes) responses
-    text = text.replace(/\x1b\[\?[\d;]*c/g, '');
-    // DA2 responses
-    text = text.replace(/\x1b\[>[\d;]*c/g, '');
-    // DECRPM (mode report) responses: CSI ? <mode> ; <value> $ y
-    text = text.replace(/\x1b\[\?[\d;]*\$y/g, '');
-    // CPR (cursor position report): CSI <row> ; <col> R
-    text = text.replace(/\x1b\[\d+;\d+R/g, '');
-    // OSC responses (color queries, title, etc.) terminated by BEL or ST
-    text = text.replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '');
-    // DCS responses terminated by ST
-    text = text.replace(/\x1bP[^\x1b]*\x1b\\/g, '');
-    // Focus events
-    text = text.replace(/\x1b\[I/g, '');
-    text = text.replace(/\x1b\[O/g, '');
-    var result = new Uint8Array(text.length);
-    for (var j = 0; j < text.length; j++) result[j] = text.charCodeAt(j);
-    return result;
-  }
-
   // ── Pane Creation ───────────────────────────────────────────────────────────
 
   function createPane(container, sessionID) {
@@ -438,8 +413,7 @@
             var binary = atob(msg.data);
             var bytes = new Uint8Array(binary.length);
             for (var j = 0; j < binary.length; j++) bytes[j] = binary.charCodeAt(j);
-            var cleaned = msg.snapshot ? bytes : stripQueryResponses(bytes);
-            pane.term.write(cleaned, function() {
+            pane.term.write(bytes, function() {
               pane.replayingScrollback = false;
             });
             pane.scrollbackLoaded = true;
