@@ -20,6 +20,8 @@ class Agent(private val context: Context) {
     /** Where `termulaa pkg` installs Termux packages. */
     val prefix: File get() = File(context.filesDir, "usr")
     val log: File get() = File(context.filesDir, "agent.log")
+    /** [AppBridge]'s socket, named to the shells as TERMULAA_APP_SOCKET. */
+    val bridge: File get() = File(context.filesDir, "app.sock")
     private val rcState: File get() = File(home, ".termulaa/rc.json")
 
     val isPaired: Boolean get() = rcState.exists()
@@ -44,6 +46,7 @@ class Agent(private val context: Context) {
             environment()["HOME"] = home.path
             environment()["TMPDIR"] = context.cacheDir.path
             environment()["PREFIX"] = prefix.path
+            environment()["TERMULAA_APP_SOCKET"] = bridge.path
             environment()["CURL_CA_BUNDLE"] = "${prefix.path}/etc/tls/cert.pem"
             environment()["SSL_CERT_FILE"] = "${prefix.path}/etc/tls/cert.pem"
             environment().remove("SHELL")

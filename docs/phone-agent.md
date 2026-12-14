@@ -39,7 +39,8 @@ home network.
   (`AgentBootReceiver`); and `AgentWorker` restarts it every 15 minutes if it is
   wanted and gone. The notification has a Stop action.
 - **The shell.** Commands run as the app's user under `/system/bin/sh -lc`
-  with `HOME=<filesDir>/home`, `TMPDIR=<cacheDir>` and `PREFIX=<filesDir>/usr`.
+  with `HOME=<filesDir>/home`, `TMPDIR=<cacheDir>`, `PREFIX=<filesDir>/usr`
+  and `TERMULAA_APP_SOCKET=<filesDir>/app.sock` (the app's bridge, below).
   The app rewrites `~/.profile` at each start: it defines `termulaa` (the
   binary's path changes with every update), `pkg`, and loads the functions
   `pkg` writes.
@@ -71,6 +72,42 @@ when another program execs them by path or name; programs whose names are not
 shell identifiers (`curl-config`) get no function; packages that hard-code
 other paths in Termux's prefix (data files, helpers they exec) may not work.
 curl (nine packages, about 4.5 MB to download) and jq work.
+
+## Other apps' logs: `termulaa phone logs`
+
+Android keeps each app's files and its lines of logcat to itself, and only adb
+grants `READ_LOGS`. An app of ours can instead share its logs with termulaa
+alone, and a session reads them with
+`termulaa exec phone -- 'termulaa phone logs <package> [<name>]'`.
+
+- **The app** declares a permission that only an app signed with termulaa's
+  private key may hold (Android 12+; `knownCerts` is the key's SHA-256, in
+  android/README.md, "Signing"), and a provider behind it at
+  `content://<package>.logs/<name>`: `list` names the rest, one per line, and
+  `logcat` is the app's own lines, which an app may always read. A file is
+  returned as is; anything made on the spot goes through a pipe.
+
+  ```xml
+  <permission android:name="<package>.permission.SHARE_LOGS"
+      android:protectionLevel="signature|knownSigner"
+      android:knownCerts="26e451d29eed939d0855891860a16745612d627d3e6be9cac71e8fbf4e02a0bc" />
+  <provider android:name=".LogsProvider" android:authorities="<package>.logs"
+      android:exported="true" android:readPermission="<package>.permission.SHARE_LOGS" />
+  ```
+
+  termulaa's own `LogsProvider` (`agent.log`, `logcat`) is the reference.
+- **termulaa** asks for that permission and declares the package in
+  `<queries>` (both per app, in its manifest), so a new app needs a termulaa
+  release too. Android grants the permission whichever app is installed first.
+- **The bridge.** Only the app can use a provider, so `AppBridge` listens on
+  `<filesDir>/app.sock`, answers only the app's own user id, and takes one
+  request per connection: `read <content-uri>\n`, answered by `ok\n` and the
+  bytes or `error <why>\n`. `termulaa phone logs` and `termulaa phone read
+  <content-uri>` speak it.
+
+Checked on the emulator with a stand-in app signed with another key: termulaa
+read its list, a file and its logcat lines, an unknown name and an app that
+is not installed came back as errors, and adb's shell was refused.
 
 ## Known limits
 

@@ -44,6 +44,7 @@ class AgentService : Service() {
     private var wifi: WifiManager.WifiLock? = null
     @Volatile private var stopped = false
     private val runners = mutableListOf<Runner>()
+    private var bridge: AppBridge? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -78,6 +79,8 @@ class AgentService : Service() {
         trimLog(agent.log)
         agent.writeProfile()
         holdLocks()
+        bridge = runCatching { AppBridge(this, agent.bridge).apply { start() } }
+            .onFailure { Log.w(TAG, "no app bridge: ${it.message}") }.getOrNull()
         runners += Runner("server", agent.serverCommand())
         runners += Runner("agent", agent.agentCommand())
         runners.forEach { it.start() }
@@ -88,6 +91,8 @@ class AgentService : Service() {
         stopped = true
         runners.forEach { it.halt() }
         runners.clear()
+        bridge?.halt()
+        bridge = null
         wake?.takeIf { it.isHeld }?.release()
         wifi?.takeIf { it.isHeld }?.release()
         _state.value = "Off"
