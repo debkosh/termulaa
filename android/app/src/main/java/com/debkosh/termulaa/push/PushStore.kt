@@ -58,7 +58,6 @@ class PushStore(private val s: SecretStore) {
         get() = s.get(K_VOLUME)?.toFloatOrNull() ?: 1f
         set(v) = s.put(K_VOLUME, v.toString())
 
-    /** Pause music for the line instead of lowering it. */
     /** What shows on screen over other apps when it arrives. */
     enum class PopupMode { OFF, IMPORTANT, ALL }
 
@@ -151,6 +150,7 @@ class PushStore(private val s: SecretStore) {
         else -> false
     }
 
+    /** Pause music for the line instead of lowering it. */
     var pauseMusic: Boolean
         get() = s.get(K_PAUSE) == "1"
         set(v) = s.put(K_PAUSE, if (v) "1" else null)
