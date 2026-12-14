@@ -434,7 +434,6 @@ type Session struct {
 	// face renders \n as a terminal with ONLCR would, see picture.
 	rawOutput bool
 
-	cmd        *exec.Cmd
 	pty        *os.File
 	scrollback *RingBuffer
 	// pid and wait describe the shell whichever way it arrived: spawned by
@@ -589,7 +588,6 @@ func startSession(id string, cmd *exec.Cmd, command, shell, cwd string, cols, ro
 		LastActive: time.Now(),
 
 		rawOutput:  rawOutput,
-		cmd:        cmd,
 		pty:        ptmx,
 		pid:        cmd.Process.Pid,
 		scrollback: NewRingBuffer(scrollbackBytes),
