@@ -251,7 +251,7 @@ func registerRoutes(mux *http.ServeMux, mgr *SessionManager, cfg *FullConfig) {
 	})
 
 	// REST API — answer a session from the phone (typein.go)
-	mux.HandleFunc("POST /api/type", handleType)
+	mux.HandleFunc("POST /api/type", func(w http.ResponseWriter, r *http.Request) { handleType(w, r, mgr) })
 	mux.HandleFunc("POST /api/transcribe", handleTranscribe)
 
 	// REST API — Settings
