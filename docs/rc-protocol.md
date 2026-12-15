@@ -220,7 +220,16 @@ expiry are entirely the server's business — one server may issue
 HMAC-signed stateless tokens, another random database-backed ones.
 
 Expiry is discovered by being rejected at connect time (`401`/`403`),
-never by inspecting the token.
+never by inspecting the token. A server that knows when a token expires
+SHOULD say so in its response to the tunnel's upgrade, so that the agent
+can warn its owner before then:
+
+```
+Termulaa-Pairing-Ends: <RFC 3339>
+```
+
+The agent sends one notification ([notify.md](notify.md)) in the last
+week. Without the header it says nothing.
 
 The server SHOULD serve a pairing page at `<server>/rc` where an
 authenticated user mints a token; the agent simply prompts the user to

@@ -52,7 +52,7 @@ func newApp(db *store.Store, sessionKey, machineKey []byte, baseURL string) (*ap
 		db: db, auth: auth, devices: devices, notify: notify.New(db), url: baseURL,
 		codes:   pairing.NewStore[struct{}](),
 		redeems: pairing.NewLimiter(redeemAttemptsPerWindow, redeemWindow),
-		page:    template.Must(template.New("page").Funcs(template.FuncMap{"ago": ago}).Parse(pageHTML)),
+		page:    template.Must(template.New("page").Funcs(template.FuncMap{"ago": ago, "endsSoon": endsSoon}).Parse(pageHTML)),
 	}
 	a.tunnels = tunnel.New(machineKey, baseURL, func(w http.ResponseWriter, r *http.Request) (string, bool) {
 		u, ok := a.user(w, r)
@@ -236,6 +236,9 @@ func (a *app) loadPhone(r *http.Request, v *view) error {
 	}
 	return nil
 }
+
+// endsSoon says whether a pairing that ends at t is one to warn about.
+func endsSoon(t time.Time) bool { return time.Until(t) < 14*24*time.Hour }
 
 func ago(t time.Time) string {
 	d := time.Since(t)

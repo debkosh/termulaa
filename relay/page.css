@@ -35,3 +35,4 @@ a.card:hover{border-color:var(--dim)}.card b{overflow-wrap:anywhere}.card form,.
 .code{flex:none;font:600 32px/1.2 ui-monospace,Menlo,monospace;letter-spacing:.04em;margin:0 0 4px}
 main>.acts{align-items:center}details article{margin-top:14px}
 @media(max-width:600px){header{flex-wrap:wrap;height:auto;padding:14px 0;gap:6px 16px}header form{order:2}.email{display:none}}
+.ends{margin:-2px 0 16px;padding:10px 18px;border-left:3px solid var(--accent)}

@@ -110,6 +110,10 @@ const (
 	supersededCloseReason = "superseded"
 )
 
+// pairingEndsHeader tells the agent when its token stops working (rc protocol
+// §7), so it can warn its owner: to the agent the token is opaque.
+const pairingEndsHeader = "Termulaa-Pairing-Ends"
+
 // instancePattern bounds the agent-chosen instance id (rc protocol §2).
 // Empty is a legacy agent that predates the parameter.
 var instancePattern = regexp.MustCompile(`^[A-Za-z0-9._-]{0,64}$`)
@@ -176,7 +180,9 @@ func (h *Handler) serveTunnel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ws, err := h.upgrader.Upgrade(w, r, nil)
+	ws, err := h.upgrader.Upgrade(w, r, http.Header{
+		pairingEndsHeader: {claims.Expiry().UTC().Format(time.RFC3339)},
+	})
 	if err != nil {
 		// Upgrade has already written the HTTP error.
 		return
@@ -198,7 +204,7 @@ func (h *Handler) serveTunnel(w http.ResponseWriter, r *http.Request) {
 			websocket.FormatCloseMessage(supersededCloseCode, supersededCloseReason),
 			time.Now().Add(2*time.Second))
 	}
-	release := h.hub.Register(id, instance, sessionIdx, AgentInfo{UserID: claims.UserID, Label: label, Port: port}, sess, supersede)
+	release := h.hub.Register(id, instance, sessionIdx, AgentInfo{UserID: claims.UserID, Label: label, Port: port, PairingEnds: claims.Expiry()}, sess, supersede)
 	if takeover {
 		log.Printf("rc: agent %s (%q) instance %s took over the token", shortID(id), label, shortInstance(instance))
 	}

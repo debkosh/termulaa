@@ -17,6 +17,7 @@ import (
 	"github.com/debkosh/signin"
 	"github.com/debkosh/termulaa/relay/internal/store"
 	"github.com/debkosh/termulaa/relay/internal/tunnel"
+	"github.com/gorilla/websocket"
 )
 
 var machineKey = []byte("0123456789abcdef0123456789abcdef")
@@ -383,5 +384,39 @@ func TestKeysAreKeptAndChecked(t *testing.T) {
 	}
 	if two, err := key(dir, "machines.key"); err != nil || string(two) != string(one) {
 		t.Fatalf("second read = %x, %v", two, err)
+	}
+}
+
+// TestMachinesPageWarnsBeforeAPairingEnds also checks that the machine is told
+// the date, which its token does not say to it.
+func TestMachinesPageWarnsBeforeAPairingEnds(t *testing.T) {
+	s := newSite(t)
+	ada, user := s.person("ada")
+	connect := func(label string, left time.Duration) {
+		token, ends, err := tunnel.MintToken(machineKey, user.ID, label, left)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ws, res, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(s.url, "http")+"/rc/tunnel?port=1&agent="+label,
+			http.Header{"Authorization": {"Bearer " + token}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { ws.Close() })
+		if got := res.Header.Get("Termulaa-Pairing-Ends"); got != ends.UTC().Format(time.RFC3339) {
+			t.Errorf("%s was told %q", label, got)
+		}
+	}
+	connect("soon", 13*24*time.Hour)
+	connect("later", 15*24*time.Hour)
+	var page string
+	for range 50 { // the tunnel registers just after the handshake
+		if page = s.get(ada, "/"); strings.Contains(page, "<b>soon</b>") && strings.Contains(page, "<b>later</b>") {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if !strings.Contains(page, "The pairing of soon ends on ") || strings.Contains(page, "The pairing of later") {
+		t.Fatalf("page:\n%s", page)
 	}
 }

@@ -22,6 +22,8 @@ type AgentInfo struct {
 	UserID string // user the token was minted for
 	Label  string // human label from the agent (-rc-label)
 	Port   int    // local termulaa port the agent splices to
+	// PairingEnds is when its token stops working.
+	PairingEnds time.Time
 }
 
 // AgentStatus is a live snapshot for the /rc page. Tunnels is the number of

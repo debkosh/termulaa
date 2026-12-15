@@ -37,6 +37,7 @@
 <div id="machines">
 {{range .Machines}}
 <a class="card" href="/rc/t/{{.ID}}/" target="_blank" rel="noopener"><b>{{or .Info.Label "No name"}}</b><span class="dim">connected {{ago .ConnectedAt}}</span><span class="go">Open</span></a>
+{{if endsSoon .Info.PairingEnds}}<p class="ends">The pairing of {{or .Info.Label "this machine"}} ends on {{.Info.PairingEnds.UTC.Format "2 January"}}, and it goes offline then. To pair it again, press <b>Add a machine</b> below and run the command on that computer.</p>{{end}}
 {{else}}<p class="empty">No machine is connected. A machine you add shows up here by itself.</p>{{end}}
 </div>
 <h2>Add a machine</h2>
