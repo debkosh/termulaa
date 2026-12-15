@@ -1,6 +1,6 @@
 package com.debkosh.termulaa.ui
 
-import android.app.Activity
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,7 +19,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import io.github.sudiptadeb.amarit.Amarit
@@ -37,7 +36,7 @@ private sealed interface Check {
 /** The installed version, and a check that says what it found: up to date, a newer version, or why it failed. */
 @Composable
 fun UpdateRow(versionName: String) {
-    val activity = LocalContext.current as? Activity
+    val activity = LocalActivity.current
     val updater = Amarit.current
     var state by remember {
         mutableStateOf(updater?.lastDecision?.takeIf { it.update }?.let { Check.Available(it) } ?: Check.Idle)
