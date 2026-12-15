@@ -108,7 +108,7 @@ fun TermulaaNav(
                 error = state.error,
                 notice = state.notice,
                 initialServerUrl = state.prefillServer
-                    ?: graph.currentBase() ?: "https://memd.debkosh.com",
+                    ?: graph.currentBase() ?: "https://termulaa.debkosh.com",
                 initialCode = state.prefillCode ?: "",
                 onPair = { url, code -> vm.pair(url, code, onSuccess = onSignedIn) },
                 onPasswordSignIn = { url, user, pass ->

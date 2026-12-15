@@ -2,7 +2,7 @@ package main
 
 // Remote-control (rc) reverse tunnel agent — a dumb byte pump. It never
 // starts the terminal server and never touches the loopback bind: it dials
-// OUT to the memd rendezvous, holds a small pool of smux tunnels, and
+// OUT to the rendezvous, holds a small pool of smux tunnels, and
 // splices each incoming stream to the local termulaa on 127.0.0.1.
 
 import (
@@ -42,7 +42,7 @@ const (
 	// This is the rendezvous host (where /rc and /rc/tunnel live), NOT the
 	// host a browser opens the terminal on. A rendezvous may serve the viewer
 	// from a different hostname; the agent never needs to know it.
-	defaultRCServer   = "https://memd.debkosh.com"
+	defaultRCServer   = "https://termulaa.debkosh.com"
 	defaultRCTunnels  = 4
 	maxRCTunnels      = 8
 	initialBackoff    = time.Second
@@ -64,7 +64,7 @@ const (
 
 // TunnelConfig is the runtime configuration for the rc agent.
 type TunnelConfig struct {
-	Server   string // rendezvous base URL, e.g. https://memd.debkosh.com
+	Server   string // rendezvous base URL, e.g. https://termulaa.debkosh.com
 	Target   string // local termulaa address, e.g. 127.0.0.1:17380
 	Token    string // tunnel token (overrides the saved one when set)
 	Code     string // one-time pairing code, redeemed for a token
@@ -107,7 +107,7 @@ func saveRCState(st rcState) error {
 	return os.WriteFile(rcStatePath(), data, 0600)
 }
 
-// muxConfig MUST stay byte-identical with the memd side; a mismatch causes
+// muxConfig MUST stay byte-identical with the server side (relay/); a mismatch causes
 // silent stalls (see the tunnel contract).
 func muxConfig() *smux.Config {
 	c := smux.DefaultConfig()

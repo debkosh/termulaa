@@ -46,7 +46,7 @@ fun ConnectScreen(
     busy: Boolean,
     error: String?,
     notice: String? = null,
-    initialServerUrl: String = "https://memd.debkosh.com",
+    initialServerUrl: String = "https://termulaa.debkosh.com",
     initialCode: String = "",
     onPair: (serverUrl: String, code: String) -> Unit,
     onPasswordSignIn: (serverUrl: String, username: String, password: String) -> Unit,
