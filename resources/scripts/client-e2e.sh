@@ -1,20 +1,17 @@
 #!/bin/bash
 # End-to-end test of the terminal client (termulaa pair|machines|shell|exec)
-# through the real path: client -> rendezvous (memd) -> agent -> termulaa
+# through the real path: client -> rendezvous (relay/) -> agent -> termulaa
 # server, every piece built from this checkout and run in isolation from any
-# termulaa or memd on this machine. Run it before a release that touches the
+# termulaa on this machine. Run it before a release that touches the
 # client, the session protocol or the agent.
 #
-#   MEMD_SRC=~/src/memd resources/scripts/client-e2e.sh
+#   resources/scripts/client-e2e.sh
 #
 # Environment:
-#   MEMD_SRC          a memd checkout; its server is built into .tmp (required
-#                     unless MEMD_BIN is set)
-#   MEMD_BIN          an already built memd binary to use instead
 #   TERMULAA_OLD_BIN  a released termulaa from before command sessions; when
 #                     set, it is also run as the server and agent to prove
 #                     exec refuses it cleanly and shell still works
-#   E2E_MEMD_PORT, E2E_TERMULAA_PORT   scratch ports (17978, 17981)
+#   E2E_RELAY_PORT, E2E_TERMULAA_PORT   scratch ports (17978, 17981)
 #   LIVE_PORT         a termulaa that must stay untouched (17380); its tab
 #                     list is read before and after and compared, nothing else
 #
@@ -25,7 +22,7 @@ set -u
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 T="$ROOT/.tmp/client-e2e"
 H="$T/home"
-MP=${E2E_MEMD_PORT:-17978}; TP=${E2E_TERMULAA_PORT:-17981}; LIVE_PORT=${LIVE_PORT:-17380}
+MP=${E2E_RELAY_PORT:-17978}; TP=${E2E_TERMULAA_PORT:-17981}; LIVE_PORT=${LIVE_PORT:-17380}
 SRV="http://127.0.0.1:$MP"
 PIDS=()
 pass=0; fail=0
@@ -43,34 +40,27 @@ trap cleanup EXIT
 rm -rf "$T"; mkdir -p "$H" "$T/bin" "$T/logs"
 
 echo "== build"
+# The relay first: each build empties dist/.
+bash "$ROOT/build/build.sh" relay >"$T/logs/build.log" 2>&1 && cp "$ROOT"/dist/"$(uname -s | tr '[:upper:]' '[:lower:]')"/termulaa-relay-"$(uname -m | sed s/x86_64/amd64/)"-v* "$T/bin/relay" || { tail -20 "$T/logs/build.log"; die "relay build failed"; }
 bash "$ROOT/build/build.sh" >"$T/logs/build.log" 2>&1 || { tail -20 "$T/logs/build.log"; die "build failed"; }
 OS=$(uname -s | tr '[:upper:]' '[:lower:]'); ARCH=$(uname -m); [ "$ARCH" = x86_64 ] && ARCH=amd64
 BIN="$ROOT/dist/$OS/termulaa-$ARCH-v$(tr -d ' \r\n' < "$ROOT/VERSION")"
 [ -x "$BIN" ] || die "no binary at $BIN"
-if [ -n "${MEMD_BIN:-}" ]; then
-  MEMD="$MEMD_BIN"
-else
-  [ -n "${MEMD_SRC:-}" ] || die "set MEMD_SRC to a memd checkout (or MEMD_BIN)"
-  (cd "$MEMD_SRC/server" && go build -o "$T/bin/memd" ./cmd/memd) || die "memd build failed"
-  MEMD="$T/bin/memd"
-fi
 # go run leaves no binary behind (binaries come only from build/build.sh).
 harness() { (cd "$ROOT/src" && go run ./cmd/ptyharness "$@"); }
 harness -h >/dev/null 2>&1 || die "harness does not build"
 
 export HOME="$H"
-export MEMD_SESSION_SECRET
-MEMD_SESSION_SECRET=$(head -c 24 /dev/urandom | base64)
 ADMIN_PASS=$(head -c 18 /dev/urandom | base64)
 
 live_tabs() { curl -s --max-time 2 "http://127.0.0.1:$LIVE_PORT/api/tabs" 2>/dev/null | python3 -c 'import json,sys; print(sorted(t["id"] for t in json.load(sys.stdin)))' 2>/dev/null; }
 live_before=$(live_tabs)
 
-start_memd() {
-  "$MEMD" serve --port "$MP" --init-db "$@" >>"$T/logs/memd.log" 2>&1 &
-  MEMD_PID=$!; PIDS+=($MEMD_PID)
+start_relay() {
+  "$T/bin/relay" serve --data "$T/relay" --addr "127.0.0.1:$MP" >>"$T/logs/relay.log" 2>&1 &
+  RELAY_PID=$!; PIDS+=($RELAY_PID)
   for i in $(seq 40); do curl -fs -o /dev/null "$SRV/api/session" && return 0; sleep 0.25; done
-  tail -20 "$T/logs/memd.log"; die "memd did not start"
+  tail -20 "$T/logs/relay.log"; die "the relay did not start"
 }
 start_server() {
   "${SERVER_BIN:-$BIN}" -port "$TP" >>"$T/logs/term.log" 2>&1 &
@@ -88,9 +78,10 @@ start_agent() {
 }
 
 echo "== scratch rendezvous, server and agent"
-MEMD_CREATE_SUPER_ADMIN_PASSWORD="$ADMIN_PASS" start_memd --create-super-admin admin
+echo "$ADMIN_PASS" | "$T/bin/relay" user --data "$T/relay" add admin
+start_relay
 J="$T/jar"
-curl -fs -c "$J" -H 'Content-Type: application/json' -d "{\"username\":\"admin\",\"password\":\"$ADMIN_PASS\"}" "$SRV/api/auth/login" >/dev/null || { tail -20 "$T/logs/memd.log"; die "memd login failed"; }
+curl -fs -c "$J" -H 'Content-Type: application/json' -d "{\"username\":\"admin\",\"password\":\"$ADMIN_PASS\"}" "$SRV/api/auth/login" >/dev/null || { tail -20 "$T/logs/relay.log"; die "sign-in failed"; }
 RCTOK=$(curl -fs -b "$J" -H 'Content-Type: application/json' -d '{"label":"scratch","ttl":1}' "$SRV/rc/api/tokens" | python3 -c 'import json,sys;print(json.load(sys.stdin)["token"])')
 [ -n "$RCTOK" ] || die "could not mint an agent token"
 CODE=$(curl -fs -b "$J" -X POST "$SRV/api/app/pair" | python3 -c 'import json,sys;print(json.load(sys.stdin)["code"])')
@@ -159,11 +150,11 @@ check "output after agent restart" "$(tr '\n' ' ' < "$T/logs/agent-restart.out")
 echo "INFO client reported: $(grep -m1 termulaa "$T/logs/agent-restart.err")"
 
 echo "== exec: survives a rendezvous restart"
-"$BIN" exec scratch -- 'echo start; sleep 8; echo done; exit 4' >"$T/logs/memd-restart.out" 2>"$T/logs/memd-restart.err" & P=$!
-sleep 2; kill $MEMD_PID; wait $MEMD_PID 2>/dev/null; sleep 1; start_memd
+"$BIN" exec scratch -- 'echo start; sleep 8; echo done; exit 4' >"$T/logs/relay-restart.out" 2>"$T/logs/relay-restart.err" & P=$!
+sleep 2; kill $RELAY_PID; wait $RELAY_PID 2>/dev/null; sleep 1; start_relay
 wait $P; check "exit code after rendezvous restart" $? 4
-check "output after rendezvous restart" "$(tr '\n' ' ' < "$T/logs/memd-restart.out")" "start done "
-echo "INFO client reported: $(grep -m1 termulaa "$T/logs/memd-restart.err")"
+check "output after rendezvous restart" "$(tr '\n' ' ' < "$T/logs/relay-restart.out")" "start done "
+echo "INFO client reported: $(grep -m1 termulaa "$T/logs/relay-restart.err")"
 
 echo "== exec: output produced while disconnected is replayed once"
 "$BIN" exec scratch -- 'for i in 1 2 3 4 5 6; do echo line-$i; sleep 1; done' >"$T/logs/gap.out" 2>"$T/logs/gap.err" & P=$!
