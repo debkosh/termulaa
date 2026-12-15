@@ -56,7 +56,7 @@ func TestTranscribe(t *testing.T) {
 		t.Fatal(err)
 	}
 	post(wavBytes(10))
-	if gotPrompt != "Sudipta talks to his Claude Code sessions about zorblax." {
+	if gotPrompt != "A developer talks to Claude Code sessions about zorblax." {
 		t.Fatalf("prompt after edit: %q", gotPrompt)
 	}
 

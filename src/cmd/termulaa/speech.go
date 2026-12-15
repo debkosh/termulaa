@@ -73,7 +73,7 @@ func loadVocabulary() []string {
 // whisperPrompt is the text Whisper reads as what came before: a sentence
 // naming the words, cut to stay inside its prompt window.
 func whisperPrompt(words []string) string {
-	p := "Sudipta talks to his Claude Code sessions about"
+	p := "A developer talks to Claude Code sessions about"
 	for i, w := range words {
 		sep := ", "
 		if i == 0 {
