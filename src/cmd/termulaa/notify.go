@@ -98,7 +98,7 @@ func notifyPhones() ([]notifyConfig, error) {
 		Phones []notifyConfig `json:"phones"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&out); resp.StatusCode != http.StatusOK || err != nil {
-		return nil, fmt.Errorf("%s does not know your phones (%s)", st.Server, resp.Status)
+		return nil, fmt.Errorf("%s answered %s without a list of phones: is it a termulaa server?", st.Server, resp.Status)
 	}
 	if len(out.Phones) == 0 {
 		return nil, errors.New("no phone has notifications on: turn them on in the termulaa app's settings")
