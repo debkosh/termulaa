@@ -143,9 +143,12 @@ jobs:
           # Android library. versionCode is the formula app/build.gradle.kts uses.
           IFS=. read -r major minor patch <<< "${TAG#v}"
           code=$((major * 1000000 + minor * 1000 + patch))
-          (cd src && go run github.com/sudiptadeb/amarit/cmd/amarit@v0.6.0 release \
+          # The update sheet shows android/notes/<tag>.txt: a few "- " lines. None, no notes.
+          notes=""
+          [ -f "android/notes/$TAG.txt" ] && notes=$(cat "android/notes/$TAG.txt")
+          (cd src && go run github.com/debkosh/amarit/cmd/amarit@v0.17.0 release \
             -config ../android/amarit.json -version "$TAG" -version-code "$code" \
-            -dist ../release -out ../release/releases-android.json)
+            -notes "$notes" -dist ../release -out ../release/releases-android.json)
           cat release/releases.json release/releases-android.json
           ls -la release/
 

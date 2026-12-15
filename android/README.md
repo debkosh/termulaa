@@ -37,7 +37,9 @@ Terminal.)*
   reach, holds wake and Wi-Fi locks, starts at boot.
   [docs/phone-agent.md](../docs/phone-agent.md).
 - **Updates itself** — checks the latest release's `releases-android.json`
-  (amarit) and offers each new version; Settings > About > Check for updates.
+  (amarit) and offers each new version in amarit's sheet, with that release's
+  `android/notes/v<version>.txt` as its notes; Settings > App says whether
+  this phone is up to date and checks on demand.
 - **Terminal** — the full termulaa web UI (tabs, split panes, key bar) in a
   locked-down WebView sharing the memd session cookie. The app adds nothing
   inside the page.
