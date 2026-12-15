@@ -80,6 +80,25 @@ func (h *Handler) page(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, h.url+"/", http.StatusFound)
 }
 
+// MachineUser says whose machine a request is from, by its tunnel token.
+func (h *Handler) MachineUser(r *http.Request) (userID string, ok bool) {
+	token, ok := bearerToken(r)
+	if !ok {
+		return "", false
+	}
+	claims, err := ParseToken(h.key, token)
+	return claims.UserID, err == nil
+}
+
+// Machines are the user's connected machines.
+func (h *Handler) Machines(userID string) []AgentStatus { return h.hub.AgentsForUser(userID) }
+
+// Code makes a one-time code that pairs a machine for a year.
+func (h *Handler) Code(userID string) (string, time.Time, error) {
+	code, expires, err := h.codes.Mint(userID, DefaultCodeTokenTTL, DefaultCodeLife)
+	return pairing.Group(code), expires, err
+}
+
 // --- Agent endpoint -----------------------------------------------------
 
 // The SUPERSEDED close signal (rc protocol §8): sent to every tunnel of an

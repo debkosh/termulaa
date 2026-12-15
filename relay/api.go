@@ -1,0 +1,269 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"log"
+	"net/http"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/debkosh/signin"
+	"github.com/debkosh/termulaa/relay/internal/pairing"
+	"github.com/debkosh/termulaa/relay/internal/store"
+)
+
+// What the phone app and `termulaa pair` use. A signed-in person gets a short
+// code on the Phone page; a device redeems it for an app token of its own, and
+// trades that for a day's session whenever it needs one.
+
+const (
+	pairingCodeTTL = 5 * time.Minute
+
+	redeemAttemptsPerWindow = 10
+	redeemWindow            = time.Minute
+
+	// The phone app keeps one cookie, of this name: memd served it first.
+	deviceCookie = "memd_session"
+	deviceTTL    = 24 * time.Hour
+)
+
+var (
+	errSignedOut    = errors.New("not authenticated")
+	errInvalidCode  = errors.New("invalid or expired code")
+	errInvalidToken = errors.New("invalid or revoked token")
+)
+
+func (a *app) mountAPI(mux *http.ServeMux) {
+	mux.HandleFunc("POST /api/app/pair", a.apiPair)
+	mux.HandleFunc("POST /api/app/redeem", a.apiRedeem)
+	mux.HandleFunc("POST /api/app/session", a.apiDeviceSession)
+	mux.HandleFunc("DELETE /api/app/tokens/self", a.apiUnpairSelf)
+	mux.HandleFunc("PUT /api/app/notify", a.apiPhoneChannel)
+	mux.HandleFunc("GET /rc/api/notify", a.apiPhones)
+	mux.HandleFunc("GET /api/session", a.apiSession)
+	mux.HandleFunc("POST /api/auth/login", a.apiLogin)
+}
+
+// user is who a request is from: a browser's session, or a device's.
+func (a *app) user(w http.ResponseWriter, r *http.Request) (signin.User, bool) {
+	if u, ok := a.auth.User(w, r); ok {
+		return u, true
+	}
+	s, ok := a.devices.Read(r)
+	if !ok {
+		return signin.User{}, false
+	}
+	u, err := a.db.UserByID(r.Context(), s.UserID)
+	return u, err == nil && !u.Disabled
+}
+
+// signInDevice answers a device with a session and who it is for.
+func (a *app) signInDevice(w http.ResponseWriter, r *http.Request, u signin.User, answer map[string]any) {
+	if err := a.devices.Issue(w, r, signin.Session{UserID: u.ID, Username: u.Username}); err != nil {
+		httpErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	answer["user"] = viewUser(u)
+	writeJSON(w, answer)
+}
+
+// apiPair makes a code for the next phone or computer.
+func (a *app) apiPair(w http.ResponseWriter, r *http.Request) {
+	u, ok := a.user(w, r)
+	if !ok {
+		httpErr(w, http.StatusUnauthorized, errSignedOut)
+		return
+	}
+	code, expires, err := a.codes.Mint(u.ID, struct{}{}, pairingCodeTTL)
+	if err != nil {
+		httpErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, map[string]string{"code": code, "expires_at": expires.UTC().Format(time.RFC3339)})
+}
+
+// apiRedeem trades a code for an app token and a session. Every miss is the
+// same 401, so a caller learns nothing about which part failed.
+func (a *app) apiRedeem(w http.ResponseWriter, r *http.Request) {
+	if !a.redeems.Allow(pairing.ClientIP(r)) {
+		httpErr(w, http.StatusTooManyRequests, errors.New("too many attempts; try again in a minute"))
+		return
+	}
+	var body struct {
+		Code  string `json:"code"`
+		Label string `json:"label"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		httpErr(w, http.StatusBadRequest, err)
+		return
+	}
+	userID, _, ok := a.codes.Redeem(body.Code)
+	if !ok {
+		httpErr(w, http.StatusUnauthorized, errInvalidCode)
+		return
+	}
+	tok, secret, err := a.db.CreateAppToken(r.Context(), userID, body.Label)
+	if errors.Is(err, store.ErrNotFound) || errors.Is(err, store.ErrForbidden) {
+		httpErr(w, http.StatusUnauthorized, errInvalidCode)
+		return
+	}
+	var u signin.User
+	if err == nil {
+		u, err = a.db.UserByID(r.Context(), userID)
+	}
+	if err != nil {
+		httpErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	log.Printf("%s paired a device (id=%s, label=%q)", u.Username, tok.ID, tok.Label)
+	a.signInDevice(w, r, u, map[string]any{"token": secret})
+}
+
+// apiDeviceSession gives a paired device its next session.
+func (a *app) apiDeviceSession(w http.ResponseWriter, r *http.Request) {
+	tok, u, ok := a.device(w, r)
+	if !ok {
+		return
+	}
+	if err := a.db.TouchAppToken(r.Context(), tok.ID); err != nil {
+		log.Printf("app token %s: last use not kept: %v", tok.ID, err)
+	}
+	a.signInDevice(w, r, u, map[string]any{})
+}
+
+// apiUnpairSelf is a device signing itself out.
+func (a *app) apiUnpairSelf(w http.ResponseWriter, r *http.Request) {
+	if err := a.db.RevokeAppTokenByToken(r.Context(), bearer(r)); err != nil {
+		httpErr(w, http.StatusUnauthorized, errInvalidToken)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+var ageRecipient = regexp.MustCompile(`^age1[02-9ac-hj-np-z]{58}$`)
+
+// apiPhoneChannel gives a phone the notification channel that is its own, and
+// takes the age key its messages are to be sealed to.
+func (a *app) apiPhoneChannel(w http.ResponseWriter, r *http.Request) {
+	tok, _, ok := a.device(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		Recipient string `json:"recipient"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || !ageRecipient.MatchString(body.Recipient) {
+		httpErr(w, http.StatusBadRequest, errors.New("recipient must be an age public key"))
+		return
+	}
+	c, err := a.db.PhoneChannel(r.Context(), tok, body.Recipient)
+	if err != nil {
+		httpErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, map[string]string{"url": a.channelURL(c)})
+}
+
+// apiPhones tells a paired machine where its owner's phones listen and what to
+// seal messages to, so a machine needs no setting up and follows the phones.
+func (a *app) apiPhones(w http.ResponseWriter, r *http.Request) {
+	userID, ok := a.tunnels.MachineUser(r)
+	if !ok {
+		httpErr(w, http.StatusUnauthorized, errInvalidToken)
+		return
+	}
+	list, err := a.db.ListNotifyChannels(r.Context(), userID)
+	if err != nil {
+		httpErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	type phone struct {
+		Endpoint  string `json:"endpoint"`
+		Recipient string `json:"recipient"`
+	}
+	phones := []phone{}
+	for _, c := range list {
+		if c.Recipient != "" {
+			phones = append(phones, phone{a.channelURL(c), c.Recipient})
+		}
+	}
+	writeJSON(w, map[string]any{"phones": phones})
+}
+
+// apiSession says who is signed in.
+func (a *app) apiSession(w http.ResponseWriter, r *http.Request) {
+	answer := map[string]any{
+		"auth":     map[string]bool{"oidc_enabled": a.auth.Provider() != nil},
+		"features": map[string]bool{"rc": true},
+		"user":     nil,
+	}
+	if u, ok := a.user(w, r); ok {
+		answer["user"] = viewUser(u)
+	}
+	writeJSON(w, answer)
+}
+
+// apiLogin signs a phone in as a local user, with a password.
+func (a *app) apiLogin(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Username string `json:"username"`
+		Password string `json:"password"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		httpErr(w, http.StatusBadRequest, err)
+		return
+	}
+	u, err := a.db.AuthenticateLocal(r.Context(), body.Username, body.Password)
+	if err != nil {
+		httpErr(w, http.StatusUnauthorized, signin.ErrInvalidCredentials)
+		return
+	}
+	a.signInDevice(w, r, u, map[string]any{})
+}
+
+// device is the paired device whose app token a request carries, and its user.
+// Without one it answers 401 and ok is false.
+func (a *app) device(w http.ResponseWriter, r *http.Request) (store.AppToken, signin.User, bool) {
+	tok, err := a.db.AppTokenByToken(r.Context(), bearer(r))
+	if err == nil {
+		var u signin.User
+		if u, err = a.db.UserByID(r.Context(), tok.UserID); err == nil && !u.Disabled {
+			return tok, u, true
+		}
+	}
+	httpErr(w, http.StatusUnauthorized, errInvalidToken)
+	return store.AppToken{}, signin.User{}, false
+}
+
+func bearer(r *http.Request) string {
+	scheme, token, _ := strings.Cut(strings.TrimSpace(r.Header.Get("Authorization")), " ")
+	if !strings.EqualFold(scheme, "bearer") {
+		return ""
+	}
+	return strings.TrimSpace(token)
+}
+
+func viewUser(u signin.User) map[string]any {
+	return map[string]any{
+		"id": u.ID, "username": u.Username, "display_name": u.DisplayName, "email": u.Email,
+		"super_admin": u.SuperAdmin, "local": u.Issuer == "",
+	}
+}
+
+func writeJSON(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func httpErr(w http.ResponseWriter, status int, err error) {
+	if status == http.StatusInternalServerError {
+		log.Printf("api: %v", err)
+		err = errors.New("server error")
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+}

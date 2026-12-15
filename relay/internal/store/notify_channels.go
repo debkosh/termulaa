@@ -32,9 +32,10 @@ type NotifyChannel struct {
 	Name      string
 	Token     string
 	CreatedAt time.Time
-	// Recipient is the age key of the phone that made the channel, which
-	// machines seal messages to; "" for a channel made on the page.
-	Recipient string
+	// AppTokenID is the phone that made the channel for itself, and Recipient
+	// the age key to seal its messages to; both "" for one made on the page.
+	AppTokenID string
+	Recipient  string
 }
 
 // NotifyMessage is one published message as kept: Seq orders a channel's
@@ -62,14 +63,14 @@ func (s *Store) CreateNotifyChannel(ctx context.Context, userID, name string) (N
 	if user.Disabled {
 		return NotifyChannel{}, fmt.Errorf("%w: disabled users cannot make notification channels", ErrForbidden)
 	}
-	return s.insertChannel(ctx, NotifyChannel{UserID: userID, Name: name}, nil)
+	return s.insertChannel(ctx, NotifyChannel{UserID: userID, Name: name})
 }
 
-func (s *Store) insertChannel(ctx context.Context, c NotifyChannel, appToken any) (NotifyChannel, error) {
+func (s *Store) insertChannel(ctx context.Context, c NotifyChannel) (NotifyChannel, error) {
 	c.ID, c.Token, c.CreatedAt = newID("ntf"), newChannelToken(), time.Now().UTC()
 	_, err := s.db.ExecContext(ctx, `
-		INSERT INTO notify_channels(id, user_id, name, token, token_hash, created_at, app_token_id, recipient) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		c.ID, c.UserID, c.Name, c.Token, tokenHash(c.Token), c.CreatedAt.Format(time.RFC3339Nano), appToken, c.Recipient)
+		INSERT INTO notify_channels(id, user_id, name, token, token_hash, created_at, app_token_id, recipient) VALUES (?, ?, ?, ?, ?, ?, NULLIF(?, ''), ?)`,
+		c.ID, c.UserID, c.Name, c.Token, tokenHash(c.Token), c.CreatedAt.Format(time.RFC3339Nano), c.AppTokenID, c.Recipient)
 	return c, err
 }
 
@@ -85,7 +86,7 @@ func (s *Store) PhoneChannel(ctx context.Context, tok AppToken, recipient string
 	if name == "" {
 		name = "Phone"
 	}
-	return s.insertChannel(ctx, NotifyChannel{UserID: tok.UserID, Name: name, Recipient: recipient}, tok.ID)
+	return s.insertChannel(ctx, NotifyChannel{UserID: tok.UserID, Name: name, AppTokenID: tok.ID, Recipient: recipient})
 }
 
 // newChannelToken is 32 characters of lower-case base32.
@@ -115,7 +116,7 @@ func (s *Store) ListNotifyChannels(ctx context.Context, userID string) ([]Notify
 // replaced token, or one whose owner is disabled, is ErrNotFound.
 func (s *Store) NotifyChannelByToken(ctx context.Context, rawToken string) (NotifyChannel, error) {
 	c, err := scanNotifyChannel(s.db.QueryRowContext(ctx, `
-		SELECT c.id, c.user_id, c.name, c.token, c.created_at, c.recipient FROM notify_channels c
+		SELECT c.id, c.user_id, c.name, c.token, c.created_at, COALESCE(c.app_token_id, ''), c.recipient FROM notify_channels c
 		  JOIN users u ON u.id = c.user_id
 		 WHERE c.token_hash = ? AND u.disabled = 0`, tokenHash(rawToken)))
 	if errors.Is(err, sql.ErrNoRows) {
@@ -261,12 +262,12 @@ func (s *Store) CleanupNotify(ctx context.Context) (int64, error) {
 	return res.RowsAffected()
 }
 
-const channelColumns = `id, user_id, name, token, created_at, recipient`
+const channelColumns = `id, user_id, name, token, created_at, COALESCE(app_token_id, ''), recipient`
 
 func scanNotifyChannel(row scanner) (NotifyChannel, error) {
 	var c NotifyChannel
 	var created sql.NullString
-	if err := row.Scan(&c.ID, &c.UserID, &c.Name, &c.Token, &created, &c.Recipient); err != nil {
+	if err := row.Scan(&c.ID, &c.UserID, &c.Name, &c.Token, &created, &c.AppTokenID, &c.Recipient); err != nil {
 		return NotifyChannel{}, err
 	}
 	at, err := parseTime(created)

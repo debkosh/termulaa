@@ -4,6 +4,7 @@
 # Usage:
 #   ./build.sh                      # build termulaa (default)
 #   ./build.sh termulaa       # same as above
+#   ./build.sh relay          # the relay server
 #   ./build.sh 2.0.0                # build with version
 #   ./build.sh termulaa 2.0.0 # build with version
 
@@ -18,6 +19,7 @@ usage() {
     echo ""
     echo "Components:"
     echo "  termulaa   Local terminal WebSocket agent (default)"
+    echo "  relay      The server machines and phones meet at (docs/hosting.md)"
     echo ""
     echo "Version defaults to 0.1.0"
     echo ""
@@ -117,6 +119,21 @@ build_one() {
     fi
 }
 
+# The relay is its own module, so the binary people install has none of its
+# database.
+build_relay() {
+    local GOOS=$1 GOARCH=$2 OUT="$DIST_DIR/$1/termulaa-relay-$2-v$VERSION"
+    mkdir -p "$DIST_DIR/$GOOS"
+    echo "→ Building termulaa-relay $GOOS/$GOARCH..."
+    cd "$PROJECT_ROOT/relay"
+    if CGO_ENABLED=0 GOOS=$GOOS GOARCH=$GOARCH go build -trimpath -ldflags "-s -w" -o "$OUT" .; then
+        echo "  ✓ termulaa-relay $GOOS/$GOARCH"
+    else
+        echo "  ✗ termulaa-relay $GOOS/$GOARCH FAILED"
+        FAILED_BUILDS+=("termulaa-relay-$GOOS-$GOARCH")
+    fi
+}
+
 build_all_platforms() {
     local CMD_NAME=$1
     local CMD_PATH=$2
@@ -137,6 +154,11 @@ fi
 case "$COMPONENT" in
     termulaa)
         build_all_platforms "termulaa" "./cmd/termulaa"
+        ;;
+    relay)
+        for target in "linux amd64" "linux arm64" "darwin amd64" "darwin arm64"; do
+            build_relay ${target% *} ${target#* }
+        done
         ;;
     *)
         echo "Unknown component: $COMPONENT"

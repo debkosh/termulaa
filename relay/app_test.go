@@ -1,0 +1,387 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"net/url"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/debkosh/signin"
+	"github.com/debkosh/termulaa/relay/internal/store"
+	"github.com/debkosh/termulaa/relay/internal/tunnel"
+)
+
+var machineKey = []byte("0123456789abcdef0123456789abcdef")
+
+type site struct {
+	t   *testing.T
+	url string
+	db  *store.Store
+	app *app
+}
+
+func newSite(t *testing.T) *site {
+	t.Helper()
+	db, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "relay.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	ts := httptest.NewUnstartedServer(nil)
+	base := "http://" + ts.Listener.Addr().String()
+	a, err := newApp(db, []byte("sessions"), machineKey, base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts.Config.Handler = a.handler()
+	ts.Start()
+	t.Cleanup(ts.Close)
+	return &site{t: t, url: base, db: db, app: a}
+}
+
+// person is a browser signed in as a user made on the command line.
+func (s *site) person(name string) (*http.Client, signin.User) {
+	s.t.Helper()
+	if err := signin.UserCommand(context.Background(), s.db.Users, []string{"add", name}, strings.NewReader("long enough\n"), io.Discard); err != nil {
+		s.t.Fatal(err)
+	}
+	u, err := s.db.UserByUsername(context.Background(), name)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	jar, _ := cookiejar.New(nil)
+	c := &http.Client{Jar: jar}
+	if page := s.post(c, "/auth/local", url.Values{"username": {name}, "password": {"long enough"}}); !strings.Contains(page, "Add a machine") {
+		s.t.Fatalf("%s did not sign in:\n%s", name, page)
+	}
+	return c, u
+}
+
+func (s *site) post(c *http.Client, path string, form url.Values) string {
+	s.t.Helper()
+	res, err := c.PostForm(s.url+path, form)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	b, _ := io.ReadAll(res.Body)
+	return string(b)
+}
+
+func (s *site) get(c *http.Client, path string) string {
+	s.t.Helper()
+	res, err := c.Get(s.url + path)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	b, _ := io.ReadAll(res.Body)
+	return string(b)
+}
+
+// call is a device's request: JSON, with its token and no cookie unless c has one.
+func (s *site) call(c *http.Client, method, path, token, body string, out any) *http.Response {
+	s.t.Helper()
+	req, _ := http.NewRequest(method, s.url+path, strings.NewReader(body))
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	res, err := c.Do(req)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if out != nil {
+		if err := json.NewDecoder(res.Body).Decode(out); err != nil {
+			s.t.Fatalf("%s %s: %v", method, path, err)
+		}
+	}
+	return res
+}
+
+var deviceCodeRE = regexp.MustCompile(`<p class="code">([A-Z2-9]{3}-[A-Z2-9]{3}-[A-Z2-9]{3})</p>`)
+
+func (s *site) deviceCode(c *http.Client) string {
+	s.t.Helper()
+	m := deviceCodeRE.FindStringSubmatch(s.post(c, "/phone/code", nil))
+	if m == nil {
+		s.t.Fatal("the Phone page showed no code")
+	}
+	return m[1]
+}
+
+type redeemed struct {
+	Token string `json:"token"`
+	User  struct {
+		ID       string `json:"id"`
+		Username string `json:"username"`
+		Local    bool   `json:"local"`
+	} `json:"user"`
+}
+
+func (s *site) pairPhone(c *http.Client, label string) redeemed {
+	s.t.Helper()
+	var got redeemed
+	res := s.call(http.DefaultClient, "POST", "/api/app/redeem", "", `{"code":"`+s.deviceCode(c)+`","label":"`+label+`"}`, &got)
+	if res.StatusCode != http.StatusOK {
+		s.t.Fatalf("redeem = %d", res.StatusCode)
+	}
+	return got
+}
+
+func TestPhonePairsAndKeepsSignedIn(t *testing.T) {
+	s := newSite(t)
+	ada, user := s.person("ada")
+	code := s.deviceCode(ada)
+
+	// The app sends the code as typed, and keeps the one cookie it knows.
+	var got redeemed
+	res := s.call(http.DefaultClient, "POST", "/api/app/redeem", "", `{"code":"`+strings.ToLower(code)+`","label":"Pixel 9"}`, &got)
+	if res.StatusCode != http.StatusOK || !strings.HasPrefix(got.Token, "mat_") || got.User.ID != user.ID || got.User.Username != "ada" || !got.User.Local {
+		t.Fatalf("redeem = %d %+v", res.StatusCode, got)
+	}
+	if names := cookieNames(res); len(names) != 1 || names[0] != "memd_session" {
+		t.Fatalf("redeem set cookies %v", names)
+	}
+	if res := s.call(http.DefaultClient, "POST", "/api/app/redeem", "", `{"code":"`+code+`"}`, nil); res.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("second redeem = %d", res.StatusCode)
+	}
+
+	jar, _ := cookiejar.New(nil)
+	phone := &http.Client{Jar: jar}
+	var session struct {
+		User     *struct{ ID string } `json:"user"`
+		Features struct{ RC bool }    `json:"features"`
+	}
+	if s.call(phone, "GET", "/api/session", "", "", &session); session.User != nil || !session.Features.RC {
+		t.Fatalf("session before signing in = %+v", session)
+	}
+	if res := s.call(phone, "GET", "/rc/api/agents", "", "", nil); res.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("agents before signing in = %d", res.StatusCode)
+	}
+	if res := s.call(phone, "POST", "/api/app/session", got.Token, "", nil); res.StatusCode != http.StatusOK {
+		t.Fatalf("session = %d", res.StatusCode)
+	}
+	if s.call(phone, "GET", "/api/session", "", "", &session); session.User == nil || session.User.ID != user.ID {
+		t.Fatalf("session = %+v", session)
+	}
+	if res := s.call(phone, "GET", "/rc/api/agents", "", "", nil); res.StatusCode != http.StatusOK {
+		t.Fatalf("agents = %d", res.StatusCode)
+	}
+	if page := s.get(ada, "/phone"); !strings.Contains(page, "Pixel 9") || !strings.Contains(page, "last used just now") {
+		t.Fatalf("phone page:\n%s", page)
+	}
+}
+
+func cookieNames(res *http.Response) (names []string) {
+	for _, c := range res.Cookies() {
+		names = append(names, c.Name)
+	}
+	return names
+}
+
+func TestCodesExpireAndGuessesAreThrottled(t *testing.T) {
+	s := newSite(t)
+	ada, _ := s.person("ada")
+	code := s.deviceCode(ada)
+	s.app.codes.Now = func() time.Time { return time.Now().Add(pairingCodeTTL + time.Second) }
+	var miss struct{ Error string }
+	if res := s.call(http.DefaultClient, "POST", "/api/app/redeem", "", `{"code":"`+code+`"}`, &miss); res.StatusCode != http.StatusUnauthorized || miss.Error != "invalid or expired code" {
+		t.Fatalf("expired code = %d %+v", res.StatusCode, miss)
+	}
+	for i := 1; i < redeemAttemptsPerWindow; i++ {
+		if res := s.call(http.DefaultClient, "POST", "/api/app/redeem", "", `{"code":"WRONGCODE"}`, nil); res.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("attempt %d = %d", i, res.StatusCode)
+		}
+	}
+	if res := s.call(http.DefaultClient, "POST", "/api/app/redeem", "", `{"code":"WRONGCODE"}`, nil); res.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("over the limit = %d", res.StatusCode)
+	}
+}
+
+func TestDeviceTokenEnds(t *testing.T) {
+	ctx := context.Background()
+	s := newSite(t)
+	ada, user := s.person("ada")
+	bob, _ := s.person("bob")
+	session := func(token string) int {
+		return s.call(http.DefaultClient, "POST", "/api/app/session", token, "", nil).StatusCode
+	}
+	if session("") != http.StatusUnauthorized || session("mat_unknown") != http.StatusUnauthorized {
+		t.Fatal("no token, or an unknown one, got a session")
+	}
+
+	// Un-paired on the page, by its owner only.
+	first := s.pairPhone(ada, "first")
+	tokens, _ := s.db.ListAppTokens(ctx, user.ID)
+	s.post(bob, "/phone/devices/"+tokens[0].ID+"/unpair", nil)
+	if got := session(first.Token); got != http.StatusOK {
+		t.Fatalf("bob un-paired ada's phone: %d", got)
+	}
+	s.post(ada, "/phone/devices/"+tokens[0].ID+"/unpair", nil)
+	if got := session(first.Token); got != http.StatusUnauthorized {
+		t.Fatalf("un-paired phone = %d", got)
+	}
+
+	// Signed out by itself.
+	second := s.pairPhone(ada, "second")
+	for _, want := range []int{http.StatusNoContent, http.StatusUnauthorized} {
+		if res := s.call(http.DefaultClient, "DELETE", "/api/app/tokens/self", second.Token, "", nil); res.StatusCode != want {
+			t.Fatalf("sign out = %d, want %d", res.StatusCode, want)
+		}
+	}
+
+	// Its user disabled.
+	third := s.pairPhone(ada, "third")
+	if err := s.db.SetUserDisabled(ctx, user.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if got := session(third.Token); got != http.StatusUnauthorized {
+		t.Fatalf("disabled user's phone = %d", got)
+	}
+}
+
+func TestPasswordSignInFromThePhone(t *testing.T) {
+	s := newSite(t)
+	s.person("ada")
+	if res := s.call(http.DefaultClient, "POST", "/api/auth/login", "", `{"username":"ada","password":"wrong"}`, nil); res.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("wrong password = %d", res.StatusCode)
+	}
+	res := s.call(http.DefaultClient, "POST", "/api/auth/login", "", `{"username":"ada","password":"long enough"}`, nil)
+	if names := cookieNames(res); res.StatusCode != http.StatusOK || len(names) != 1 || names[0] != "memd_session" {
+		t.Fatalf("login = %d, cookies %v", res.StatusCode, names)
+	}
+}
+
+// TestPhoneReachesItsMachines: a phone gives its key once, and every machine of
+// its owner, and nobody else's, learns where to send.
+func TestPhoneReachesItsMachines(t *testing.T) {
+	s := newSite(t)
+	ada, user := s.person("ada")
+	_, other := s.person("bob")
+	phone := s.pairPhone(ada, "Pixel 9")
+	key := "age1" + strings.Repeat("q", 58)
+
+	if res := s.call(http.DefaultClient, "PUT", "/api/app/notify", "", `{"recipient":"`+key+`"}`, nil); res.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("without a token = %d", res.StatusCode)
+	}
+	if res := s.call(http.DefaultClient, "PUT", "/api/app/notify", phone.Token, `{"recipient":"nonsense"}`, nil); res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("bad key = %d", res.StatusCode)
+	}
+	var made, again struct{ URL string }
+	s.call(http.DefaultClient, "PUT", "/api/app/notify", phone.Token, `{"recipient":"`+key+`"}`, &made)
+	s.call(http.DefaultClient, "PUT", "/api/app/notify", phone.Token, `{"recipient":"`+key+`"}`, &again)
+	if !strings.HasPrefix(made.URL, s.url+"/notify/") || again != made {
+		t.Fatalf("channel = %+v, then %+v", made, again)
+	}
+
+	type answer struct {
+		Phones []struct{ Endpoint, Recipient string }
+	}
+	phones := func(userID string) (got answer) {
+		token, _, err := tunnel.MintToken(machineKey, userID, "laptop", time.Hour)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.call(http.DefaultClient, "GET", "/rc/api/notify", token, "", &got)
+		return got
+	}
+	if got := phones(user.ID); len(got.Phones) != 1 || got.Phones[0].Endpoint != made.URL || got.Phones[0].Recipient != key {
+		t.Fatalf("ada's machine sees %+v", got)
+	}
+	if got := phones(other.ID); len(got.Phones) != 0 {
+		t.Fatalf("bob's machine sees %+v", got)
+	}
+	if res := s.call(http.DefaultClient, "GET", "/rc/api/notify", phone.Token, "", nil); res.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("an app token is not a machine's: %d", res.StatusCode)
+	}
+	if res := s.call(http.DefaultClient, "POST", strings.TrimPrefix(made.URL, s.url), "", "sealed", nil); res.StatusCode != http.StatusOK {
+		t.Fatalf("publish = %d", res.StatusCode)
+	}
+	if page := s.get(ada, "/phone"); !strings.Contains(page, "gets notifications") || strings.Contains(page, "/token") {
+		t.Fatalf("the phone's own channel is listed as another:\n%s", page)
+	}
+}
+
+func TestChannelsOnThePhonePage(t *testing.T) {
+	s := newSite(t)
+	ada, _ := s.person("ada")
+	bob, _ := s.person("bob")
+	addressRE := regexp.MustCompile(`data-secret="([^"]+/notify/[a-z2-7]{32})"`)
+	idRE := regexp.MustCompile(`/phone/channels/(ntf_[a-z2-7]+)/delete`)
+
+	page := s.post(ada, "/phone/channels", url.Values{"name": {"Nightly"}})
+	address, id := addressRE.FindStringSubmatch(page), idRE.FindStringSubmatch(page)
+	if address == nil || id == nil {
+		t.Fatalf("no channel on the page:\n%s", page)
+	}
+	publish := func() int {
+		return s.call(http.DefaultClient, "POST", strings.TrimPrefix(address[1], s.url), "", "hello", nil).StatusCode
+	}
+	if strings.Contains(s.get(bob, "/phone"), address[1]) {
+		t.Fatal("bob sees ada's channel")
+	}
+	s.post(bob, "/phone/channels/"+id[1]+"/token", nil)
+	s.post(bob, "/phone/channels/"+id[1]+"/delete", nil)
+	if got := publish(); got != http.StatusOK {
+		t.Fatalf("bob changed ada's channel: %d", got)
+	}
+	s.post(ada, "/phone/channels/"+id[1]+"/token", nil)
+	if got := publish(); got != http.StatusNotFound {
+		t.Fatalf("the old address still works: %d", got)
+	}
+	if page := s.post(ada, "/phone/channels/"+id[1]+"/delete", nil); strings.Contains(page, "Nightly") {
+		t.Fatal("the channel is still there")
+	}
+}
+
+func TestMachineCodeOnThePage(t *testing.T) {
+	s := newSite(t)
+	ada, user := s.person("ada")
+	m := regexp.MustCompile(`--rc-server (\S+) --rc-code ([A-Z2-9-]{11})<`).FindStringSubmatch(s.post(ada, "/machines/code", nil))
+	if m == nil || m[1] != s.url {
+		t.Fatalf("command = %v", m)
+	}
+	var got struct{ Token string }
+	s.call(http.DefaultClient, "POST", "/rc/api/redeem", "", `{"code":"`+m[2]+`","label":"box"}`, &got)
+	claims, err := tunnel.ParseToken(machineKey, got.Token)
+	if err != nil || claims.UserID != user.ID || claims.Label != "box" {
+		t.Fatalf("claims = %+v, %v", claims, err)
+	}
+}
+
+func TestAnotherSiteCannotActForYou(t *testing.T) {
+	s := newSite(t)
+	ada, _ := s.person("ada")
+	for _, path := range []string{"/machines/code", "/phone/code", "/rc/api/tokens", "/rc/api/codes", "/api/app/pair"} {
+		req, _ := http.NewRequest("POST", s.url+path, strings.NewReader("{}"))
+		req.Header.Set("Sec-Fetch-Site", "cross-site")
+		res, err := ada.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != http.StatusForbidden {
+			t.Errorf("%s from another site = %d, want 403", path, res.StatusCode)
+		}
+	}
+}
+
+func TestKeysAreKeptAndChecked(t *testing.T) {
+	dir := t.TempDir()
+	one, err := key(dir, "machines.key")
+	if err != nil || len(one) != 32 {
+		t.Fatalf("key = %x, %v", one, err)
+	}
+	if two, err := key(dir, "machines.key"); err != nil || string(two) != string(one) {
+		t.Fatalf("second read = %x, %v", two, err)
+	}
+}
