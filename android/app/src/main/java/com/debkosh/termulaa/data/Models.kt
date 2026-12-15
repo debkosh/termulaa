@@ -3,6 +3,7 @@ package com.debkosh.termulaa.data
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * Wire models for the frozen memd/termulaa server contract. Property names
@@ -41,7 +42,16 @@ data class SessionInfo(
 ) {
     val signedIn: Boolean get() = user != null
     val rcEnabled: Boolean get() = features?.rc == true
+
+    /** What to call the person: the name their account has, else their username. */
+    val name: String? get() = listOf("display_name", "username").firstNotNullOfOrNull { key ->
+        (user?.get(key) as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
+    }
 }
+
+/** GET <agent.url>api/notify/hooks: is Claude Code there, and does it tell the phone. */
+@Serializable
+data class HooksInfo(val claude: Boolean = false, val installed: Boolean = false)
 
 /** One currently-connected machine from GET /rc/api/agents. */
 @Serializable

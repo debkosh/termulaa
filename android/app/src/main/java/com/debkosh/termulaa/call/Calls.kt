@@ -91,12 +91,15 @@ class Calls(
         val sender = m.from?.takeIf { it.isNotBlank() } ?: "termulaa"
         val now = _state.value
         if (now != null) {
-            if (now.sender != sender || now.ringing) return false
+            // A session may answer under another name than the one it rang with;
+            // where it runs does not change.
+            val same = now.sender == sender || address != null && address == m.answerTo
+            if (!same || now.ringing) return false
             main.post { deliver(m) }
             return true
         }
         if (!fresh || !wants(m)) return false
-        val to = Address(m.machine!!, m.pane!!)
+        val to = m.answerTo ?: return false
         main.post { ring(sender, m, to) }
         return true
     }
@@ -105,7 +108,7 @@ class Calls(
     fun wants(m: PushMessage): Boolean =
         store.availability != PushStore.Availability.OFF &&
             store.callsLevel(m.level) &&
-            !m.machine.isNullOrEmpty() && !m.pane.isNullOrEmpty() &&
+            m.answerTo != null &&
             (store.callAlways || speaker.earphones()) &&
             nm.currentInterruptionFilter <= NotificationManager.INTERRUPTION_FILTER_ALL &&
             canListen() && permitted()
@@ -245,10 +248,10 @@ class Calls(
         v.start()
         history.markRead(s.sender)
         if (s.outgoing) {
-            type("[call] Sudipta is calling you from his phone. Tell him where things stand. " + RULES)
+            type(CallText::calling)
             if (store.callNarrate) v.say("Calling ${Avatar.name(s.sender)}.", app = true)
         } else {
-            type("[call] Sudipta answered your notification by phone. " + RULES)
+            type(CallText::answered)
             message?.let { m -> say(Speaker.line(Avatar.name(s.sender), m.title ?: "", m.body, withBody = true)) }
         }
         note?.let { v.say(it, app = true) }
@@ -290,9 +293,10 @@ class Calls(
         }
     }
 
-    private fun type(line: String) {
+    private fun type(line: (who: String) -> String) {
+        val to = address ?: return
         scope.launch {
-            val err = send(line)
+            val err = withContext(Dispatchers.IO) { replier.send(to, line(replier.caller())) }
             if (err != null) {
                 update { it.copy(doing = "Not sent: $err") }
                 voice?.say("I could not reach the session: $err.", app = true)
@@ -325,7 +329,7 @@ class Calls(
         if (s.ringing && !s.outgoing) return decline()
         main.removeCallbacks(ringTimeout)
         if (!s.ringing) {
-            type("[call ended] Sudipta hung up; he is not listening any more.")
+            type(CallText::ended)
             val mins = ((System.currentTimeMillis() - s.since) / 60_000).toInt()
             log(s.sender, (if (s.outgoing) "Outgoing call" else "Incoming call") +
                 if (mins < 1) ", under a minute" else ", $mins min")
@@ -387,10 +391,5 @@ class Calls(
         /** "Okay, bye-bye!" and the like end the call; punctuation and dashes do not matter. */
         fun isBye(text: String): Boolean =
             BYE.matches(text.lowercase().replace(Regex("[^a-z' ]+"), " ").replace(Regex("\\s+"), " ").trim())
-        private const val RULES = "He is listening, not looking. Until [call ended]: answer him only with " +
-            "bin/notify info and a sentence or two, which the phone says in the call; never run anything " +
-            "yourself that takes more than about a minute (hand it to a background agent and say so); and " +
-            "stay available. His words arrive starting with [voice] and may be misheard. " +
-            "See Phone calls in your instructions."
     }
 }

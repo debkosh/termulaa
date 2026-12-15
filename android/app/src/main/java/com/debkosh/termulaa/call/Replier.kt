@@ -8,7 +8,7 @@ import com.debkosh.termulaa.push.Address
 import java.io.IOException
 
 /**
- * Answers a session: types the words into its tmux pane on its machine,
+ * Answers a session: types the words into its tmux pane or termulaa tab,
  * through the machine's termulaa agent (POST api/type, docs/call.md). The
  * machine is found by its label among the agents connected now.
  */
@@ -48,6 +48,12 @@ class Replier(private val client: MemdClient) {
             is Outcome.Err -> Result.failure(IOException((out.error as? MemdError.Said)?.reason ?: "$machine could not transcribe it"))
         }
     }
+
+    private var name: String? = null
+
+    /** What to call the person in a call. */
+    suspend fun caller(): String =
+        name ?: client.session().valueOrNull()?.name?.also { name = it } ?: "The user"
 
     private suspend fun lookUp(machine: String): String? {
         val agents = (client.agents().valueOrNull() as? AgentsResult.Machines)?.agents ?: return null

@@ -24,10 +24,14 @@ data class PushMessage(
     val link: String? = null,
     val key: String? = null,
     val cancel: String? = null,
-    /** Where to answer: the sender's machine (its rendezvous label) and tmux pane. */
+    /** Where to answer: the sender's machine (its rendezvous label) and tmux pane or termulaa session. */
     val machine: String? = null,
     val pane: String? = null,
-)
+) {
+    /** Null when the sender did not say where it runs: it cannot be answered. */
+    val answerTo: Address?
+        get() = if (machine.isNullOrEmpty() || pane.isNullOrEmpty()) null else Address(machine, pane)
+}
 
 /** One line of ntfy's subscribe stream (WebSocket frame or JSON poll line). */
 @Serializable
