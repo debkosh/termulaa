@@ -98,10 +98,11 @@ session: replies in speech ──notify (call key)──> phone speaks it, liste
 ## As built (0.9.0)
 
 - **Wire.** `termulaa notify` adds `machine` (the agent's label on the
-  rendezvous) and `pane` (`$TMUX_PANE`) to each message. A message without
+  rendezvous) and `pane` (`$TMUX_PANE`, or `$TERMULAA_SESSION`, the session's
+  id, in a termulaa tab) to each message. A message without
   them cannot be answered, so it never rings and its chat has no reply box.
 - **Agent.** `POST /api/type {"pane":"%12","text":"..."}` types one line into
-  that tmux pane and presses Enter (`src/cmd/termulaa/typein.go`). The phone
+  that tmux pane, or the termulaa session with that id, and presses Enter (`src/cmd/termulaa/typein.go`). The phone
   reaches it through memd like the terminal API (`MemdClient.typeInto`),
   finding the machine by label among the connected agents (`call/Replier.kt`).
 - **Phone.** `call/Calls.kt` is the call: `Inbox` offers each message to it
@@ -115,11 +116,12 @@ session: replies in speech ──notify (call key)──> phone speaks it, liste
   below); the pause that ends a sentence is a setting, 1.5 to 4 seconds,
   2.5 by default.
   `CallService` holds the microphone in the background.
-- **Lines typed into the session:** `[call] Sudipta answered your
-  notification by phone. ...` or `[call] Sudipta is calling you ...`, then
-  `[voice] <his words>`, then `[call ended] Sudipta hung up; ...`. A typed
-  reply from a chat is `[phone] <text>`. The rules for sessions are in the
-  global CLAUDE.md ("Phone calls and phone replies").
+- **Lines typed into the session:** `[call] <name> answered your
+  notification by phone. ...` or `[call] <name> is calling you ...`, then
+  `[voice] <their words>`, then `[call ended] <name> hung up; ...`. A typed
+  reply from a chat is `[phone] <text>`. The name is the account's. The opening
+  line carries the rules (`call/CallText.kt`), so a session needs no
+  instructions of its own; it may have them, and they win on how to notify.
 - **Two voices (0.9.2).** The session speaks in his chosen voice; the app's
   own lines in another voice of the same language (else a higher pitch).
   After each sentence the app reads back what it sent ("Sent: …"), a

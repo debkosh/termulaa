@@ -272,6 +272,24 @@ request:  {"code": "<as the user typed it>", "label": "<machine label>"}
   MUST rate-limit redeems per client address (`429`), since the
   endpoint is open. It MUST NOT log full codes or tokens.
 
+### 7.2 Phones (optional)
+
+A server MAY tell a machine where its owner's phones listen, so that
+`termulaa notify` there needs no setting up. A server that does not simply
+lacks the endpoint.
+
+**Phones** — `GET <server>/rc/api/notify`, with the machine's tunnel token as
+`Authorization: Bearer <token>`.
+
+```
+200:      {"phones": [{"endpoint": "<https address to POST to>", "recipient": "<age1…>"}]}
+401:      the token is not one this server takes
+```
+
+The machine seals each message to `recipient` and POSTs it to `endpoint`
+([notify.md](notify.md)), so the server relays what it cannot read. It asks
+each time: phones come and go.
+
 ## 8. Reconnection, instance identity, and conflicts
 
 The agent maintains its pool of tunnels independently: each tunnel
