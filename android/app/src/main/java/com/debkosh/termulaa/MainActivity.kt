@@ -24,7 +24,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val graph = AppGraph.get(this)
         try {
-            Amarit.start(this) // update prompts, configured by android/amarit.json
+            Amarit.start(this, Amarit.dark(true), Amarit.accent(0xFF34D399.toInt())) // android/amarit.json
         } catch (e: Exception) { // an updater must never take the app down
             android.util.Log.w("termulaa", "update check not started", e)
         }

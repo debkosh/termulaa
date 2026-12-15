@@ -29,6 +29,7 @@ private sealed interface Check {
     data object Idle : Check
     data object Running : Check
     data object Current : Check
+    data class NotOffered(val version: String) : Check
     data class Available(val d: Decision) : Check
     data class Failed(val why: String) : Check
 }
@@ -51,9 +52,14 @@ fun UpdateRow(versionName: String) {
                 Check.Running -> "Checking…" to Palette.Dim
                 Check.Current -> "Up to date" to Palette.Dim
                 is Check.Available -> "${s.d.version?.removePrefix("v")} is available" to Palette.Green
+                is Check.NotOffered -> "${s.version} is out, not offered to this phone yet" to Palette.Dim
                 is Check.Failed -> "Couldn't check: ${s.why}" to Palette.Red
             }
             if (line != null) Text(line, color = color, style = MaterialTheme.typography.bodySmall)
+            (state as? Check.Available)?.d?.notes?.let {
+                Text(it.trim(), color = Palette.Dim, style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 4.dp))
+            }
         }
         when (val s = state) {
             Check.Running -> CircularProgressIndicator(
@@ -67,11 +73,21 @@ fun UpdateRow(versionName: String) {
                 state = Check.Running
                 updater.checkAsync { r ->
                     state = r.fold(
-                        { d -> if (d.update) Check.Available(d) else Check.Current },
+                        { d -> answer(d, updater.installed.versionName) },
                         { e -> Check.Failed(e.message ?: e.javaClass.simpleName) },
                     )
                 }
             }) { Text(if (state == Check.Idle) "Check for updates" else "Check again", color = Palette.Green) }
         }
+    }
+}
+
+// update false is also a skipped version or one outside the rollout: only the same version is up to date.
+private fun answer(d: Decision, installed: String): Check {
+    val latest = d.version?.removePrefix("v")
+    return when {
+        d.update -> Check.Available(d)
+        latest == null || latest == installed.removePrefix("v") -> Check.Current
+        else -> Check.NotOffered(latest)
     }
 }
