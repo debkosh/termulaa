@@ -237,6 +237,9 @@ func runTunnelAgent(cfg TunnelConfig) error {
 	// fresh id, so a killed agent's restart never collides with its corpse.
 	instance := newInstanceID()
 
+	pairingEnds := make(chan time.Time)
+	go watchPairing(ctx, pairingEnds, time.Hour, cfg.Label, st.Server)
+
 	var wg sync.WaitGroup
 	for i := 0; i < cfg.Tunnels; i++ {
 		wg.Add(1)
@@ -253,6 +256,7 @@ func runTunnelAgent(cfg TunnelConfig) error {
 				instance: instance,
 				takeover: cfg.Takeover,
 				status:   status,
+				ends:     pairingEnds,
 			})
 		}(i)
 	}
@@ -276,6 +280,7 @@ type tunnelParams struct {
 	instance string
 	takeover bool
 	status   *poolStatus
+	ends     chan<- time.Time // told when the pairing ends, on each connect
 }
 
 // newInstanceID returns the process's random, unguessable agent-instance id.
@@ -431,6 +436,13 @@ func dialAndServeTunnel(ctx context.Context, p tunnelParams) error {
 		return err
 	}
 	p.status.up(p.index)
+	// A server that does not say leaves the header out.
+	if ends, err := time.Parse(time.RFC3339, resp.Header.Get(pairingEndsHeader)); err == nil {
+		select {
+		case p.ends <- ends:
+		case <-ctx.Done():
+		}
+	}
 	err = serveTunnel(ctx, ws, p.target)
 	p.status.down(p.index, err)
 	return err

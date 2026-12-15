@@ -48,6 +48,10 @@ machine ──age-encrypted──> each channel ──> its phone
   the phone three minutes later unless the session was answered here first;
   the next prompt takes back one that went. It knows that from the hooks, and
   from the transcript for a permission given at the computer, which fires none.
+- A machine also warns once, in the last week, that its own pairing is about
+  to end (`src/cmd/termulaa/pairing.go`). The machine sends it, not the server,
+  as it can seal to every phone it knows, a `notify.env` one included; the
+  server tells it the date, and looks no further into what is sent.
 - Only Claude Code has hooks here. Any other agent or script can run
   `termulaa notify` itself.
 
