@@ -1,3 +1,3 @@
 - A cleaner update prompt, in termulaa's colours
+- Later now waits a day before asking again
 - Settings tells you if you are up to date
-- Apps of ours can share their logs with termulaa
