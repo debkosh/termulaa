@@ -25,10 +25,10 @@ home network.
   `-rc-target <same path>`. Other apps cannot reach a file in app-private
   storage. The Host check still uses the configured port, because the
   rendezvous rewrites Host to `127.0.0.1:<port>`.
-- **Pairing.** Settings > This phone takes a dashboard "Pair a computer" code
+- **Pairing.** Settings > This phone takes the code from the server's "Add a machine"
   and a machine name; the app runs the binary once with
   `-rc-save -rc-code … -rc-label …`, so the token lands in
-  `<filesDir>/home/.termulaa/rc.json`. memd mints codes only for a browser
+  `<filesDir>/home/.termulaa/rc.json`. The server mints codes only for a browser
   session, so the app cannot mint its own.
 - **Staying up** (`agent/AgentService.kt`), following what termux-wake-lock
   does: a `specialUse` foreground service (it may start at boot and is not cut

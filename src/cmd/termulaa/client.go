@@ -98,7 +98,7 @@ func fail(stderr io.Writer, err error) int {
 
 func runPair(args []string, stdout, stderr io.Writer) int {
 	fs := newFlags("pair", stderr)
-	server := fs.String("server", "", "rendezvous base URL, e.g. https://memd.example.com")
+	server := fs.String("server", "", "rendezvous base URL, e.g. https://termulaa.example.com")
 	label := fs.String("label", "", "name for this device on the dashboard (default: termulaa on <hostname>)")
 	if code, done := parse(fs, args); done {
 		return code

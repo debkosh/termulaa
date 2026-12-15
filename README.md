@@ -143,9 +143,9 @@ opened on your machine.
 
 The protocol is owned by this repo and specified in
 [docs/rc-protocol.md](docs/rc-protocol.md) — any server implementing it
-works. The default rendezvous is the reference implementation (built in
-memd); point the agent at your own with `-rc-server https://your.server`
-(persisted to `~/.termulaa/rc.json`, so you only pass it once).
+works. The default is the one at termulaa.debkosh.com, which is the server
+in [`relay/`](relay); [run your own](docs/hosting.md) and point the agent at
+it with `-rc-server https://your.server` (persisted to `~/.termulaa/rc.json`, so you only pass it once).
 
 The agent holds a small pool of long-lived outbound connections
 (tunnels), each carrying an smux session; every browser connection is a
@@ -198,6 +198,18 @@ Every release ships the APK as a sideloadable asset; grab
 It signs in with your rendezvous account and needs a path-mode
 rendezvous (the default).
 
+The app also tells you when a coding agent needs you, and lets you answer by
+typing or talking. Turn it on in the app's Settings, then on each computer:
+
+```bash
+termulaa notify install          # asks, then adds hooks to Claude Code
+termulaa notify info "Backup done"   # or send one from any script
+```
+
+Messages are encrypted to a key only the phone holds. An answer is typed into
+the session that asked, in tmux or in a termulaa tab
+([docs/notify.md](docs/notify.md), [docs/call.md](docs/call.md)).
+
 The terminal UI itself is also usable straight from a phone browser
 (e.g. over the reverse tunnel).
 On touch devices a key bar docks above the on-screen keyboard with the
@@ -240,7 +252,7 @@ The same binary is a terminal client. From any machine, it reaches a
 machine running the agent through the rendezvous, with no browser:
 
 ```bash
-termulaa pair -server https://your.server 483-920   # one-time code from the dashboard
+termulaa pair -server https://your.server 483-920   # one-time code from its Phone page
 termulaa machines                                   # who is connected right now
 termulaa shell laptop                               # interactive terminal, full-screen apps included
 termulaa exec laptop -- 'cd ~/src/app && make test' # run a command, exit with its exit code

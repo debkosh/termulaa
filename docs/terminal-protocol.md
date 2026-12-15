@@ -47,7 +47,7 @@ paths below. termulaa checks `Host` (loopback only) and, when present,
 
 ### 2.2 Through a rendezvous
 
-A rendezvous (reference: memd) proxies the machine under a **base URL**
+A rendezvous (reference: [relay/](../relay)) proxies the machine under a **base URL**
 and authenticates the viewer with its own account. For the reference
 rendezvous:
 

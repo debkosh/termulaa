@@ -91,7 +91,7 @@ func Pair(ctx context.Context, server, code, label string) (Credentials, error) 
 		Token string `json:"token"`
 	}
 	if err := decodeJSON(resp, &out); err != nil || out.Token == "" {
-		return Credentials{}, fmt.Errorf("%s returned no token: is this a memd server with the phone app enabled?", server)
+		return Credentials{}, fmt.Errorf("%s returned no token: is this a termulaa server?", server)
 	}
 	return Credentials{Server: server, Token: out.Token}, nil
 }

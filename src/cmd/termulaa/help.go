@@ -107,8 +107,8 @@ and the app token the rendezvous issued. The token is never printed. It
 stays valid until revoked on the dashboard (paired devices list).
 
 Examples:
-  termulaa pair -server https://memd.example.com 483-920
-  termulaa pair -server https://memd.example.com -label "ci runner" 483-920
+  termulaa pair -server https://termulaa.example.com 483-920
+  termulaa pair -server https://termulaa.example.com -label "ci runner" 483-920
 
 Exit codes:
   0    paired
@@ -251,7 +251,7 @@ Examples:
 const helpAgents = `Driving termulaa from an automation agent (no TTY assumed)
 
 1. Pair once (a person does this; it needs a code from the dashboard):
-     termulaa pair -server https://memd.example.com <code>
+     termulaa pair -server https://termulaa.example.com <code>
    Credentials land in ~/.termulaa/client.json (0600). Nothing to export.
 
 2. Pick a machine:

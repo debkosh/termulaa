@@ -153,13 +153,12 @@ for handler / session / state logic. Coverage is light today — adding
 meaningful tests is always welcome (see issue #3).
 
 Before a release that touches the terminal client, the session protocol
-or the agent, run the end-to-end suite against a memd checkout:
-`MEMD_SRC=~/src/memd resources/scripts/client-e2e.sh` (add
+or the agent, run the end-to-end suite:
+`resources/scripts/client-e2e.sh` (add
 `TERMULAA_OLD_BIN=<a released termulaa>` to also prove `exec` refuses a
 machine that predates command sessions). It builds everything from the
-tree, runs memd, the agent and the server in isolation under a scratch
-HOME, and drives `shell` through a real PTY (`src/cmd/ptyharness`). It
-is not in CI because it needs memd.
+tree, runs the relay, the agent and the server in isolation under a scratch
+HOME, and drives `shell` through a real PTY (`src/cmd/ptyharness`).
 
 `src/internal/vterm` has a differential test, `TestAgainstXterm`, that
 feeds a corpus to both the emulator and the vendored xterm.js bundle in
@@ -216,6 +215,9 @@ xterm.js the reconnected screen is wrong.
 | `src/cmd/termulaa/wsconn.go` | WebSocket-as-net.Conn adapter for the tunnel |
 | `src/cmd/termulaa/client.go` | Terminal client subcommands (`pair`, `machines`, `shell`, `exec`); `help.go` their guides; `tty_*.go` local raw mode |
 | `src/cmd/termulaa/speech.go` | `POST /api/transcribe` (whisper.cpp with `~/.termulaa/vocabulary.txt`) and `termulaa speech setup`; the phone's "Whisper on the Mac" in calls (docs/call.md) |
+| `src/cmd/termulaa/notify.go` | `termulaa notify`, to the phones the server names or `notify.env`'s; `notifyhook.go` the Claude Code hooks and `notify install` (docs/notify.md) |
+| `relay/` | The server machines and phones meet at: its own Go module, so its database stays out of the binary people install. `internal/tunnel` the rendezvous, `internal/notify` the channels, `internal/store` the database, `web.go` the pages, `api.go` what the app and `termulaa pair` call (docs/hosting.md) |
+| `relay/from-memd/` | The move from memd, which served all this first: `move.py`, `nginx.conf` for the old address, `check.sh` proving nothing pairs again |
 | `src/internal/termclient/` | Client protocol logic (pair, sign-in, tab + session sockets, exec and shell loops with reconnect); no local-terminal code, reusable by other front ends |
 | `docs/rc-protocol.md` | Normative remote-access protocol spec |
 | `docs/terminal-protocol.md` | Normative tab + session WebSocket spec for non-browser clients |
@@ -224,7 +226,7 @@ xterm.js the reconnected screen is wrong.
 | `install.sh` | Release installer; `--service` sets up user services with `--auto-update`, or amarit units where an amarit daemon runs for the user; `--rc-code`/`--rc-token` pair; re-runs are idempotent |
 | `resources/service/` | systemd user unit + launchd plist templates |
 | `resources/scripts/installer-smoke.sh` | CI check of `install.sh`: pair (token and code), start with `--auto-update`, re-runs change nothing, old-installer machines brought over, amarit hand-over |
-| `resources/scripts/client-e2e.sh` | Pre-release end-to-end test of the terminal client through memd, the agent and the server; `src/cmd/ptyharness` drives `shell` under a PTY for it |
+| `resources/scripts/client-e2e.sh` | Pre-release end-to-end test of the terminal client through the relay, the agent and the server; `src/cmd/ptyharness` drives `shell` under a PTY for it |
 | `.github/workflows/build.yml` | gofmt, go vet, go test, build, installer smoke test on push/PR |
 | `.github/workflows/release.yml` | Release on tag push, or on `main` when `VERSION` moves |
 

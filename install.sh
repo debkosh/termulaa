@@ -11,7 +11,7 @@
 # Install, pair with a rendezvous and keep the tunnel agent running, in one go:
 #
 #   curl -fsSL https://raw.githubusercontent.com/debkosh/termulaa/main/install.sh \
-#     | bash -s -- --service --rc-server https://memd.example.com --rc-code <code>
+#     | bash -s -- --service --rc-server https://termulaa.example.com --rc-code <code>
 #
 # (--rc-code takes a one-time pairing code minted on the rendezvous;
 # --rc-token takes a tunnel token instead.)

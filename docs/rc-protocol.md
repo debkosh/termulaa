@@ -3,7 +3,7 @@
 This document is the normative specification of the protocol spoken by
 `termulaa -rc`. It is vendor-neutral: a third party can implement a
 compatible rendezvous server from this document alone. The reference
-implementation lives in [memd](https://memd.debkosh.com), but nothing
+implementation is this repository's [relay](../relay), but nothing
 here depends on it.
 
 The key words MUST, MUST NOT, SHOULD, and MAY are to be interpreted as
@@ -245,7 +245,7 @@ the server's token minting. Body `{"ttl": <days>}` (optional; the
 lifetime of the token the code will become). Response `200`
 `{"code": "<code>", "expires_at": "<RFC 3339, when the code expires>"}`.
 How codes look, how long they live and how many a user may hold are the
-server's choice (memd lets the user pick the code's life, in hours, with
+server's choice (the relay lets the user pick the code's life, in hours, with
 an optional `"code_ttl"`); a code MUST work only once, SHOULD expire, and
 SHOULD be easy to type. The agent never calls this endpoint.
 

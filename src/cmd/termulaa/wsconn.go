@@ -9,7 +9,7 @@ import (
 )
 
 // wsConn adapts a WebSocket to net.Conn so smux can ride on it. Kept
-// byte-identical with the memd side of the tunnel contract.
+// byte-identical with the server side of the tunnel contract.
 type wsConn struct {
 	ws       *websocket.Conn
 	rbuf     []byte
