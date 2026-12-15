@@ -134,7 +134,7 @@ private fun PairForm(agent: Agent, refresh: () -> Unit) {
     val server = AppGraph.get(context).currentBase()
 
     Text(
-        "In the memd dashboard, open termulaa and tap Pair a computer, then enter the code here.",
+        "On the server's Machines page, tap Add a machine, then enter the code from its command here.",
         color = Palette.Text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 12.dp),
     )
     OutlinedTextField(

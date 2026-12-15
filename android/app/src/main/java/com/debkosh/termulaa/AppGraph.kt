@@ -6,11 +6,14 @@ import com.debkosh.termulaa.data.MachinesRepository
 import com.debkosh.termulaa.net.EncryptedSecretStore
 import com.debkosh.termulaa.net.MemdClient
 import com.debkosh.termulaa.net.MemdCookieJar
+import com.debkosh.termulaa.net.MemdError
+import com.debkosh.termulaa.net.Outcome
 import com.debkosh.termulaa.notify.AndroidNotifier
 import com.debkosh.termulaa.push.History
 import com.debkosh.termulaa.push.Inbox
 import com.debkosh.termulaa.push.Popup
 import com.debkosh.termulaa.push.PushNotifier
+import com.debkosh.termulaa.push.PushService
 import com.debkosh.termulaa.push.PushStore
 import com.debkosh.termulaa.push.Speaker
 import com.debkosh.termulaa.store.AppStore
@@ -109,6 +112,24 @@ class AppGraph private constructor(private val context: Context) {
 
     // Phone notifications from `termulaa notify` (docs/notify.md).
     val pushStore by lazy { PushStore(context) }
+
+    /**
+     * Has the paired server make this phone's notification channel, and listens
+     * on it. Null when it does, else why not.
+     */
+    suspend fun listenOnOwnServer(): String? = when (val out = client.phoneChannel(pushStore.makeKeys())) {
+        is Outcome.Ok -> {
+            pushStore.useOwnServer(out.value)
+            if (pushStore.enabled) PushService.reconnect(context)
+            null
+        }
+        is Outcome.Err -> when (val e = out.error) {
+            is MemdError.Http -> if (e.code == 404) "This server has no notifications." else "The server answered ${e.code}."
+            is MemdError.Network -> "Can't reach the server."
+            else -> "Pair this phone with the server first."
+        }
+    }
+
     val pushNotifier by lazy { PushNotifier(context) { pushStore.voiceMode } }
     val speaker by lazy { Speaker(context, pushStore) }
     val pushHistory by lazy { History(java.io.File(context.noBackupFilesDir, "notifications.json")) }

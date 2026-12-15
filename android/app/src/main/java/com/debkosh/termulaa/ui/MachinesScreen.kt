@@ -225,7 +225,7 @@ private fun BannerCard(banner: MachinesBanner, onGoConnect: () -> Unit) {
                 MachinesBanner.RcDisabled -> {
                     Text("Remote terminals are disabled on this server", color = Palette.Amber)
                     Text(
-                        "Enable the termulaa feature on the memd server to use this app.",
+                        "Turn remote terminals on at the server to use this app.",
                         color = Palette.Dim,
                         style = MaterialTheme.typography.bodySmall,
                     )
@@ -262,12 +262,12 @@ private fun EmptyState(onOpenDashboard: () -> Unit) {
         Spacer(Modifier.height(12.dp))
         Text("No machines yet", color = Palette.Text)
         Text(
-            "Set one up from the memd dashboard",
+            "Add one on the server's Machines page",
             color = Palette.Dim,
             style = MaterialTheme.typography.bodySmall,
         )
         Spacer(Modifier.height(16.dp))
-        Button(onClick = onOpenDashboard) { Text("Open dashboard") }
+        Button(onClick = onOpenDashboard) { Text("Open Machines") }
     }
 }
 

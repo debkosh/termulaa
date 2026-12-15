@@ -101,7 +101,7 @@ class MachinesScreenTest {
             TermulaaTheme { MachinesScreen(state = MachinesUiState(rows = emptyList())) }
         }
         compose.onNodeWithText("No machines yet").assertIsDisplayed()
-        compose.onNodeWithText("Open dashboard").assertIsDisplayed()
+        compose.onNodeWithText("Open Machines").assertIsDisplayed()
     }
 
     @Test

@@ -37,6 +37,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.debkosh.termulaa.AppGraph
+import com.debkosh.termulaa.push.PushService
+import com.debkosh.termulaa.push.PushWorker
 import com.debkosh.termulaa.core.Urls
 import com.debkosh.termulaa.watch.WatchService
 import com.debkosh.termulaa.work.CheckWorker
@@ -157,7 +159,7 @@ fun TermulaaNav(
                 },
                 onOpenDashboard = {
                     val base = graph.currentBase() ?: return@MachinesScreen
-                    openUrl(context, Urls.join(base, "/#/termulaa"))
+                    openUrl(context, Urls.join(base, "/"))
                 },
                 notifications = { NotificationsList(state.nowMillis, onCall = callSession) },
                 calls = { CallsTab(state.nowMillis, onCall = callSession) },
@@ -303,6 +305,11 @@ private fun signOut(graph: AppGraph, nav: NavHostController, context: android.co
         // Best-effort DELETE /api/app/tokens/self (keeps the dashboard's
         // "paired phones" list honest), then the unconditional local wipe.
         graph.client.signOut()
+        if (graph.pushStore.onOwnServer) {
+            graph.pushStore.leaveServer()
+            PushService.stop(context)
+            PushWorker.cancel(context)
+        }
         graph.store.clearAll()
         graph.setBase(null)
         CheckWorker.cancel(context)

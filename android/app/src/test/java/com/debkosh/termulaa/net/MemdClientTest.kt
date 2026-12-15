@@ -280,7 +280,7 @@ class MemdClientTest {
         val err = (out as Outcome.Err).error
         assertEquals(401, (err as MemdError.Http).code)
         assertEquals(
-            "That pairing code is invalid or expired — get a fresh one from your dashboard",
+            "That pairing code is invalid or expired — get a fresh one from the server's Phone page",
             describePairError(err),
         )
         assertTrue(!client.hasAppToken())
@@ -434,5 +434,46 @@ class MemdClientTest {
 
         assertTrue(c.agents() is Outcome.Ok)
         assertNotEquals(Thread.currentThread(), bodyReadOn)
+    }
+
+    @Test
+    fun `the phone gives its key and gets a channel of its own`() = runTest {
+        assertTrue(client.phoneChannel("age1me") is Outcome.Err) // not paired: nothing is sent
+        assertEquals(0, server.requestCount)
+        server.enqueue(jsonResponse("""{"token":"mat_1","user":{"display_name":"","username":"ada"}}"""))
+        client.redeem("ABC", "Pixel")
+        server.takeRequest()
+        server.enqueue(jsonResponse("""{"url":"https://t.example/notify/abc"}"""))
+        assertEquals("https://t.example/notify/abc", client.phoneChannel("age1me").valueOrNull())
+        val req = server.takeRequest()
+        assertEquals("PUT /api/app/notify", "${req.method} ${req.path}")
+        assertEquals("Bearer mat_1", req.getHeader("Authorization"))
+        assertEquals("""{"recipient":"age1me"}""", req.body.readUtf8())
+
+        server.enqueue(MockResponse().setResponseCode(404))
+        assertEquals(404, ((client.phoneChannel("age1me") as Outcome.Err).error as MemdError.Http).code)
+        server.enqueue(MockResponse().setBody("<html>"))
+        assertTrue((client.phoneChannel("age1me") as Outcome.Err).error is MemdError.NotJson)
+    }
+
+    @Test
+    fun `a person is called by their name, else their username`() = runTest {
+        server.enqueue(jsonResponse("""{"user":{"display_name":"Ada L","username":"ada"}}"""))
+        assertEquals("Ada L", client.session().valueOrNull()?.name)
+        server.enqueue(jsonResponse("""{"user":{"display_name":" ","username":"ada"}}"""))
+        assertEquals("ada", client.session().valueOrNull()?.name)
+    }
+
+    @Test
+    fun `hooks on a machine are read and added`() = runTest {
+        server.enqueue(jsonResponse("""{"claude":true,"installed":false}"""))
+        val info = client.hooks("/rc/t/abc/").valueOrNull()!!
+        assertTrue(info.claude && !info.installed)
+        assertEquals("/rc/t/abc/api/notify/hooks", server.takeRequest().path)
+        server.enqueue(MockResponse().setResponseCode(204))
+        assertTrue(client.installHooks("/rc/t/abc/") is Outcome.Ok)
+        assertEquals("POST", server.takeRequest().method)
+        server.enqueue(MockResponse().setResponseCode(500).setBody("settings.json: bad\n"))
+        assertEquals("settings.json: bad", ((client.installHooks("/rc/t/abc/") as Outcome.Err).error as MemdError.Said).reason)
     }
 }

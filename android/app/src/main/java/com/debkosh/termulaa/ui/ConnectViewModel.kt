@@ -47,7 +47,7 @@ class ConnectViewModel(private val graph: AppGraph) : ViewModel() {
         if (MemdClient.normalizeCode(code).isEmpty()) {
             _state.value = _state.value.copy(
                 busy = false,
-                error = "Enter the pairing code from your dashboard",
+                error = "Enter the pairing code from the server's Phone page",
             )
             return
         }
@@ -83,6 +83,8 @@ class ConnectViewModel(private val graph: AppGraph) : ViewModel() {
                         graph.store.clearAll()
                     }
                     graph.store.setServerUrl(base)
+                    // Its channel went with the pairing before this one.
+                    if (graph.pushStore.onOwnServer) graph.listenOnOwnServer()
                     _state.value = ConnectState()
                     onSuccess()
                 }
@@ -178,7 +180,7 @@ class ConnectViewModel(private val graph: AppGraph) : ViewModel() {
             if (e.code == 401 && forLogin) "Wrong username or password"
             else "Server error (HTTP ${e.code})"
         is MemdError.Network -> "Can't reach the server — check the URL and your connection"
-        MemdError.NotJson -> "That URL doesn't look like a memd server"
+        MemdError.NotJson -> "That URL doesn't look like a termulaa server"
         is MemdError.SignedOut -> "Sign-in failed"
         MemdError.NoServer -> "Enter a server URL"
         is MemdError.BadPayload -> "Unexpected response from the server"
@@ -190,13 +192,13 @@ class ConnectViewModel(private val graph: AppGraph) : ViewModel() {
 internal fun describePairError(e: MemdError): String = when (e) {
     is MemdError.Http ->
         if (e.code == 401) {
-            "That pairing code is invalid or expired — get a fresh one from your dashboard"
+            "That pairing code is invalid or expired — get a fresh one from the server's Phone page"
         } else {
             "Server error (HTTP ${e.code})"
         }
     is MemdError.Network -> "Can't reach the server — check the URL and your connection"
-    MemdError.NotJson -> "That URL doesn't look like a memd server"
-    is MemdError.SignedOut -> "Pairing failed — get a fresh code from your dashboard"
+    MemdError.NotJson -> "That URL doesn't look like a termulaa server"
+    is MemdError.SignedOut -> "Pairing failed — get a fresh code from the server's Phone page"
     MemdError.NoServer -> "Enter a server URL"
     is MemdError.BadPayload -> "Unexpected response from the server"
     is MemdError.Said -> e.reason

@@ -3,6 +3,7 @@ package com.debkosh.termulaa.net
 import com.debkosh.termulaa.core.Urls
 import com.debkosh.termulaa.data.Agent
 import com.debkosh.termulaa.data.AgentsResponse
+import com.debkosh.termulaa.data.HooksInfo
 import com.debkosh.termulaa.data.LoginRequest
 import com.debkosh.termulaa.data.RedeemRequest
 import com.debkosh.termulaa.data.RedeemResponse
@@ -14,6 +15,8 @@ import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.serializer
@@ -239,6 +242,56 @@ class MemdClient(
     }
 
     /**
+     * PUT /api/app/notify: the notification channel that is this phone's own,
+     * made on the first call, with the age key machines seal messages to.
+     */
+    suspend fun phoneChannel(recipient: String): Outcome<String> {
+        val base = baseProvider() ?: return Outcome.Err(MemdError.NoServer)
+        val token = creds.get(KEY_TOKEN) ?: return Outcome.Err(MemdError.SignedOut())
+        val body = JsonObject(mapOf("recipient" to JsonPrimitive(recipient))).toString()
+        val request = Request.Builder()
+            .url(Urls.join(base, "/api/app/notify"))
+            .put(body.toRequestBody(JSON_TYPE))
+            .header("Authorization", "Bearer $token")
+            .build()
+        return try {
+            execute(request).use { resp ->
+                if (!resp.isSuccessful) return Outcome.Err(MemdError.Http(resp.code))
+                val url = WireJson.parseToJsonElement(resp.body?.string().orEmpty()).jsonObject["url"]?.jsonPrimitive?.content
+                if (url != null) Outcome.Ok(url) else Outcome.Err(MemdError.NotJson)
+            }
+        } catch (e: IOException) {
+            Outcome.Err(MemdError.Network(e))
+        } catch (e: IllegalArgumentException) { // not JSON, or not this JSON
+            Outcome.Err(MemdError.NotJson)
+        }
+    }
+
+    /** Whether a machine's Claude Code tells the phone (GET api/notify/hooks). */
+    suspend fun hooks(agentUrl: String): Outcome<HooksInfo> =
+        getJson("${agentUrl.trimEnd('/')}/api/notify/hooks", serializer<HooksInfo>())
+
+    /** Has a machine's Claude Code tell the phone from now on (POST api/notify/hooks). */
+    suspend fun installHooks(agentUrl: String): Outcome<Unit> {
+        val base = baseProvider() ?: return Outcome.Err(MemdError.NoServer)
+        val request = Request.Builder()
+            .url(Urls.join(base, "${agentUrl.trimEnd('/')}/api/notify/hooks"))
+            .post(ByteArray(0).toRequestBody(null))
+            .build()
+        return try {
+            execute(request).use { resp ->
+                when {
+                    resp.isSuccessful -> Outcome.Ok(Unit)
+                    resp.code == 409 || resp.code == 500 -> Outcome.Err(MemdError.Said(resp.body?.string().orEmpty().trim().take(200)))
+                    else -> Outcome.Err(MemdError.Http(resp.code))
+                }
+            }
+        } catch (e: IOException) {
+            Outcome.Err(MemdError.Network(e))
+        }
+    }
+
+    /**
      * The sign-out path: best-effort token revocation, then unconditional
      * local wipe (token, credentials, cookie). Never throws — a dead server
      * must not block signing out.
@@ -277,8 +330,8 @@ class MemdClient(
     }
 
     /**
-     * POST <base><agent.url>api/type: types [text] into the tmux [pane] on that
-     * machine and presses Enter, which is how the phone answers a session
+     * POST <base><agent.url>api/type: types [text] into the tmux [pane] (or
+     * termulaa session) on that machine and presses Enter, which is how the phone answers a session
      * (docs/call.md). One re-auth on a 401, as for reads.
      */
     suspend fun typeInto(agentUrl: String, pane: String, text: String): Outcome<Unit> {

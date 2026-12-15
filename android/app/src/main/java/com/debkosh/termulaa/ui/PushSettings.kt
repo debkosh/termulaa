@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -32,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -49,6 +51,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.debkosh.termulaa.AppGraph
+import com.debkosh.termulaa.data.Agent
+import com.debkosh.termulaa.data.HooksInfo
+import com.debkosh.termulaa.net.AgentsResult
+import com.debkosh.termulaa.net.MemdError
+import com.debkosh.termulaa.net.Outcome
 import com.debkosh.termulaa.push.PushCrypto
 import com.debkosh.termulaa.push.PushMessage
 import com.debkosh.termulaa.push.PushService
@@ -83,7 +90,8 @@ fun PushSettings() {
 @Composable
 private fun PushSettingsBody(refresh: () -> Unit, askNotifications: () -> Unit) {
     val context = LocalContext.current
-    val store = AppGraph.get(context).pushStore
+    val graph = AppGraph.get(context)
+    val store = graph.pushStore
     val scope = rememberCoroutineScope()
     val state by PushService.state.collectAsState()
     var testResult by remember { mutableStateOf<String?>(null) }
@@ -97,14 +105,25 @@ private fun PushSettingsBody(refresh: () -> Unit, askNotifications: () -> Unit) 
                 "only this phone holds.",
             color = Palette.Dim, style = MaterialTheme.typography.bodySmall,
         )
-        TextButton(onClick = {
-            store.setUp()
+        var problem by remember { mutableStateOf<String?>(null) }
+        val on = {
             store.enabled = true
             askNotifications()
             PushWorker.schedule(context)
             PushService.start(context)
             refresh()
+        }
+        TextButton(onClick = {
+            if (store.isSetUp && !store.onOwnServer) {
+                on() // the address it was listening on before
+            } else {
+                scope.launch { problem = graph.listenOnOwnServer(); if (problem == null) on() }
+            }
         }) { Text("Turn on", color = Palette.Green) }
+        problem?.let {
+            Text(it, color = Palette.Amber, style = MaterialTheme.typography.bodySmall)
+            TextButton(onClick = { store.setUp(); on() }) { Text("Use ntfy.sh instead", color = Palette.Green) }
+        }
         return
     }
 
@@ -119,28 +138,13 @@ private fun PushSettingsBody(refresh: () -> Unit, askNotifications: () -> Unit) 
 
     ServerAddress(store.endpoint!!, refresh)
 
-    val command = "termulaa notify setup \"${store.setupLine}\""
-    Text("On each computer, run once:", color = Palette.Text, style = MaterialTheme.typography.bodyMedium,
-        modifier = Modifier.padding(top = 8.dp))
-    Text(
-        command, color = Palette.Text, fontFamily = FontFamily.Monospace,
-        style = MaterialTheme.typography.bodySmall,
-        modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
-            .border(1.dp, Palette.Border, RoundedCornerShape(6.dp)).padding(10.dp),
-    )
-    Row {
-        TextButton(onClick = {
-            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            cm.setPrimaryClip(ClipData.newPlainText("termulaa notify setup", command))
-            testResult = "Copied."
-        }) { Text("Copy", color = Palette.Green) }
-        TextButton(onClick = {
-            testResult = "Sending…"
-            scope.launch {
-                testResult = sendTest(store.endpoint!!, store.publicKey!!)
-            }
-        }) { Text("Send a test", color = Palette.Green) }
-    }
+    if (store.onOwnServer) Machines() else SetupLine(store.setupLine!!)
+    TextButton(onClick = {
+        testResult = "Sending…"
+        scope.launch {
+            testResult = sendTest(store.endpoint!!, store.publicKey!!)
+        }
+    }) { Text("Send a test", color = Palette.Green) }
     testResult?.let { Text(it, color = Palette.Dim, style = MaterialTheme.typography.bodySmall) }
 
     SectionLabel("Voice")
@@ -178,6 +182,92 @@ private fun PushSettingsBody(refresh: () -> Unit, askNotifications: () -> Unit) 
             open(context, Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
                 Uri.parse("package:${context.packageName}")))
         }) { Text("Allow reconnecting on time (alarms)", color = Palette.Green) }
+    }
+}
+
+/** A phone that listens on an address of its own: each computer is told by hand. */
+@Composable
+private fun SetupLine(line: String) {
+    val context = LocalContext.current
+    val command = "termulaa notify setup \"$line\""
+    var copied by remember { mutableStateOf(false) }
+    Text("On each computer, run once:", color = Palette.Text, style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.padding(top = 8.dp))
+    Text(
+        command, color = Palette.Text, fontFamily = FontFamily.Monospace,
+        style = MaterialTheme.typography.bodySmall,
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+            .border(1.dp, Palette.Border, RoundedCornerShape(6.dp)).padding(10.dp),
+    )
+    TextButton(onClick = {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        cm.setPrimaryClip(ClipData.newPlainText("termulaa notify setup", command))
+        copied = true
+    }) { Text(if (copied) "Copied" else "Copy", color = Palette.Green) }
+}
+
+/** The connected machines, and whether Claude Code on each tells this phone. */
+@Composable
+private fun Machines() {
+    val client = AppGraph.get(LocalContext.current).client
+    val scope = rememberCoroutineScope()
+    var machines by remember { mutableStateOf<List<Pair<Agent, HooksInfo?>>?>(null) }
+    var asking by remember { mutableStateOf<Agent?>(null) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    suspend fun load() {
+        val agents = (client.agents().valueOrNull() as? AgentsResult.Machines)?.agents.orEmpty()
+        machines = agents.map { it to client.hooks(it.url.orEmpty()).valueOrNull() }
+    }
+    LaunchedEffect(Unit) { load() }
+
+    Text("Your machines find this phone by themselves.", color = Palette.Text,
+        style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
+    if (machines?.isEmpty() == true) {
+        Text("None is connected now.", color = Palette.Dim, style = MaterialTheme.typography.bodySmall)
+    }
+    machines?.forEach { (machine, hooks) ->
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(machine.label, color = Palette.Text, style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    when {
+                        hooks == null -> "Update termulaa there to set it up from here"
+                        hooks.installed -> "Claude Code tells you when it needs you"
+                        hooks.claude -> "Claude Code does not tell you yet"
+                        else -> "No Claude Code there; termulaa notify works"
+                    },
+                    color = Palette.Dim, style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            if (hooks != null && hooks.claude && !hooks.installed) {
+                TextButton(onClick = { asking = machine }) { Text("Set up", color = Palette.Green) }
+            }
+        }
+    }
+    problem?.let { Text(it, color = Palette.Amber, style = MaterialTheme.typography.bodySmall) }
+    asking?.let { machine ->
+        AlertDialog(
+            onDismissRequest = { asking = null },
+            title = { Text("Set up ${machine.label}?") },
+            text = {
+                Text("This adds hooks to Claude Code's settings there. When a session finishes or needs you, and " +
+                    "nobody answers at the computer for three minutes, this phone is told. Sessions may also run " +
+                    "termulaa notify without asking. To undo it, run termulaa notify uninstall there.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    asking = null
+                    scope.launch {
+                        problem = when (val out = client.installHooks(machine.url.orEmpty())) {
+                            is Outcome.Ok -> null
+                            is Outcome.Err -> (out.error as? MemdError.Said)?.reason ?: "Could not reach ${machine.label}."
+                        }
+                        load()
+                    }
+                }) { Text("Set up", color = Palette.Green) }
+            },
+            dismissButton = { TextButton(onClick = { asking = null }) { Text("Cancel", color = Palette.Dim) } },
+        )
     }
 }
 
@@ -302,14 +392,16 @@ private suspend fun sendTest(endpoint: String, publicKey: String): String = with
 }
 
 /**
- * Where the phone listens: shown by host, and changed by pasting a memd
- * notification channel's address (or another ntfy topic). The keys stay, so
+ * Where the phone listens: shown by host, and changed to the paired server, or
+ * to a pasted channel address (or another ntfy topic). The keys stay, so
  * each computer then only needs the new setup line.
  */
 @Composable
 private fun ServerAddress(endpoint: String, refresh: () -> Unit) {
     val context = LocalContext.current
-    val store = AppGraph.get(context).pushStore
+    val graph = AppGraph.get(context)
+    val store = graph.pushStore
+    val scope = rememberCoroutineScope()
     var editing by remember { mutableStateOf(false) }
     var text by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
@@ -325,14 +417,24 @@ private fun ServerAddress(endpoint: String, refresh: () -> Unit) {
         }
     }
     if (!editing) return
+    if (!store.onOwnServer) {
+        TextButton(onClick = {
+            scope.launch {
+                error = graph.listenOnOwnServer()
+                if (error == null) { editing = false; refresh() }
+            }
+        }) { Text("Use my server", color = Palette.Green) }
+        Text("Your machines then find this phone by themselves. One that was set up by hand keeps sending to the " +
+            "old address until you delete its notify.env.", color = Palette.Dim, style = MaterialTheme.typography.bodySmall)
+    }
     OutlinedTextField(
         value = text, onValueChange = { text = it; error = null }, singleLine = true,
         label = { Text("Channel address") },
-        placeholder = { Text("https://memd.example.com/notify/…") },
+        placeholder = { Text("https://termulaa.example.com/notify/…") },
         modifier = Modifier.fillMaxWidth(),
     )
     Text(
-        "Paste a notification channel's address from memd's dashboard. Each computer then needs " +
+        "Or paste a channel's address from a server's Phone page. Each computer then needs " +
             "the setup command below run again.",
         color = error?.let { Palette.Amber } ?: Palette.Dim, style = MaterialTheme.typography.bodySmall,
     )

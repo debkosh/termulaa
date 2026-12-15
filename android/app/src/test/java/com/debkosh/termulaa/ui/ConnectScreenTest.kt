@@ -52,7 +52,7 @@ class ConnectScreenTest {
         compose.onNodeWithText("https://memd.debkosh.com").assertIsDisplayed()
         compose.onNodeWithTag("code").assertIsDisplayed()
         compose.onNodeWithText(
-            "Get a code from the termulaa section of your dashboard — " +
+            "Get a code from the server's Phone page — " +
                 "works with Google/SSO sign-in"
         ).assertIsDisplayed()
         compose.onNodeWithTag("pair").assertIsDisplayed()
@@ -109,10 +109,10 @@ class ConnectScreenTest {
 
     @Test
     fun showsErrorLine() {
-        setScreen(error = "That pairing code is invalid or expired — get a fresh one from your dashboard")
+        setScreen(error = "That pairing code is invalid or expired — get a fresh one from the server's Phone page")
         compose.onNodeWithTag("error").assertIsDisplayed()
         compose.onNodeWithText(
-            "That pairing code is invalid or expired — get a fresh one from your dashboard"
+            "That pairing code is invalid or expired — get a fresh one from the server's Phone page"
         ).assertIsDisplayed()
     }
 }

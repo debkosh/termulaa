@@ -113,7 +113,7 @@ fun ConnectScreen(
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "Get a code from the termulaa section of your dashboard — " +
+                text = "Get a code from the server's Phone page — " +
                     "works with Google/SSO sign-in",
                 style = MaterialTheme.typography.bodySmall,
                 color = Palette.Dim,
@@ -191,7 +191,7 @@ fun ConnectScreen(
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "Password sign-in works only for local memd accounts.",
+                    text = "Password sign-in works only for accounts made on the server itself.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Palette.Dim,
                 )

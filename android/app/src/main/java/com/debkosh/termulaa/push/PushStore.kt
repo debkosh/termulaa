@@ -7,7 +7,7 @@ import com.debkosh.termulaa.speech.Recognition
 import com.debkosh.termulaa.speech.Vocabulary
 
 /**
- * Phone-notification state, in its own encrypted file so signing out of memd
+ * Phone-notification state, in its own encrypted file so signing out
  * does not touch it: the private key, the topic, the stream cursor and the
  * speech choices.
  */
@@ -176,19 +176,51 @@ class PushStore(private val s: SecretStore) {
         get() = s.get(K_LAST_ID)
         set(v) = s.put(K_LAST_ID, v)
 
+    /**
+     * Whether [endpoint] is the channel the paired server made for this phone.
+     * The machines paired there then find it by themselves, and it ends when
+     * the phone is un-paired.
+     */
+    val onOwnServer: Boolean get() = s.get(K_OWN_SERVER) == "1"
+
+    /** Makes the key pair once; the public half, "age1…", for senders. */
+    @Synchronized
+    fun makeKeys(): String {
+        recipient?.let { return it }
+        val keys = PushCrypto.newKeyPair()
+        s.put(K_IDENTITY, keys.identity)
+        s.put(K_PUBLIC, keys.publicKey)
+        s.put(K_RECIPIENT, keys.recipient)
+        return keys.recipient
+    }
+
     /** Makes the key pair and topic once. */
     @Synchronized
     fun setUp(server: String = DEFAULT_SERVER) {
         if (isSetUp) return
-        val keys = PushCrypto.newKeyPair()
-        s.put(K_IDENTITY, keys.identity)
-        s.put(K_RECIPIENT, keys.recipient)
-        s.put(K_PUBLIC, keys.publicKey)
+        makeKeys()
         s.put(K_ENDPOINT, server.trimEnd('/') + "/" + PushCrypto.newTopic())
     }
 
+    /** Listens on the channel the paired server made for this phone. */
+    @Synchronized
+    fun useOwnServer(url: String) {
+        if (url != endpoint) s.put(K_LAST_ID, null)
+        s.put(K_ENDPOINT, url)
+        s.put(K_OWN_SERVER, "1")
+    }
+
+    /** The server's channel ended with the pairing. The keys and choices stay. */
+    @Synchronized
+    fun leaveServer() {
+        s.put(K_ENDPOINT, null)
+        s.put(K_OWN_SERVER, null)
+        s.put(K_LAST_ID, null)
+        enabled = false
+    }
+
     /**
-     * Listens on [address] from now on: a memd notification channel, or any
+     * Listens on [address] from now on: a server's notification channel, or any
      * ntfy topic. The keys stay, so each computer only needs the new setup
      * line. Null when it is not an https address with a long path.
      */
@@ -198,6 +230,7 @@ class PushStore(private val s: SecretStore) {
         val path = url.removePrefix("https://").substringAfter('/', "")
         if (!url.startsWith("https://") || path.length < 16 || url.any { it.isWhitespace() }) return null
         s.put(K_ENDPOINT, url)
+        s.put(K_OWN_SERVER, null)
         // An id from the old server means nothing to the new one.
         s.put(K_LAST_ID, null)
         return url
@@ -223,6 +256,7 @@ class PushStore(private val s: SecretStore) {
         private const val K_RECIPIENT = "recipient"
         private const val K_PUBLIC = "public_key"
         private const val K_ENDPOINT = "endpoint"
+        private const val K_OWN_SERVER = "own_server"
         private const val K_ENABLED = "enabled"
         private const val K_SPEAK_DECISION = "speak_decision"
         private const val K_SPEAK_BLOCKER = "speak_blocker"
