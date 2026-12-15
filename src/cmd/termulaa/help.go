@@ -99,9 +99,8 @@ Exit codes:
 
 const helpPair = `usage: termulaa pair -server <url> [-label <name>] <code>
 
-Pairs this device with a rendezvous (a memd server). On the rendezvous
-dashboard, open the termulaa page and choose "pair a device": it shows a
-short one-time code that expires within minutes. Redeem it here.
+Pairs this device with a rendezvous (a termulaa server). On its Phone page,
+press "Pair a phone": it shows a short one-time code that expires within minutes. Redeem it here.
 
 What it stores: ~/.termulaa/client.json (mode 0600) with the server URL
 and the app token the rendezvous issued. The token is never printed. It
@@ -120,11 +119,14 @@ Exit codes:
 
 const helpNotify = `usage: termulaa notify <info|decision|blocker> "<title>" [-body <text>] [-from <name>] [-link <url>] [-key <key>]
        termulaa notify -cancel <key>
+       termulaa notify install [-yes] | uninstall
        termulaa notify setup "<line>"
 
 Sends a notification to the termulaa phone app. The message is encrypted
-to the app's own age key and posted to its secret ntfy topic, so the ntfy
-server sees only ciphertext. The app shows it on the level's channel and,
+to the app's own age key and posted to its channel, so the server sees only
+ciphertext. It goes to every phone of this machine's owner that has
+notifications on: the server this machine is paired with knows them, so there
+is nothing to set up. The app shows it on the level's channel and,
 with earphones in, speaks "<from>: <title>".
 
   info      something finished
@@ -133,18 +135,26 @@ with earphones in, speaks "<from>: <title>".
 
 The title is one line of at most 200 characters, written to be heard; a
 longer one is refused (exit 2), never cut, since it is spoken whole. -from
-defaults to the tmux window name (else the host name); -key defaults to
+defaults to the tmux window's name if it was given one, else the folder a
+Claude Code session works in, else the host name; -key defaults to
 -from, and a newer notification with the same key replaces the older one.
 -cancel removes the notification with that key. -link opens on a tap.
 
-Setup: the app's Notifications screen shows a line "<endpoint> <age1…>".
-Run termulaa notify setup "<line>" once. It writes notify.env to
+install makes Claude Code do this by itself. It asks, then adds hooks to
+~/.claude/settings.json: when a session finishes, asks something or needs a
+permission, and is not answered here within three minutes, the phone is told,
+and the next prompt takes that back. An answer typed or spoken on the phone
+reaches a session in tmux or in a termulaa tab. uninstall takes the hooks out.
+
+setup is for a phone that listens on another address, such as an ntfy topic:
+the app shows the line "<endpoint> <age1…>". Once set up, this machine sends
+only there. It writes notify.env to
 $KEYKOSH_ROOT/termulaa/ when KEYKOSH_ROOT is set, else ~/.termulaa/.
 
 Exit codes:
   0    sent
   2    bad arguments
-  255  no notify.env, or the server refused or could not be reached
+  255  no phone to send to, or the server refused or could not be reached
 `
 
 const helpMachines = `usage: termulaa machines [--json]

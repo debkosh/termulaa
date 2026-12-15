@@ -28,6 +28,29 @@ channel on memd's dashboard, Notifications; paste its address in the app,
 Settings > Session notifications > Server > Change; then run the app's new
 setup line on each computer. The keys stay; only the address changes.
 
+**For anyone with a server** (0.16). The steps above are for one person at two
+machines they know well; this is the same thing with nothing to copy.
+
+```
+phone ──PUT /api/app/notify {age key}──> server: this phone's own channel
+machine ──GET /rc/api/notify (its tunnel token)──> [{endpoint, age key}, ...]
+machine ──age-encrypted──> each channel ──> its phone
+```
+
+- "Turn on" in the app gives the server the phone's public key and gets back a
+  channel of its own, which goes when the phone is un-paired. A phone that was
+  set up before keeps the address it has until its owner picks "Use my server".
+- `termulaa notify` asks the server its machine is paired with, each time. A
+  `notify.env` still wins, so a machine set up by hand sends as it did.
+- `termulaa notify install` adds Claude Code's hooks after asking; the
+  installer offers it when it pairs a machine, and the app offers it for each
+  connected machine. `Stop` and permission requests start a waiter that tells
+  the phone three minutes later unless the session was answered here first;
+  the next prompt takes back one that went. It knows that from the hooks, and
+  from the transcript for a permission given at the computer, which fires none.
+- Only Claude Code has hooks here. Any other agent or script can run
+  `termulaa notify` itself.
+
 ## How ntfy works (read from its source, 2026-11-26)
 
 ntfy-android at `63fc4c2` (Apache 2.0): 60 Kotlin files, about 15,700 lines.
@@ -107,7 +130,7 @@ Plain JSON, age-encrypted, then base64, posted as the body (well under ntfy's
 - `key`: defaults to `from`. A newer message with the same key replaces the
   old notification (Android notification tag).
 - `machine`, `pane`: where to answer it, filled in by `termulaa notify`
-  (the agent's label and `$TMUX_PANE`). The app types replies there; see
+  (the agent's label, and `$TMUX_PANE` or the termulaa session's id). The app types replies there; see
   docs/call.md.
 - Cancel: `{"v":1,"cancel":"<key>"}` removes that notification.
 
@@ -119,9 +142,9 @@ termulaa notify -cancel <key>
 termulaa notify setup "<endpoint> <age1…>"
 ```
 
-- `-from` defaults to the tmux window name, else the host name. termulaa knows
-  nothing about Claude: the session's name, its link and its key come from
-  the caller (`bin/notify` and `bin/sessmark` in my-claude-setup fill them in
+- `-from` defaults to the tmux window's name if it was given one, else a Claude
+  Code session's folder, else the host name. A caller that knows better passes
+  the name, link and key itself (`bin/notify` and `bin/sessmark` in my-claude-setup fill them in
   from the session's own record, with the session id as the key).
 - `setup` writes `notify.env` (`NOTIFY_ENDPOINT`, `NOTIFY_RECIPIENT`, mode
   0600) to `$KEYKOSH_ROOT/termulaa/`, else `~/.termulaa/`.

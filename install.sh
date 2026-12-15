@@ -299,6 +299,14 @@ if [ -n "$RC_TOKEN" ] || [ -n "$RC_CODE" ]; then
     fi
 fi
 
+# A phone paired with the same server hears from this machine's coding agents,
+# if their owner wants that: the question needs the terminal, as stdin is this
+# script when it is piped in.
+if [ "$paired_now" = 1 ] && [ -d "$HOME/.claude" ] && [ -t 1 ] && (: < /dev/tty) 2>/dev/null; then
+    echo
+    "$dest" notify install < /dev/tty || true
+fi
+
 # ── Restart / detection helpers ─────────────────────────────────────────────
 restart_failed=""     # space-separated names of units/agents that failed to restart
 restarted_any=0

@@ -36,8 +36,9 @@ type notifyMessage struct {
 	Link   string `json:"link,omitempty"`
 	Key    string `json:"key,omitempty"`
 	Cancel string `json:"cancel,omitempty"`
-	// Machine and Pane say where to answer: the termulaa agent's label and
-	// the sender's tmux pane, which the app types a reply into (docs/call.md).
+	// Machine and Pane say where to answer: the termulaa agent's label and the
+	// sender's tmux pane or termulaa session, which the app types a reply into
+	// (docs/call.md).
 	Machine string `json:"machine,omitempty"`
 	Pane    string `json:"pane,omitempty"`
 }
@@ -51,10 +52,11 @@ const (
 
 var notifyLevels = map[string]bool{"info": true, "decision": true, "blocker": true}
 
-// notifyConfig is notify.env: where to post and whom to encrypt to.
+// notifyConfig is one phone: where to post and whom to encrypt to. notify.env
+// holds one.
 type notifyConfig struct {
-	Endpoint  string // https://ntfy.sh/<topic>
-	Recipient string // age1…
+	Endpoint  string `json:"endpoint"`  // https://ntfy.sh/<topic>
+	Recipient string `json:"recipient"` // age1…
 }
 
 // notifyEnvPath is where notify.env lives: the keykosh folder when there is
@@ -67,10 +69,64 @@ func notifyEnvPath() string {
 	return filepath.Join(home, ".termulaa", "notify.env")
 }
 
+// notifyPhones are the phones to send to: the one set up here by hand, else
+// every phone of this machine's owner that has notifications on, as the server
+// the machine is paired with knows them.
+func notifyPhones() ([]notifyConfig, error) {
+	c, err := loadNotifyConfig(notifyEnvPath())
+	if err == nil {
+		return []notifyConfig{c}, nil
+	}
+	st := loadRCState()
+	if !errors.Is(err, os.ErrNotExist) || st.Token == "" {
+		return nil, err
+	}
+	req, err := http.NewRequest(http.MethodGet, strings.TrimRight(st.Server, "/")+"/rc/api/notify", nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+st.Token)
+	resp, err := (&http.Client{Timeout: 15 * time.Second}).Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusUnauthorized {
+		return nil, fmt.Errorf("%s no longer knows this machine; pair it again from %s%s", st.Server, st.Server, pairPath)
+	}
+	var out struct {
+		Phones []notifyConfig `json:"phones"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&out); resp.StatusCode != http.StatusOK || err != nil {
+		return nil, fmt.Errorf("%s does not know your phones (%s)", st.Server, resp.Status)
+	}
+	if len(out.Phones) == 0 {
+		return nil, errors.New("no phone has notifications on: turn them on in the termulaa app's settings")
+	}
+	return out.Phones, nil
+}
+
+// sendNotify seals m to each phone and posts it.
+func sendNotify(m notifyMessage) error {
+	phones, err := notifyPhones()
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, p := range phones {
+		sealed, err := sealNotify(m, p.Recipient)
+		if err == nil {
+			err = postNotify(p.Endpoint, sealed)
+		}
+		errs = append(errs, err)
+	}
+	return errors.Join(errs...)
+}
+
 func loadNotifyConfig(path string) (notifyConfig, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return notifyConfig{}, fmt.Errorf("%w (run `termulaa notify setup <line>` with the line the phone app shows)", err)
+		return notifyConfig{}, fmt.Errorf("%w, and this machine is not paired with a server: add it from your server's Machines page, or run `termulaa notify setup <line>` with the line the phone app shows", err)
 	}
 	defer f.Close()
 	var c notifyConfig
@@ -147,14 +203,21 @@ func postNotify(endpoint, body string) error {
 	return nil
 }
 
-// defaultFrom is the tmux window name, else the host name.
+// defaultFrom names the sender: the tmux window, if someone named it, else the
+// folder a Claude Code session works in, else the host.
 func defaultFrom() string {
-	if os.Getenv("TMUX") != "" {
-		if out, err := exec.Command("tmux", "display", "-p", "#W").Output(); err == nil {
-			if s := strings.TrimSpace(string(out)); s != "" {
-				return s
-			}
+	if pane := os.Getenv("TMUX_PANE"); pane != "" {
+		out, err := exec.Command("tmux", "display", "-p", "-t", pane, "#{?automatic-rename,,#W}").Output()
+		if s := strings.TrimSpace(string(out)); err == nil && s != "" {
+			return s
 		}
+	}
+	if os.Getenv("CLAUDECODE") != "" {
+		dir := os.Getenv("CLAUDE_PROJECT_DIR")
+		if dir == "" {
+			dir, _ = os.Getwd()
+		}
+		return filepath.Base(dir)
 	}
 	h, _ := os.Hostname()
 	return h
@@ -185,8 +248,21 @@ func clipBytes(s string, n int) string {
 }
 
 func runNotify(args []string, stdout, stderr io.Writer) int {
-	if len(args) > 0 && args[0] == "setup" {
-		return runNotifySetup(args[1:], stdout, stderr)
+	if len(args) > 0 {
+		switch args[0] {
+		case "setup":
+			return runNotifySetup(args[1:], stdout, stderr)
+		case "install":
+			return runNotifyInstall(args[1:], os.Stdin, stdout, stderr)
+		case "uninstall":
+			return runNotifyUninstall(stdout, stderr)
+		case "hook":
+			return runNotifyHook(os.Stdin, stderr)
+		case "wait":
+			if len(args) == 3 {
+				return runNotifyWait(args[1], args[2], hookDelay, stderr)
+			}
+		}
 	}
 	fs := newFlags("notify", stderr)
 	body := fs.String("body", "", "")
@@ -232,21 +308,13 @@ func runNotify(args []string, stdout, stderr io.Writer) int {
 			m.Key = m.From
 		}
 		m.Machine = machineLabel()
-		m.Pane = os.Getenv("TMUX_PANE")
+		m.Pane = replyPane()
 	default:
 		fmt.Fprint(stderr, helpFor("notify"))
 		return exitUsage
 	}
 
-	c, err := loadNotifyConfig(notifyEnvPath())
-	if err != nil {
-		return fail(stderr, err)
-	}
-	sealed, err := sealNotify(m, c.Recipient)
-	if err != nil {
-		return fail(stderr, err)
-	}
-	if err := postNotify(c.Endpoint, sealed); err != nil {
+	if err := sendNotify(m); err != nil {
 		return fail(stderr, err)
 	}
 	return 0
