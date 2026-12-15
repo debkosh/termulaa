@@ -7,6 +7,10 @@
 #
 #   MEMD_SRC=~/src/memd TERMULAA_BIN=<a released termulaa> relay/from-memd/check.sh
 #
+# MEMD_SRC is memd from before it dropped what moved here (3785913 or older),
+# with its page built. MEMD_AFTER_SRC, when set, is the memd to run after the
+# move, such as the one without it.
+#
 # With HOLD=1 it leaves everything running at the end, until Enter.
 set -u
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -31,12 +35,14 @@ until_ok() { for _ in $(seq 60); do "$@" >/dev/null 2>&1 && return 0; sleep 0.25
 [ -x "${TERMULAA_BIN:-}" ] || die "set TERMULAA_BIN to a released termulaa"
 rm -rf "$T"; mkdir -p "$T/home" "$T/memd" "$T/relay"
 (cd "$MEMD_SRC/server" && go build -o "$T/memd/memd" ./cmd/memd) || die "memd does not build"
+(cd "${MEMD_AFTER_SRC:-$MEMD_SRC}/server" && go build -o "$T/memd/after" ./cmd/memd) || die "the memd for after the move does not build"
 DOCKER_HOST=${DOCKER_HOST:-$(docker context inspect -f '{{.Endpoints.docker.Host}}')}; export DOCKER_HOST # its context is in the real HOME
 export HOME="$T/home"; unset TMUX TMUX_PANE KEYKOSH_ROOT
 echo "MEMD_SESSION_SECRET=$(head -c 24 /dev/urandom | base64)" > "$T/memd/env"
 
-start_memd() {
-  (set -a; . "$T/memd/env"; MEMD_CREATE_SUPER_ADMIN_PASSWORD="long enough for memd" exec "$T/memd/memd" serve --port $MEMD --init-db "$@") >>"$T/memd.log" 2>&1 &
+start_memd() { # the binary to run, then its flags
+  local bin="$T/memd/$1"; shift
+  (set -a; . "$T/memd/env"; MEMD_CREATE_SUPER_ADMIN_PASSWORD="long enough for memd" exec "$bin" serve --port $MEMD --init-db "$@") >>"$T/memd.log" 2>&1 &
   MEMD_PID=$!; PIDS+=($MEMD_PID); until_ok curl -fs "http://127.0.0.1:$MEMD/api/session" || die "memd did not start; see $T/memd.log"
 }
 # The site memd has, with and without the lines that forward.
@@ -63,7 +69,7 @@ N
 }
 
 echo "== everything on memd, as it is today"
-start_memd --create-super-admin admin
+start_memd memd --create-super-admin admin
 docker run -d --name termulaa-from-memd -p 127.0.0.1:$PROXY:80 nginx:alpine >/dev/null || die "nginx did not start"
 nginx_site plain
 until_ok curl -fs "$OLD/api/session" || die "nginx does not answer"
@@ -91,7 +97,7 @@ python3 "$HERE/move.py" "$(find "$HOME" -name memd.db | head -1)" "$T/memd/env" 
 nginx_site forward
 until_ok curl -fs -A "$APP" "$OLD/api/session" || die "the relay is not reached"
 # memd last: a machine that reconnects to it before nginx forwards stays there.
-start_memd
+start_memd after
 
 echo "== the machine and the CLI, untouched since"
 for _ in $(seq 160); do [ "$(run_there x)" = x ] && break; sleep 0.25; done
