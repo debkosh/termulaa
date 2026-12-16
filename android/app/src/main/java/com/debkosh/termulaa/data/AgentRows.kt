@@ -25,7 +25,7 @@ data class AgentRow(
     /** Its machine is off, or the server cannot be reached. */
     val offline: Boolean get() = machine != null && machine.url == null
 
-    val address: Address get() = Address(on, agent.id, agent.pane)
+    val address: Address get() = Address(on, agent.id, agent.pane, agent.reply)
 
     /** Why there is nothing to answer with, when not [canAnswer]. */
     val whyNot: String
@@ -77,17 +77,23 @@ private fun listedRow(m: MachineAgents, agent: Agent, entries: List<HistoryEntry
 private fun notifiedRow(c: Conversation, ended: Boolean): AgentRow {
     val said = c.entries.filter { it.kind != HistoryEntry.CALL }
     val latest = said.firstOrNull() ?: c.latest
-    val asks = latest.kind == HistoryEntry.MSG && !latest.taken && latest.level != "info"
+    val stands = latest.kind == HistoryEntry.MSG && !latest.taken
     val address = c.address
     val agent = Agent(
         id = address?.id.orEmpty(),
         name = c.sender,
-        state = if (asks && !ended) Agent.NEEDS else Agent.FINISHED,
+        state = if (stands && latest.level != "info" && !ended) Agent.NEEDS else Agent.FINISHED,
         at = latest.at,
         last = latest.title,
         level = latest.level,
         link = c.entries.firstOrNull { it.link.isNotEmpty() }?.link.orEmpty(),
-        can_reply = !address?.pane.isNullOrEmpty(),
+        reply = address?.reply.orEmpty(),
+        can_reply = when (address?.reply) {
+            Reply.WAIT -> stands
+            Reply.TERMINAL -> true
+            "" -> address.pane.isNotEmpty()
+            else -> false
+        },
         pane = address?.pane.orEmpty(),
         messages = said.reversed().map {
             AgentMessage(it.id, it.at, if (it.kind == HistoryEntry.MINE) "you" else "agent", it.level, it.title, it.body)

@@ -23,13 +23,14 @@ data class HistoryEntry(
     /** Where to answer it: the sender's machine and terminal (docs/call.md). */
     val machine: String = "",
     val pane: String = "",
+    val reply: String = "",
     /** [MSG] from the session, [MINE] his answer, [CALL] a call in the log. */
     val kind: String = MSG,
 ) {
     /** Who it is from, as a conversation is named. */
     val sender: String get() = from.ifBlank { "termulaa" }
 
-    val address: Address? get() = if (machine.isEmpty()) null else Address(machine, key, pane)
+    val address: Address? get() = if (machine.isEmpty()) null else Address(machine, key, pane, reply)
 
     companion object {
         const val MSG = "msg"
@@ -46,10 +47,11 @@ data class Conversation(val sender: String, val entries: List<HistoryEntry>) {
 }
 
 /**
- * Who to answer: the agent [id] on [machine] (its label on the server), and
- * the terminal it runs in, "" without one.
+ * Who to answer: the agent [id] on [machine] (its label on the server), the
+ * terminal it runs in, "" without one, and how it wants the answer, "" when it
+ * did not say.
  */
-data class Address(val machine: String, val id: String, val pane: String) {
+data class Address(val machine: String, val id: String, val pane: String, val reply: String = "") {
     /** An agent may notify under another name than before; where it runs does not change. */
     fun same(other: Address): Boolean =
         machine == other.machine && (id.isNotEmpty() && id == other.id || pane.isNotEmpty() && pane == other.pane)

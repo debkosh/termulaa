@@ -14,7 +14,6 @@ import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -90,13 +89,5 @@ class ReplierTest {
 
     @Test fun aMachineThatIsOffIsNamed() {
         assertEquals(Sent("desktop is not connected"), send(Address("desktop", "s1", "%3")))
-    }
-
-    @Test fun itsMachineSaysWhetherItCanBeAnswered() = runBlocking {
-        json("/m1/api/agents/s1", """{"id":"s1","can_reply":true}""")
-        json("/m1/api/agents/s2", """{"id":"s2","can_reply":false}""")
-        assertTrue(replier.canAnswer(Address("laptop", "s1", "")))
-        assertFalse(replier.canAnswer(Address("laptop", "s2", "")))
-        assertFalse(replier.canAnswer(Address("desktop", "s1", "")))
     }
 }

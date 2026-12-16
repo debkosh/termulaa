@@ -54,6 +54,16 @@ class AgentRowsTest {
         assertEquals(Agent.FINISHED, agentRows(emptyList(), listOf(ask.copy(taken = true))).single().agent.state)
     }
 
+    @Test fun aNotificationSaysHowItIsAnsweredBeforeItsMachineIsRead() {
+        val n = sent("n1", 60, "ops", "Merge?", machine = "old-mac", pane = "%4")
+        fun canAnswer(e: HistoryEntry) = agentRows(emptyList(), listOf(e)).single().canAnswer
+        assertTrue(canAnswer(n.copy(reply = Reply.WAIT, pane = "")))
+        assertFalse(canAnswer(n.copy(reply = Reply.WAIT, taken = true)))
+        assertTrue(canAnswer(n.copy(reply = Reply.TERMINAL)))
+        assertFalse(canAnswer(n.copy(reply = Reply.NONE)))
+        assertFalse(canAnswer(n.copy(reply = Reply.LINK)))
+    }
+
     @Test fun anAgentItsMachineNoLongerListsHasEnded() {
         val n = sent("n1", 60, "shop: emails", "Done?", machine = "laptop", key = "s9", pane = "%9")
         assertEquals(listOf("m1/s1"), agentRows(listOf(laptop), listOf(n)).map { it.key })

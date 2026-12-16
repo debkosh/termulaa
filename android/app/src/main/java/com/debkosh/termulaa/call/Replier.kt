@@ -1,5 +1,6 @@
 package com.debkosh.termulaa.call
 
+import com.debkosh.termulaa.data.Agent
 import com.debkosh.termulaa.net.MachinesResult
 import com.debkosh.termulaa.net.MemdClient
 import com.debkosh.termulaa.net.MemdError
@@ -57,9 +58,8 @@ class Replier(private val client: MemdClient) {
         }
     }
 
-    /** Whether an agent's machine can give it an answer now. */
-    suspend fun canAnswer(to: Address): Boolean =
-        lookUp(to.machine)?.let { client.agent(it, to.id).valueOrNull()?.can_reply } == true
+    /** The agent as its machine lists it now; null when it cannot be asked, or keeps no list. */
+    suspend fun agent(to: Address): Agent? = lookUp(to.machine)?.let { client.agent(it, to.id).valueOrNull() }
 
     /** Has [machine] transcribe one recording with Whisper (POST api/transcribe). */
     suspend fun transcribe(machine: String, wav: ByteArray): Result<String> {
