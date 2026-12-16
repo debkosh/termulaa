@@ -107,8 +107,10 @@ here with its passwords, so anyone could sign as termulaa. It stays only to
 sign `signing/lineage`, Android's proof that the private key replaces it: a
 phone with an old release takes the next one as an update and keeps its
 pairing, and after that refuses any APK signed with the old key alone. The
-lineage lets the old key carry the app's data and its own permissions across;
-it can't roll the app back. Android 8, which predates rotation, still sees the
+lineage lets the old key carry the app's data across and nothing else: no
+permissions, no rollback. So 0.13.0 and older can't update to a release signed
+with it (`INSTALL_FAILED_DUPLICATE_PERMISSION`): install any of 0.14.0 to
+0.17.1 first, or uninstall. Android 8, which predates rotation, still sees the
 old key. Apps that trust termulaa by its certificate (other
 apps sharing their logs, [docs/phone-agent.md](../docs/phone-agent.md)) name
 the private key's SHA-256,
