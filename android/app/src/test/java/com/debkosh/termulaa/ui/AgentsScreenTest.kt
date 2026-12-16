@@ -56,6 +56,12 @@ class AgentsScreenTest {
     }
 
     @Test
+    fun hisOwnWordsShowWithoutTheirMark() {
+        list(row(checkout.copy(last = "[phone] Yes")), row(checkout.copy(id = "a2", last = "[call ended] Asha hung up.")))
+        listOf("Yes", "Asha hung up.").forEach { compose.onNodeWithText(it).assertIsDisplayed() }
+    }
+
+    @Test
     fun anOfflineMachinesAgentIsShown() {
         list(row(checkout, off))
         compose.onNodeWithText("Migrate now? · asha-laptop is offline").assertIsDisplayed()

@@ -351,7 +351,7 @@ internal fun threadLines(agent: Agent, calls: List<HistoryEntry>, sent: AgentMes
 }
 
 /** His words without the mark that tells the agent how they came (docs/call.md). */
-private fun asSaid(text: String) = text.removePrefix("[phone] ").removePrefix("[voice] ")
+internal fun asSaid(text: String) = text.replace(Regex("^\\[(phone|voice|call|call ended)] "), "")
 
 internal fun whenText(at: Long, now: Long): String {
     val mins = (now - at) / 60_000

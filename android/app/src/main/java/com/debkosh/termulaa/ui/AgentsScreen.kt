@@ -93,9 +93,9 @@ private fun Row(row: AgentRow, nowMillis: Long, onOpen: () -> Unit) {
     }
 }
 
-/** The line under an agent's name: what it said last. */
+/** The line under an agent's name: what was said last. */
 internal fun summary(row: AgentRow): String =
-    if (row.offline) "${row.agent.last} · ${row.on} is offline" else row.agent.last
+    asSaid(row.agent.last) + if (row.offline) " · ${row.on} is offline" else ""
 
 internal fun stateColor(agent: Agent): Color = when {
     agent.state != Agent.NEEDS -> Palette.Dim
