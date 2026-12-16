@@ -26,7 +26,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Foreground (dataSync) live-watch service: runs the same check as the
- * periodic worker every 45 s while the Machines-screen toggle is on.
+ * periodic worker every 45 s while Live watch is on in Settings.
  * Survives app swipe-away (START_STICKY); stops itself once zero machines
  * have been online for 30 consecutive minutes.
  */

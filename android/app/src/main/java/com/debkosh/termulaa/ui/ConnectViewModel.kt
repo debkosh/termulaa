@@ -89,6 +89,7 @@ class ConnectViewModel(private val graph: AppGraph) : ViewModel() {
                     val previousPersisted = graph.store.serverUrlNow()
                     if (previousPersisted != null && previousPersisted != base) {
                         graph.store.clearAll()
+                        graph.agents.clear()
                     }
                     graph.store.setServerUrl(base)
                     // Its channel went with the pairing before this one.

@@ -5,15 +5,20 @@ import com.debkosh.termulaa.net.MemdClient
 import com.debkosh.termulaa.net.MemdError
 import com.debkosh.termulaa.net.Outcome
 import com.debkosh.termulaa.store.AppStore
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 
 /**
  * Merges the live /rc/api/agents list with the locally-remembered machine
- * table for the Machines screen, and keeps the remembered table fresh.
+ * table for the Terminals tab, and keeps the remembered table fresh.
  * Foreground refreshes never notify — the user is looking at the screen.
  */
 class MachinesRepository(
     private val client: MemdClient,
     private val store: AppStore,
+    private val agents: AgentsRepository,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
 
@@ -30,6 +35,7 @@ class MachinesRepository(
     suspend fun cachedRows(): List<MachineRow> =
         mergeForUi(store.machinesNow(), connected = null, tabsById = emptyMap(), seenWatermarks = store.seenNow())
 
+    /** Reads the machines, and the terminals and agents on each. */
     suspend fun refresh(): Snapshot {
         val machines: List<Machine> = when (val out = client.machines()) {
             is Outcome.Ok -> when (val r = out.value) {
@@ -37,21 +43,26 @@ class MachinesRepository(
                 is MachinesResult.ViewHostMode ->
                     return Snapshot(cachedRows(), FetchState.VIEW_HOST, viewHost = r.viewHost)
             }
-            is Outcome.Err -> return when (out.error) {
-                is MemdError.SignedOut -> Snapshot(cachedRows(), FetchState.SIGNED_OUT)
-                is MemdError.NotJson -> disambiguateNotJson()
-                else -> Snapshot(cachedRows(), FetchState.NETWORK_ERROR)
+            is Outcome.Err -> {
+                agents.unreachable()
+                return when (out.error) {
+                    is MemdError.SignedOut -> Snapshot(cachedRows(), FetchState.SIGNED_OUT)
+                    is MemdError.NotJson -> disambiguateNotJson()
+                    else -> Snapshot(cachedRows(), FetchState.NETWORK_ERROR)
+                }
             }
         }
 
-        // Tabs for every online machine (meta line + unseen pill).
-        val tabsById = HashMap<String, TabsOutcome>()
-        for (machine in machines) {
-            val url = machine.url ?: continue
-            tabsById[machine.id] = when (val t = client.tabs(url)) {
-                is Outcome.Ok -> TabsOutcome.Got(t.value)
-                is Outcome.Err -> TabsOutcome.Unavailable
-            }
+        val tabsById = coroutineScope {
+            launch { agents.refresh(machines) }
+            machines.filter { it.url != null }.map { m ->
+                async {
+                    m.id to when (val t = client.tabs(m.url!!)) {
+                        is Outcome.Ok -> TabsOutcome.Got(t.value)
+                        is Outcome.Err -> TabsOutcome.Unavailable
+                    }
+                }
+            }.awaitAll().toMap()
         }
 
         val remembered = store.machinesNow()

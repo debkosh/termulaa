@@ -11,20 +11,16 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-class MachinesViewModel(private val graph: AppGraph) : ViewModel() {
+/** The machines, what runs on each, and the server's state, for the Agents and Terminals tabs. */
+class HomeViewModel(private val graph: AppGraph) : ViewModel() {
 
-    private val _state = MutableStateFlow(MachinesUiState(loading = true))
-    val state: StateFlow<MachinesUiState> = _state
+    private val _state = MutableStateFlow(HomeUiState(loading = true))
+    val state: StateFlow<HomeUiState> = _state
 
     private var pollJob: Job? = null
     private var lastGoodFetchMillis: Long? = null
 
     init {
-        viewModelScope.launch {
-            graph.store.watchEnabled.collect { on ->
-                _state.value = _state.value.copy(watchOn = on)
-            }
-        }
         // Show the remembered table instantly while the first fetch runs.
         viewModelScope.launch {
             val cached = graph.repository.cachedRows()
@@ -59,12 +55,12 @@ class MachinesViewModel(private val graph: AppGraph) : ViewModel() {
         val snap = graph.repository.refresh()
         val banner = when (snap.state) {
             MachinesRepository.FetchState.OK -> null
-            MachinesRepository.FetchState.SIGNED_OUT -> MachinesBanner.SignedOut
-            MachinesRepository.FetchState.RC_DISABLED -> MachinesBanner.RcDisabled
+            MachinesRepository.FetchState.SIGNED_OUT -> HomeBanner.SignedOut
+            MachinesRepository.FetchState.RC_DISABLED -> HomeBanner.RcDisabled
             MachinesRepository.FetchState.VIEW_HOST ->
-                MachinesBanner.ViewHost(snap.viewHost ?: "")
+                HomeBanner.ViewHost(snap.viewHost ?: "")
             MachinesRepository.FetchState.NETWORK_ERROR ->
-                MachinesBanner.NetworkError(lastGoodFetchMillis)
+                HomeBanner.NetworkError(lastGoodFetchMillis)
         }
         if (snap.state == MachinesRepository.FetchState.OK) {
             lastGoodFetchMillis = snap.fetchedAtMillis
@@ -96,12 +92,9 @@ class MachinesViewModel(private val graph: AppGraph) : ViewModel() {
     fun forget(machineId: String) {
         viewModelScope.launch {
             graph.store.forgetMachine(machineId)
+            graph.agents.forget(machineId)
             graph.notifier.cancelMachine(machineId)
             refreshInternal(pull = false)
         }
-    }
-
-    fun setWatchEnabled(on: Boolean) {
-        viewModelScope.launch { graph.store.setWatchEnabled(on) }
     }
 }

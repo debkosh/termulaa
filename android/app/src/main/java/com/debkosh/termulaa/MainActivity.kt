@@ -1,5 +1,6 @@
 package com.debkosh.termulaa
 
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -16,6 +17,9 @@ class MainActivity : ComponentActivity() {
 
     /** Machine id from a tapped notification, consumed by the nav host. */
     private var pendingMachineId by mutableStateOf<String?>(null)
+
+    /** The sender of a tapped notification, whose agent is to be opened. */
+    private var pendingAgent by mutableStateOf<String?>(null)
 
     /** termulaa://pair deep-link URI, consumed by the Connect screen. */
     private var pendingPairUri by mutableStateOf<String?>(null)
@@ -34,6 +38,7 @@ class MainActivity : ComponentActivity() {
         val replayed = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         if (!replayed) {
             pendingMachineId = extractMachineId(intent)
+            pendingAgent = extractAgent(intent)
             // The launcher replays it too, without saying so; a used code is known by its link.
             pendingPairUri = extractPairUri(intent)?.takeIf { it != runBlocking { graph.store.usedPairLinkNow() } }
         }
@@ -57,6 +62,8 @@ class MainActivity : ComponentActivity() {
                     versionName = versionName,
                     pendingMachineId = pendingMachineId,
                     onDeepLinkConsumed = { pendingMachineId = null },
+                    pendingAgent = pendingAgent,
+                    onAgentConsumed = { pendingAgent = null },
                     pendingPairUri = pendingPairUri,
                     onPairLinkConsumed = { pendingPairUri = null },
                 )
@@ -68,8 +75,12 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         // singleTask: a notification tap or pairing link while running lands here.
         extractMachineId(intent)?.let { pendingMachineId = it }
+        extractAgent(intent)?.let { pendingAgent = it }
         extractPairUri(intent)?.let { pendingPairUri = it }
     }
+
+    private fun extractAgent(intent: Intent?): String? =
+        if (intent?.action == ACTION_OPEN_AGENT) intent.getStringExtra(EXTRA_SENDER) else null
 
     private fun extractMachineId(intent: Intent?): String? {
         if (intent?.action != ACTION_OPEN_MACHINE) return null
@@ -90,5 +101,11 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val ACTION_OPEN_MACHINE = "com.debkosh.termulaa.OPEN_MACHINE"
         const val EXTRA_MACHINE_ID = "machine_id"
+        private const val ACTION_OPEN_AGENT = "com.debkosh.termulaa.OPEN_AGENT"
+        private const val EXTRA_SENDER = "sender"
+
+        /** Opens the agent whose notifications come from [sender]. */
+        fun openAgent(context: Context, sender: String): Intent =
+            Intent(context, MainActivity::class.java).setAction(ACTION_OPEN_AGENT).putExtra(EXTRA_SENDER, sender)
     }
 }

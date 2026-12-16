@@ -10,18 +10,17 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import android.speech.tts.TextToSpeech
+import android.speech.tts.Voice
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.border
-import android.speech.tts.TextToSpeech
-import android.speech.tts.Voice
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -33,7 +32,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -51,11 +49,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.debkosh.termulaa.AppGraph
-import com.debkosh.termulaa.data.Machine
-import com.debkosh.termulaa.data.HooksInfo
-import com.debkosh.termulaa.net.MachinesResult
-import com.debkosh.termulaa.net.MemdError
-import com.debkosh.termulaa.net.Outcome
 import com.debkosh.termulaa.push.PushCrypto
 import com.debkosh.termulaa.push.PushMessage
 import com.debkosh.termulaa.push.PushService
@@ -63,10 +56,10 @@ import com.debkosh.termulaa.push.PushStore
 import com.debkosh.termulaa.push.PushWorker
 import com.debkosh.termulaa.push.Speaker
 import com.debkosh.termulaa.push.Wire
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.Locale
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -96,11 +89,11 @@ private fun PushSettingsBody(refresh: () -> Unit, askNotifications: () -> Unit) 
     val state by PushService.state.collectAsState()
     var testResult by remember { mutableStateOf<String?>(null) }
 
-    SectionLabel("Session notifications")
+    SectionLabel("From your agents")
 
     if (!store.isSetUp || !store.enabled) {
         Text(
-            "Get a notification when a terminal session finishes, needs your decision or is " +
+            "Get a notification when an agent finishes, needs your decision or is " +
                 "blocked. It is spoken too when earphones are in. Messages are encrypted to a key " +
                 "only this phone holds.",
             color = Palette.Dim, style = MaterialTheme.typography.bodySmall,
@@ -138,7 +131,10 @@ private fun PushSettingsBody(refresh: () -> Unit, askNotifications: () -> Unit) 
 
     ServerAddress(store.endpoint!!, refresh)
 
-    if (store.onOwnServer) Machines() else SetupLine(store.setupLine!!)
+    if (store.onOwnServer) {
+        Text("Your machines find this phone by themselves.", color = Palette.Text,
+            style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
+    } else SetupLine(store.setupLine!!)
     TextButton(onClick = {
         testResult = "Sending…"
         scope.launch {
@@ -204,71 +200,6 @@ private fun SetupLine(line: String) {
         cm.setPrimaryClip(ClipData.newPlainText("termulaa notify setup", command))
         copied = true
     }) { Text(if (copied) "Copied" else "Copy", color = Palette.Green) }
-}
-
-/** The connected machines, and whether Claude Code on each tells this phone. */
-@Composable
-private fun Machines() {
-    val client = AppGraph.get(LocalContext.current).client
-    val scope = rememberCoroutineScope()
-    var machines by remember { mutableStateOf<List<Pair<Machine, HooksInfo?>>?>(null) }
-    var asking by remember { mutableStateOf<Machine?>(null) }
-    var problem by remember { mutableStateOf<String?>(null) }
-    suspend fun load() {
-        val connected = (client.machines().valueOrNull() as? MachinesResult.Connected)?.machines.orEmpty()
-        machines = connected.map { it to client.hooks(it.url.orEmpty()).valueOrNull() }
-    }
-    LaunchedEffect(Unit) { load() }
-
-    Text("Your machines find this phone by themselves.", color = Palette.Text,
-        style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
-    if (machines?.isEmpty() == true) {
-        Text("None is connected now.", color = Palette.Dim, style = MaterialTheme.typography.bodySmall)
-    }
-    machines?.forEach { (machine, hooks) ->
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
-            Column(Modifier.weight(1f)) {
-                Text(machine.label, color = Palette.Text, style = MaterialTheme.typography.bodyMedium)
-                Text(
-                    when {
-                        hooks == null -> "Update termulaa there to set it up from here"
-                        hooks.installed -> "Claude Code tells you when it needs you"
-                        hooks.claude -> "Claude Code does not tell you yet"
-                        else -> "No Claude Code there; termulaa notify works"
-                    },
-                    color = Palette.Dim, style = MaterialTheme.typography.bodySmall,
-                )
-            }
-            if (hooks != null && hooks.claude && !hooks.installed) {
-                TextButton(onClick = { asking = machine }) { Text("Set up", color = Palette.Green) }
-            }
-        }
-    }
-    problem?.let { Text(it, color = Palette.Amber, style = MaterialTheme.typography.bodySmall) }
-    asking?.let { machine ->
-        AlertDialog(
-            onDismissRequest = { asking = null },
-            title = { Text("Set up ${machine.label}?") },
-            text = {
-                Text("This adds hooks to Claude Code's settings there. When a session finishes or needs you, and " +
-                    "nobody answers at the computer for three minutes, this phone is told. Sessions may also run " +
-                    "termulaa notify without asking. To undo it, run termulaa notify uninstall there.")
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    asking = null
-                    scope.launch {
-                        problem = when (val out = client.installHooks(machine.url.orEmpty())) {
-                            is Outcome.Ok -> null
-                            is Outcome.Err -> (out.error as? MemdError.Said)?.reason ?: "Could not reach ${machine.label}."
-                        }
-                        load()
-                    }
-                }) { Text("Set up", color = Palette.Green) }
-            },
-            dismissButton = { TextButton(onClick = { asking = null }) { Text("Cancel", color = Palette.Dim) } },
-        )
-    }
 }
 
 /** Voice, speed, volume and music behaviour, with a sample to hear the result. */
@@ -358,7 +289,7 @@ private fun voiceChanged(context: Context) {
 }
 
 @Composable
-private fun ToggleRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun ToggleRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
         Column(Modifier.weight(1f)) {
             Text(title, color = Palette.Text, style = MaterialTheme.typography.bodyMedium)
@@ -434,7 +365,7 @@ private fun ServerAddress(endpoint: String, refresh: () -> Unit) {
         modifier = Modifier.fillMaxWidth(),
     )
     Text(
-        "Or paste a channel's address from a server's Phone page. Each computer then needs " +
+        "Or paste a channel's address from a server's Settings page. Each computer then needs " +
             "the setup command below run again.",
         color = error?.let { Palette.Amber } ?: Palette.Dim, style = MaterialTheme.typography.bodySmall,
     )
@@ -509,7 +440,7 @@ private fun PopupSettings(refresh: () -> Unit) {
         TextButton(onClick = {
             graph.popup.show(PushMessage(level = "decision", from = "[sample] popup",
                 title = "This is how a message looks over your apps.",
-                body = "Tap opens the session. Swipe sideways to dismiss."))
+                body = "Tap opens the agent. Swipe sideways to dismiss."))
         }, enabled = allowed) { Text("Show a sample", color = if (allowed) Palette.Green else Palette.Dim) }
     }
 }

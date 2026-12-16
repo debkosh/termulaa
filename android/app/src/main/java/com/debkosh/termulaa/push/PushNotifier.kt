@@ -8,7 +8,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
@@ -97,7 +96,7 @@ class PushNotifier(
             .setGroup(GROUP)
             .setCategory(if (m.level == "info") Notification.CATEGORY_STATUS else Notification.CATEGORY_REMINDER)
             .setPriority(if (m.level == "info") NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_HIGH)
-            .setContentIntent(tapIntent(m))
+            .setContentIntent(tapIntent(m, from))
             .setAutoCancel(true)
             .setSilent(silent)
             .addAction(0, "Speak this", speakIntent(m.key ?: from, Speaker.line(from, title, m.body, withBody = true)))
@@ -130,7 +129,7 @@ class PushNotifier(
                     .setLongLived(true)
                     .setPerson(person)
                     .setIcon(IconCompat.createWithBitmap(Avatar.bitmap(sender, 128)))
-                    .setIntent(Intent(context, MainActivity::class.java).setAction(Intent.ACTION_VIEW))
+                    .setIntent(MainActivity.openAgent(context, sender))
                     .build(),
             )
         } catch (_: Exception) {
@@ -184,19 +183,12 @@ class PushNotifier(
         if (canPost()) nm.notify(ID_LISTEN, listening(text))
     }
 
-    /** The link (the session in the Claude app) when there is one, else the app. */
-    private fun tapIntent(m: PushMessage): PendingIntent {
-        val link = m.link?.takeIf { it.startsWith("https://") }
-        val intent = if (link != null) {
-            Intent(Intent.ACTION_VIEW, Uri.parse(link))
-        } else {
-            Intent(context, MainActivity::class.java)
-        }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        return PendingIntent.getActivity(
-            context, (m.key ?: m.from ?: "").hashCode(), intent,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-    }
+    /** Opens the agent in the app, where its link is a button. */
+    private fun tapIntent(m: PushMessage, from: String): PendingIntent = PendingIntent.getActivity(
+        context, (m.key ?: from).hashCode(),
+        MainActivity.openAgent(context, from).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
 
     private fun canPost(): Boolean {
         if (Build.VERSION.SDK_INT < 33) return true

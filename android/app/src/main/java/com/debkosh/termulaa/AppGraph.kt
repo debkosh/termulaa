@@ -2,6 +2,7 @@ package com.debkosh.termulaa
 
 import android.content.Context
 import android.webkit.CookieManager
+import com.debkosh.termulaa.data.AgentsRepository
 import com.debkosh.termulaa.data.MachinesRepository
 import com.debkosh.termulaa.net.EncryptedSecretStore
 import com.debkosh.termulaa.net.MemdClient
@@ -106,7 +107,9 @@ class AppGraph private constructor(private val context: Context) {
 
     val notifier: AndroidNotifier by lazy { AndroidNotifier(context) }
 
-    val repository by lazy { MachinesRepository(client, store) }
+    val agents by lazy { AgentsRepository(client, java.io.File(context.noBackupFilesDir, "agents.json")) }
+
+    val repository by lazy { MachinesRepository(client, store, agents) }
 
     val checkRunner by lazy { CheckRunner(client, store, notifier) }
 

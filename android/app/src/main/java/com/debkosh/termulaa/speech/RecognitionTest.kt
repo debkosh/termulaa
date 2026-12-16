@@ -15,7 +15,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * The Calls tab's "Test recognition": hears one sentence and shows what each
+ * Settings > Calls, "Test recognition": hears one sentence and shows what each
  * engine made of it. Android's recognizers record for themselves, so with one
  * of those chosen only it is tried; otherwise the sentence is recorded once
  * and given to every recording engine that is ready. Main thread.

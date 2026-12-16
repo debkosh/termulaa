@@ -37,9 +37,18 @@ class OwnServerTest {
     }
 
     @Test
-    fun `only a message that says where it runs can be answered`() {
-        assertNull(PushMessage(machine = "mac").answerTo)
-        assertNull(PushMessage(machine = "mac", pane = "").answerTo)
-        assertEquals(Address("mac", "abc123"), PushMessage(machine = "mac", pane = "abc123").answerTo)
+    fun `a message is answered at its agent, with or without a terminal`() {
+        assertNull(PushMessage(key = "s1").answerTo)
+        assertEquals(Address("mac", "s1", ""), PushMessage(machine = "mac", key = "s1").answerTo)
+        assertEquals(Address("mac", "s1", "%3"), PushMessage(machine = "mac", key = "s1", pane = "%3").answerTo)
+    }
+
+    @Test
+    fun `an agent is the same by its id or its terminal`() {
+        val rang = Address("mac", "s1", "%3")
+        assertTrue(rang.same(Address("mac", "s1", "")))
+        assertTrue(rang.same(Address("mac", "another name", "%3")))
+        assertFalse(rang.same(Address("linux", "s1", "%3")))
+        assertFalse(Address("mac", "s1", "").same(Address("mac", "s2", "")))
     }
 }

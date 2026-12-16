@@ -146,13 +146,14 @@ fun computeCheck(input: CheckInput): CheckResult {
     return CheckResult(newRemembered.values.toList(), unseen, offline, newLastNotified)
 }
 
-/** Row model the Machines screen renders. */
+/** One machine on the Terminals tab. */
 data class MachineRow(
     val id: String,
     val label: String,
     val online: Boolean,
     val machineUrl: String?,
-    val tabCount: Int?,
+    /** The terminals open on it; null when they could not be read. */
+    val tabs: List<TabInfo>?,
     val lastOutput: Long?,
     val outputUnknown: Boolean,
     val unseen: Boolean,
@@ -188,7 +189,7 @@ fun mergeForUi(
                     label = machine.label,
                     online = true,
                     machineUrl = machine.url,
-                    tabCount = tabs?.size,
+                    tabs = tabs,
                     lastOutput = lastOutput,
                     outputUnknown = unknown,
                     unseen = !unknown && lastOutput != null && lastOutput > watermark,
@@ -208,7 +209,7 @@ fun mergeForUi(
                 label = m.label,
                 online = false,
                 machineUrl = null,
-                tabCount = null,
+                tabs = null,
                 lastOutput = m.lastKnownOutput,
                 outputUnknown = m.outputUnknown,
                 unseen = !m.outputUnknown && m.lastKnownOutput != null && m.lastKnownOutput > watermark,

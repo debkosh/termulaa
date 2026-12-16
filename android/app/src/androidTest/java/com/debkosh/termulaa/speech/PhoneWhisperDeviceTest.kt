@@ -7,7 +7,7 @@ import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.debkosh.termulaa.AppGraph
-import com.debkosh.termulaa.ui.CallsTab
+import com.debkosh.termulaa.ui.CallSettings
 import com.debkosh.termulaa.ui.TermulaaTheme
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -54,7 +54,7 @@ class PhoneWhisperDeviceTest {
     @Test
     fun recognitionCard() {
         graph.pushStore.recognition = Recognition.WHISPER_PHONE
-        rule.setContent { TermulaaTheme { CallsTab(System.currentTimeMillis()) {} } }
+        rule.setContent { TermulaaTheme { CallSettings() } }
         rule.onNodeWithTag("recognition-WHISPER_PHONE").performClick()
         rule.waitForIdle()
         Thread.sleep(800)

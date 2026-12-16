@@ -28,9 +28,9 @@ data class PushMessage(
     val machine: String? = null,
     val pane: String? = null,
 ) {
-    /** Null when the sender did not say where it runs: it cannot be answered. */
+    /** Null when it does not say which machine it is on: it cannot be answered. */
     val answerTo: Address?
-        get() = if (machine.isNullOrEmpty() || pane.isNullOrEmpty()) null else Address(machine, pane)
+        get() = if (machine.isNullOrEmpty()) null else Address(machine, key.orEmpty(), pane.orEmpty())
 }
 
 /** One line of ntfy's subscribe stream (WebSocket frame or JSON poll line). */
