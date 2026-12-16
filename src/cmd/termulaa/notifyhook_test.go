@@ -125,7 +125,7 @@ func TestHookTellsThePhoneUnlessAnsweredHere(t *testing.T) {
 		t.Helper()
 		started = waiting{}
 		in := fmt.Sprintf(`{"hook_event_name":%q,"session_id":"s-1","transcript_path":%q%s}`, event, transcript, rest)
-		if code := runNotifyHook(strings.NewReader(in), &errb); code != 0 {
+		if code := runNotifyHook(strings.NewReader(in), io.Discard, &errb); code != 0 {
 			t.Fatalf("%s: exit %d: %s", event, code, errb.String())
 		}
 	}
@@ -201,7 +201,7 @@ func TestHooksLeaveTheRestOfTheSettings(t *testing.T) {
   "apple": 1
 }
 `
-	const command = "'/opt/termulaa' notify hook"
+	const command = "'/opt/termulaa'"
 	on, err := withHooks([]byte(mine), command)
 	if err != nil {
 		t.Fatal(err)
@@ -216,7 +216,7 @@ func TestHooksLeaveTheRestOfTheSettings(t *testing.T) {
 	if err := json.Unmarshal(on, &s); err != nil {
 		t.Fatal(err)
 	}
-	if len(s.Hooks) != 4 || len(s.Hooks["Stop"]) != 2 || s.Hooks["Stop"][1].Hooks[0].Command != command || s.Hooks["Notification"][0].Matcher == "" ||
+	if len(s.Hooks) != 5 || len(s.Hooks["Stop"]) != 3 || s.Hooks["Stop"][1].Hooks[0].Command != command+" notify hook" || s.Hooks["Notification"][0].Matcher == "" ||
 		len(s.Permissions.Allow) != 1 || len(s.Permissions.Deny) != 1 {
 		t.Fatalf("settings:\n%s", on)
 	}
@@ -243,13 +243,40 @@ func TestInstallAsksFirst(t *testing.T) {
 	if err := os.Mkdir(filepath.Dir(claudeSettingsPath()), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if runNotifyInstall(nil, strings.NewReader("\n"), &out, &errb); hooksInstalled() {
+	installed := func() bool { had, _ := hooksInstalled(); return had }
+	if runNotifyInstall(nil, strings.NewReader("\n"), &out, &errb); installed() {
 		t.Fatal("installed without a yes")
 	}
-	if code := runNotifyInstall(nil, strings.NewReader("y\n"), &out, &errb); code != 0 || !hooksInstalled() {
+	if code := runNotifyInstall(nil, strings.NewReader("y\n"), &out, &errb); code != 0 || !installed() {
 		t.Fatalf("exit %d: %s", code, errb.String())
 	}
-	if code := runNotifyUninstall(&out, &errb); code != 0 || hooksInstalled() {
+	if code := runNotifyUninstall(&out, &errb); code != 0 || installed() {
 		t.Fatalf("uninstall: exit %d: %s", code, errb.String())
+	}
+}
+
+// TestInstallBringsOlderHooksUpToDate: the hooks of 0.16 stay whole until
+// install is run again, which does not ask again.
+func TestInstallBringsOlderHooksUpToDate(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	if err := os.Mkdir(filepath.Dir(claudeSettingsPath()), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	const older = `{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"/opt/termulaa notify hook","timeout":20}]}]}}`
+	if err := os.WriteFile(claudeSettingsPath(), []byte(older), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if had, current := hooksInstalled(); !had || current {
+		t.Fatalf("older hooks: installed %v, current %v", had, current)
+	}
+	var out, errb bytes.Buffer
+	if code := runNotifyInstall(nil, strings.NewReader(""), &out, &errb); code != 0 || !strings.Contains(out.String(), "up to date") {
+		t.Fatalf("exit %d: %s%s", code, out.String(), errb.String())
+	}
+	if _, current := hooksInstalled(); !current {
+		t.Fatal("still the older hooks")
+	}
+	if data, _ := os.ReadFile(claudeSettingsPath()); strings.Contains(string(data), "/opt/termulaa") {
+		t.Fatalf("the older one is still there:\n%s", data)
 	}
 }

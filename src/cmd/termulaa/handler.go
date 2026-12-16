@@ -254,10 +254,14 @@ func registerRoutes(mux *http.ServeMux, mgr *SessionManager, cfg *FullConfig) {
 	mux.HandleFunc("POST /api/type", func(w http.ResponseWriter, r *http.Request) { handleType(w, r, mgr) })
 	mux.HandleFunc("POST /api/transcribe", handleTranscribe)
 
-	// REST API — the hooks that tell the phone (notifyhook.go), for the app to
-	// see and to add when asked
+	// REST API — the agents on this machine (docs/agents.md)
+	registerAgentRoutes(mux, mgr)
+
+	// REST API — Claude Code's hooks (notifyhook.go), for the app to see and to
+	// add, or bring up to date, when asked
 	mux.HandleFunc("GET /api/notify/hooks", func(w http.ResponseWriter, r *http.Request) {
-		jsonResponse(w, map[string]bool{"claude": hasClaude(), "installed": hooksInstalled()})
+		_, current := hooksInstalled()
+		jsonResponse(w, map[string]bool{"claude": hasClaude(), "installed": current})
 	})
 	mux.HandleFunc("POST /api/notify/hooks", func(w http.ResponseWriter, r *http.Request) {
 		if !hasClaude() {

@@ -257,7 +257,9 @@ func runNotify(args []string, stdout, stderr io.Writer) int {
 		case "uninstall":
 			return runNotifyUninstall(stdout, stderr)
 		case "hook":
-			return runNotifyHook(os.Stdin, stderr)
+			return runNotifyHook(os.Stdin, stdout, stderr)
+		case "listen":
+			return runNotifyListen(os.Stdin, stderr)
 		case "wait":
 			if len(args) == 3 {
 				return runNotifyWait(args[1], args[2], hookDelay, stderr)
@@ -305,6 +307,9 @@ func runNotify(args []string, stdout, stderr io.Writer) int {
 			m.From = defaultFrom()
 		}
 		if m.Key == "" {
+			m.Key = os.Getenv("CLAUDE_CODE_SESSION_ID") // a session is one agent, whoever tells of it
+		}
+		if m.Key == "" {
 			m.Key = m.From
 		}
 		m.Machine = machineLabel()
@@ -314,10 +319,53 @@ func runNotify(args []string, stdout, stderr io.Writer) int {
 		return exitUsage
 	}
 
+	if err := m.tellAgents(*body, *from != ""); err != nil {
+		fmt.Fprintln(stderr, "termulaa:", err) // the phone is told all the same
+	}
 	if err := sendNotify(m); err != nil {
 		return fail(stderr, err)
 	}
 	return 0
+}
+
+// tellAgents puts a notification in the list of agents (docs/agents.md), with
+// its body in full. named says whether the caller chose the name.
+func (m notifyMessage) tellAgents(body string, named bool) error {
+	if m.Cancel != "" {
+		if _, ok := loadAgent(agentPath(m.Cancel)); !ok {
+			return nil
+		}
+		return changeAgent(m.Cancel, func(a *agentFile) bool {
+			if a.State != needsYou || a.Dialog != nil {
+				return false
+			}
+			a.State = finished
+			return true
+		})
+	}
+	return changeAgent(m.Key, func(a *agentFile) bool {
+		if named || a.Name == "" {
+			a.Name, a.Named = m.From, named
+		}
+		if a.Folder == "" {
+			a.Folder, _ = os.Getwd()
+		}
+		if os.Getenv("CLAUDE_CODE_SESSION_ID") == m.Key {
+			a.Agent = "Claude Code"
+		}
+		if m.Link != "" {
+			a.Link = m.Link
+		}
+		if m.Pane != "" {
+			a.Pane = m.Pane
+		}
+		state := needsYou
+		if m.Level == "info" {
+			state = finished
+		}
+		a.say(state, agentMessage{Who: "agent", Level: m.Level, Title: m.Title, Body: strings.TrimSpace(body)})
+		return true
+	})
 }
 
 func runNotifySetup(args []string, stdout, stderr io.Writer) int {

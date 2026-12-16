@@ -122,7 +122,8 @@ const helpNotify = `usage: termulaa notify <info|decision|blocker> "<title>" [-b
        termulaa notify install [-yes] | uninstall
        termulaa notify setup "<line>"
 
-Sends a notification to the termulaa phone app. The message is encrypted
+Sends a notification to the termulaa phone app, and shows it on this machine's
+list of agents (docs/agents.md). To the phone it is encrypted
 to the app's own age key and posted to its channel, so the server sees only
 ciphertext. It goes to every phone of this machine's owner that has
 notifications on: the server this machine is paired with knows them, so there
@@ -136,15 +137,17 @@ with earphones in, speaks "<from>: <title>".
 The title is one line of at most 200 characters, written to be heard; a
 longer one is refused (exit 2), never cut, since it is spoken whole. -from
 defaults to the tmux window's name if it was given one, else the folder a
-Claude Code session works in, else the host name; -key defaults to
--from, and a newer notification with the same key replaces the older one.
+Claude Code session works in, else the host name; -key defaults to the
+Claude Code session it is run in, else to -from, and a newer notification with
+the same key replaces the older one.
 -cancel removes the notification with that key. -link opens on a tap.
 
 install makes Claude Code do this by itself. It asks, then adds hooks to
-~/.claude/settings.json: when a session finishes, asks something or needs a
-permission, and is not answered here within three minutes, the phone is told,
-and the next prompt takes that back. An answer typed or spoken on the phone
-reaches a session in tmux or in a termulaa tab. uninstall takes the hooks out.
+~/.claude/settings.json, or brings older ones up to date. Its sessions then show
+under Agents on your server and phone, where you can reply to them, and allow or
+deny what they ask. When one finishes, asks something or needs a permission, and
+is not answered here within three minutes, the phone is told, and the next
+prompt takes that back. uninstall takes the hooks out.
 
 setup is for a phone that listens on another address, such as an ntfy topic:
 the app shows the line "<endpoint> <age1…>". Once set up, this machine sends
