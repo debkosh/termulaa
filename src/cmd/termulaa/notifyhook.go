@@ -127,7 +127,7 @@ func runNotifyHook(stdin io.Reader, stdout, stderr io.Writer) int {
 	if loadFullConfig().NoPhone {
 		return 0
 	}
-	m.V, m.Key, m.From, m.Machine, m.Pane = 1, in.SessionID, defaultFrom(), machineLabel(), replyPane()
+	m.V, m.Key, m.From, m.Machine, m.Pane = 1, in.SessionID, defaultFrom(), machineLabel(), plainPane(replyPane())
 	w := waiting{Message: m, Transcript: in.Transcript, Waiter: generateID()}
 	if fi, err := os.Stat(in.Transcript); err == nil {
 		w.Size = fi.Size()

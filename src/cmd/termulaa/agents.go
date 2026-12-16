@@ -67,6 +67,8 @@ type agentFile struct {
 	agentView
 	Named bool `json:"named,omitempty"` // whoever ran `termulaa notify` gave the name
 	PID   int  `json:"pid,omitempty"`   // the agent's process, if known
+	// Socket is the tmux server its Pane is on: another server has a %0 too.
+	Socket string `json:"socket,omitempty"`
 
 	Dialog *agentDialog `json:"dialog,omitempty"`
 	// Transcript is where Claude Code writes the session down.

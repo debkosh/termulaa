@@ -19,25 +19,23 @@ const (
 )
 
 // paneOpen says whether a tmux pane or a termulaa session is there to type into.
-// It asks tmux once, however many agents there are.
-func paneOpen(mgr *SessionManager) func(pane string) bool {
-	var panes []string
-	asked := false
-	return func(pane string) bool {
+// It asks each tmux server once, however many agents there are.
+func paneOpen(mgr *SessionManager) func(pane, socket string) bool {
+	panes := map[string][]string{}
+	return func(pane, socket string) bool {
 		if !panePattern.MatchString(pane) {
 			s := mgr.GetSession(pane)
 			return s != nil && s.IsAlive()
 		}
-		if !asked {
-			asked = true
-			out, _ := exec.Command(tmuxPath(), "list-panes", "-a", "-F", "#{pane_id}").Output()
-			panes = strings.Fields(string(out))
+		if _, asked := panes[socket]; !asked {
+			out, _ := exec.Command(tmuxPath(), "-S", socket, "list-panes", "-a", "-F", "#{pane_id}").Output()
+			panes[socket] = strings.Fields(string(out))
 		}
-		return slices.Contains(panes, pane)
+		return slices.Contains(panes[socket], pane)
 	}
 }
 
-func (a *agentFile) reach(open func(pane string) bool) agentReach {
+func (a *agentFile) reach(open func(pane, socket string) bool) agentReach {
 	switch {
 	case !alive(a.PID):
 		return byNone
@@ -45,7 +43,7 @@ func (a *agentFile) reach(open func(pane string) bool) agentReach {
 		return byAsk
 	case a.Dialog != nil:
 		return byNone
-	case a.Pane != "" && open(a.Pane):
+	case a.Pane != "" && open(a.Pane, a.Socket):
 		return byPane
 	case a.listening():
 		return byListen
@@ -54,14 +52,15 @@ func (a *agentFile) reach(open func(pane string) bool) agentReach {
 }
 
 // view is what the API tells, without the messages.
-func (a *agentFile) view(open func(pane string) bool) agentView {
+func (a *agentFile) view(open func(pane, socket string) bool) agentView {
 	v := a.agentView
 	reach := a.reach(open)
 	v.CanReply = reach != byNone
 	if reach != byAsk {
 		v.Ask = nil
 	}
-	if v.Pane != "" && !open(v.Pane) {
+	v.Pane = plainPane(a.Pane, a.Socket)
+	if v.Pane != "" && !open(v.Pane, a.Socket) {
 		v.Pane = ""
 	}
 	v.Messages = nil
@@ -104,7 +103,7 @@ func registerAgentRoutes(mux *http.ServeMux, mgr *SessionManager) {
 			http.Error(w, "text is too long", http.StatusRequestEntityTooLarge)
 			return
 		}
-		pane, open := "", paneOpen(mgr)
+		pane, socket, open := "", "", paneOpen(mgr)
 		answerAgent(w, r, func(a *agentFile) bool {
 			switch a.reach(open) {
 			case byAsk:
@@ -114,7 +113,7 @@ func registerAgentRoutes(mux *http.ServeMux, mgr *SessionManager) {
 				a.keep(text)
 				a.say(working, yours(text))
 			case byPane:
-				pane = a.Pane
+				pane, socket = a.Pane, a.Socket
 				if a.Agent == "" { // Claude Code's own hook tells of a prompt
 					a.say(working, yours(text))
 				}
@@ -126,7 +125,7 @@ func registerAgentRoutes(mux *http.ServeMux, mgr *SessionManager) {
 			if pane == "" {
 				return nil
 			}
-			return typeText(mgr, pane, text)
+			return typeText(mgr, pane, socket, text)
 		})
 	})
 	mux.HandleFunc("POST /api/agents/{id}/answer", func(w http.ResponseWriter, r *http.Request) {

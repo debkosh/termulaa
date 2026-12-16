@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"os/exec"
@@ -20,12 +21,35 @@ import (
 // its pane.
 const sessionEnv = "TERMULAA_SESSION"
 
-// replyPane is where an answer to this process is to be typed, or "".
-func replyPane() string {
+// replyPane is where an answer to this process is to be typed, or "". A tmux
+// pane's id means something only together with its server's socket.
+func replyPane() (pane, socket string) {
 	if p := os.Getenv("TMUX_PANE"); p != "" {
-		return p
+		socket, _, _ = strings.Cut(os.Getenv("TMUX"), ",")
+		return p, socket
 	}
-	return os.Getenv(sessionEnv)
+	return os.Getenv(sessionEnv), ""
+}
+
+// defaultSocket is the tmux server that POST /api/type means.
+func defaultSocket() string {
+	return fmt.Sprintf("/tmp/tmux-%d/default", os.Getuid())
+}
+
+// plainPane is a pane for those who are told no socket, such as the phone: ""
+// when it is on another tmux server, where its id would name a stranger's pane.
+func plainPane(pane, socket string) string {
+	if !panePattern.MatchString(pane) {
+		return pane
+	}
+	its, err := os.Stat(socket)
+	if err != nil {
+		return ""
+	}
+	if def, err := os.Stat(defaultSocket()); err != nil || !os.SameFile(its, def) {
+		return ""
+	}
+	return pane
 }
 
 const typeTextMax = 4000
@@ -45,12 +69,12 @@ func tmuxPath() string {
 }
 
 // typeInto is the tmux call, a variable so tests can watch it.
-var typeInto = func(pane, text string) error {
+var typeInto = func(socket, pane, text string) error {
 	tmux := tmuxPath()
-	if err := exec.Command(tmux, "send-keys", "-t", pane, "-l", text).Run(); err != nil {
+	if err := exec.Command(tmux, "-S", socket, "send-keys", "-t", pane, "-l", text).Run(); err != nil {
 		return err
 	}
-	return exec.Command(tmux, "send-keys", "-t", pane, "Enter").Run()
+	return exec.Command(tmux, "-S", socket, "send-keys", "-t", pane, "Enter").Run()
 }
 
 // enterGap separates the words from Enter: a program that reads both at once
@@ -60,11 +84,11 @@ const enterGap = 100 * time.Millisecond
 var errPaneGone = errors.New("its terminal is gone")
 
 // typeText types a line where an agent runs, and enters it.
-func typeText(mgr *SessionManager, pane, text string) error {
+func typeText(mgr *SessionManager, pane, socket, text string) error {
 	// One line: a newline would enter a half message.
 	text = strings.Join(strings.Fields(text), " ")
 	if panePattern.MatchString(pane) {
-		if typeInto(pane, text) != nil {
+		if typeInto(socket, pane, text) != nil {
 			return errPaneGone
 		}
 		return nil
@@ -92,7 +116,7 @@ func handleType(w http.ResponseWriter, r *http.Request, mgr *SessionManager) {
 	case len(req.Text) > typeTextMax:
 		http.Error(w, "text is too long", http.StatusRequestEntityTooLarge)
 	default:
-		if err := typeText(mgr, req.Pane, req.Text); err != nil {
+		if err := typeText(mgr, req.Pane, defaultSocket(), req.Text); err != nil {
 			http.Error(w, err.Error(), http.StatusNotFound)
 			return
 		}

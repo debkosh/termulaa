@@ -99,7 +99,8 @@ session: replies in speech ──notify (call key)──> phone speaks it, liste
 
 - **Wire.** `termulaa notify` adds `machine` (the agent's label on the
   rendezvous) and `pane` (`$TMUX_PANE`, or `$TERMULAA_SESSION`, the session's
-  id, in a termulaa tab) to each message. `key` is the
+  id, in a termulaa tab) to each message; a pane of another tmux server than
+  the default one is left out, as its id would name a stranger's. `key` is the
   agent's id on that machine. A message without a machine cannot be answered,
   so it never rings and has no reply box.
 - **Answering goes through the agent's machine** ([agents.md](agents.md)):
@@ -110,7 +111,7 @@ session: replies in speech ──notify (call key)──> phone speaks it, liste
   the machine whether it `can_reply` before it rings. `api/type`, below, is
   only for a machine whose termulaa is older and keeps no list of agents.
 - **Agent.** `POST /api/type {"pane":"%12","text":"..."}` types one line into
-  that tmux pane, or the termulaa session with that id, and presses Enter (`src/cmd/termulaa/typein.go`). The phone
+  that pane of the default tmux server, or the termulaa session with that id, and presses Enter (`src/cmd/termulaa/typein.go`). The phone
   reaches it through memd like the terminal API (`MemdClient.typeInto`),
   finding the machine by label among the connected agents (`call/Replier.kt`).
 - **Phone.** `call/Calls.kt` is the call: `Inbox` offers each message to it

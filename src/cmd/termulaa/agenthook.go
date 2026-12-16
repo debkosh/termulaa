@@ -84,7 +84,8 @@ func (in hookInput) describe(a *agentFile) {
 	if !a.Named {
 		a.Name = defaultFrom()
 	}
-	a.Agent, a.Folder, a.Pane, a.Transcript = "Claude Code", in.CWD, replyPane(), in.Transcript
+	a.Agent, a.Folder, a.Transcript = "Claude Code", in.CWD, in.Transcript
+	a.Pane, a.Socket = replyPane()
 	a.PID, _ = strconv.Atoi(os.Getenv("CLAUDE_PID"))
 }
 
@@ -240,7 +241,7 @@ func runNotifyListen(stdin io.Reader, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "termulaa: notify listen is for Claude Code to run, with a hook's JSON on stdin")
 		return exitUsage
 	}
-	if replyPane() != "" || !attended() {
+	if pane, _ := replyPane(); pane != "" || !attended() {
 		return 0
 	}
 	stopped := make(chan os.Signal, 1)

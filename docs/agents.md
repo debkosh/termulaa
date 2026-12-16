@@ -79,7 +79,8 @@ Agent   {"id","name","agent","folder","state","at","last","level","link","can_re
         last:  the newest message's title
         can_reply: whether a reply can reach it now ("Without a terminal", below)
         pane:  the tmux pane or termulaa terminal it runs in; absent without one, and
-               then there is no "Open terminal"
+               then there is no "Open terminal". Absent too for a pane of a tmux
+               server other than the default one ("With a terminal", below)
         ask:   absent, or {"id","title","detail"}   detail is the command or file
 Message {"id","at","who":"agent"|"you","level","title","body"}
 ```
@@ -100,6 +101,22 @@ Message {"id","at","who":"agent"|"you","level","title","body"}
 An ask is answered only while it still stands. Clients always reply and answer
 through these two, never by typing into a pane themselves: the machine knows how
 to reach its agent.
+
+## With a terminal
+
+The words are typed there. A tmux pane's id, such as `%0`, is unique only within
+one tmux server, and a machine can run several (`tmux -L work`). So the machine
+keeps the pane together with its server's socket, the first part of `$TMUX`, and
+gives both to tmux (`tmux -S <socket>`) whenever it looks for the pane or types
+into it. The API and the notifications have no place for the socket, so there
+`pane` is given only for the default server, where `POST /api/type` types.
+
+0.17.0 kept the pane alone and asked the default server. Two agents in the first
+pane of two servers were then both "%0", and a reply to one was typed into the
+other. It was missed because typing into a pane was taken over as it was from
+the notifications, which had only ever met the default server; that ids are per
+server was written down as how it works, not seen as a fault; and every test ran
+one tmux server. `TestReplyFindsItsTmuxServer` runs two with the same pane id.
 
 ## Without a terminal
 

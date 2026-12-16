@@ -313,7 +313,7 @@ func runNotify(args []string, stdout, stderr io.Writer) int {
 			m.Key = m.From
 		}
 		m.Machine = machineLabel()
-		m.Pane = replyPane()
+		m.Pane = plainPane(replyPane())
 	default:
 		fmt.Fprint(stderr, helpFor("notify"))
 		return exitUsage
@@ -356,8 +356,8 @@ func (m notifyMessage) tellAgents(body string, named bool) error {
 		if m.Link != "" {
 			a.Link = m.Link
 		}
-		if m.Pane != "" {
-			a.Pane = m.Pane
+		if pane, socket := replyPane(); pane != "" {
+			a.Pane, a.Socket = pane, socket
 		}
 		state := needsYou
 		if m.Level == "info" {
