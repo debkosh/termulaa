@@ -2,7 +2,6 @@ package com.debkosh.termulaa.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,21 +9,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -33,13 +25,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.debkosh.termulaa.data.Agent
 import com.debkosh.termulaa.data.AgentRow
-import com.debkosh.termulaa.data.Ask
 
 /** The Agents tab: every agent on every machine, those that need an answer first. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -49,8 +39,6 @@ fun AgentsScreen(
     state: HomeUiState,
     onRefresh: () -> Unit = {},
     onOpen: (AgentRow) -> Unit = {},
-    onReply: (AgentRow) -> Unit = {},
-    onAnswer: (AgentRow, Ask, Boolean) -> Unit = { _, _, _ -> },
     onGoConnect: () -> Unit = {},
 ) {
     PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
@@ -61,42 +49,31 @@ fun AgentsScreen(
                     Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("No agents yet", color = Palette.Text, modifier = Modifier.padding(top = 40.dp, bottom = 8.dp))
                         Text(
-                            "An agent shows here once it has something to do on one of your machines. Add a machine " +
+                            "An agent shows here once it has something to tell you. Add a machine " +
                                 "in Terminals, then set up Claude Code for it in Settings > Machines.",
                             color = Palette.Dim, style = MaterialTheme.typography.bodyMedium,
                         )
                     }
                 }
             }
-            listOf(Agent.NEEDS to "Needs you", Agent.WORKING to "Working", Agent.FINISHED to "Finished").forEach { (s, name) ->
-                val group = rows.filter { it.agent.state == s }
+            val (needs, earlier) = rows.partition { it.agent.state == Agent.NEEDS }
+            listOf("Needs you" to needs, "Earlier" to earlier).forEach { (name, group) ->
                 if (group.isEmpty()) return@forEach
-                item(key = "head-$s") {
+                item(key = "head-$name") {
                     Text(name, color = Palette.Dim, style = MaterialTheme.typography.labelLarge,
                         modifier = Modifier.padding(start = 12.dp, top = 18.dp, bottom = 4.dp))
                 }
-                items(group, key = { it.key }) { row ->
-                    Row(row, state.nowMillis, onOpen = { onOpen(row) }, onReply = { onReply(row) },
-                        onAnswer = { ask, allow -> onAnswer(row, ask, allow) })
-                }
+                items(group, key = { it.key }) { row -> Row(row, state.nowMillis) { onOpen(row) } }
             }
         }
     }
 }
 
 @Composable
-private fun Row(
-    row: AgentRow,
-    nowMillis: Long,
-    onOpen: () -> Unit,
-    onReply: () -> Unit,
-    onAnswer: (Ask, Boolean) -> Unit,
-) {
+private fun Row(row: AgentRow, nowMillis: Long, onOpen: () -> Unit) {
     val agent = row.agent
-    val ask = agent.ask.takeIf { row.canAnswer }
     Column(
         Modifier.fillMaxWidth()
-            .then(if (ask != null) Modifier.background(Palette.Surface, RoundedCornerShape(12.dp)) else Modifier)
             .clickable(onClick = onOpen)
             .alpha(if (row.offline) 0.5f else 1f)
             .padding(horizontal = 12.dp, vertical = 10.dp)
@@ -113,50 +90,14 @@ private fun Row(
         }
         Text(summary(row), color = Palette.Dim, style = MaterialTheme.typography.bodyMedium,
             maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
-        if (ask != null) {
-            // What is allowed is seen where Allow is; a long one scrolls.
-            AskDetail(ask, Palette.Bg, Modifier.padding(top = 8.dp).heightIn(max = 160.dp).verticalScroll(rememberScrollState()))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-                AllowDeny { onAnswer(ask, it) }
-                OutlinedButton(onClick = onReply) { Text("Reply", color = Palette.Text) }
-            }
-        }
     }
 }
 
-/** The command or file an agent asks about. */
-@Composable
-fun AskDetail(ask: Ask, background: Color, modifier: Modifier = Modifier) {
-    if (ask.detail.isBlank()) return
-    Text(ask.detail, color = Palette.Text, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall,
-        modifier = Modifier.fillMaxWidth().then(modifier).background(background, RoundedCornerShape(8.dp)).padding(10.dp))
-}
-
-/** Allow and Deny, side by side in the caller's row. */
-@Composable
-fun AllowDeny(onAnswer: (Boolean) -> Unit) {
-    Button(onClick = { onAnswer(true) },
-        colors = ButtonDefaults.buttonColors(containerColor = Palette.Green, contentColor = Palette.Bg)) { Text("Allow") }
-    OutlinedButton(onClick = { onAnswer(false) }) { Text("Deny", color = Palette.Text) }
-}
-
-/** The line under an agent's name: what it asks, else where it works, else what it said last. */
-internal fun summary(row: AgentRow): String {
-    val agent = row.agent
-    val line = when {
-        agent.ask != null -> agent.ask.title
-        agent.state == Agent.WORKING -> place(row)
-        else -> agent.last.ifBlank { place(row) }
-    }
-    return if (row.offline) "$line · ${row.on} is offline" else line
-}
-
-/** "Claude Code on asha-laptop". */
-internal fun place(row: AgentRow): String =
-    listOf(row.agent.agent, row.on).filter { it.isNotEmpty() }.joinToString(" on ")
+/** The line under an agent's name: what it said last. */
+internal fun summary(row: AgentRow): String =
+    if (row.offline) "${row.agent.last} · ${row.on} is offline" else row.agent.last
 
 internal fun stateColor(agent: Agent): Color = when {
-    agent.state == Agent.WORKING -> Palette.Green
     agent.state != Agent.NEEDS -> Palette.Dim
     agent.level == "blocker" -> Palette.Red
     else -> Palette.Amber

@@ -5,7 +5,6 @@ import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -65,7 +64,6 @@ import com.debkosh.termulaa.call.CallActivity
 import com.debkosh.termulaa.data.Agent
 import com.debkosh.termulaa.data.AgentMessage
 import com.debkosh.termulaa.data.AgentRow
-import com.debkosh.termulaa.data.Ask
 import com.debkosh.termulaa.data.agentRow
 import com.debkosh.termulaa.push.HistoryEntry
 import kotlinx.coroutines.delay
@@ -153,13 +151,6 @@ fun AgentScreen(key: String, replying: Boolean, onBack: () -> Unit, onTerminal: 
                 }
             }
         },
-        onAnswer = { ask, allow ->
-            busy = true
-            scope.launch {
-                problem = graph.agents.answer(row, ask, allow)
-                busy = false
-            }
-        },
         onCall = { if (graph.calls.canListen()) call() else askMic.launch(Manifest.permission.RECORD_AUDIO) },
         onTerminal = {
             busy = true
@@ -187,7 +178,6 @@ fun AgentThread(
     replying: Boolean = false,
     onDraft: (String) -> Unit = {},
     onSend: () -> Unit = {},
-    onAnswer: (Ask, Boolean) -> Unit = { _, _ -> },
     onCall: () -> Unit = {},
     onTerminal: () -> Unit = {},
     onLink: () -> Unit = {},
@@ -202,7 +192,7 @@ fun AgentThread(
             Column(Modifier.weight(1f)) {
                 Text(agent.name, color = Palette.Text, style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                place(row).takeIf { it.isNotEmpty() }?.let {
+                row.on.takeIf { it.isNotEmpty() }?.let {
                     Text(it, color = Palette.Dim, style = MaterialTheme.typography.bodySmall)
                 }
             }
@@ -226,7 +216,7 @@ fun AgentThread(
         HorizontalDivider(color = Palette.Border)
         val list = rememberLazyListState()
         // A new line keeps the old one in place, so follow it, unless he reads further up.
-        LaunchedEffect(lines.firstOrNull()?.id, agent.ask?.id) {
+        LaunchedEffect(lines.firstOrNull()?.id) {
             if (list.firstVisibleItemIndex <= 2) list.scrollToItem(0)
         }
         LazyColumn(
@@ -236,9 +226,6 @@ fun AgentThread(
             contentPadding = PaddingValues(16.dp),
             reverseLayout = true,
         ) {
-            agent.ask?.let { ask ->
-                item(key = "ask") { AskCard(ask, enabled = row.canAnswer && !busy) { onAnswer(ask, it) } }
-            }
             items(lines, key = { it.id }) { line ->
                 when (line) {
                     is ThreadLine.Said -> Bubble(line.message, nowMillis)
@@ -255,7 +242,7 @@ fun AgentThread(
             Text(whyNot, color = Palette.Dim, style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(16.dp).testTag("why-not"))
         } else {
-            ReplyBox(if (agent.ask != null) "Or say what to do instead" else "Reply to ${agent.name}", draft, replying, busy, onDraft, onSend)
+            ReplyBox("Reply to ${agent.name}", draft, replying, busy, onDraft, onSend)
         }
     }
 }
@@ -295,22 +282,6 @@ private fun ReplyBox(
         val ready = draft.isNotBlank() && !busy
         IconButton(enabled = ready, onClick = onSend, modifier = Modifier.testTag("send")) {
             Icon(Icons.AutoMirrored.Filled.Send, "Send", tint = if (ready) Palette.Green else Palette.Dim)
-        }
-    }
-}
-
-/** What an agent waits to be allowed, with the command or the file it is about. */
-@Composable
-private fun AskCard(ask: Ask, enabled: Boolean, onAnswer: (Boolean) -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().border(2.dp, Palette.Amber, RoundedCornerShape(14.dp)).padding(14.dp).testTag("ask"),
-    ) {
-        Text(ask.title, color = Palette.Text, style = MaterialTheme.typography.titleSmall)
-        SelectionContainer { AskDetail(ask, Palette.Surface, Modifier.padding(top = 10.dp)) }
-        if (enabled) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 10.dp)) {
-                AllowDeny(onAnswer)
-            }
         }
     }
 }
@@ -366,7 +337,6 @@ internal sealed class ThreadLine(val id: String, val at: Long) {
 internal fun threadLines(agent: Agent, calls: List<HistoryEntry>, sent: AgentMessage? = null): List<ThreadLine> {
     val said = agent.messages
         .filterNot { it.mine && it.title.startsWith("[call") } // what a call tells it; the call shows itself
-        .filterNot { it.id == agent.ask?.id } // shown with its Allow and Deny
         .map { if (it.mine) it.copy(title = asSaid(it.title), body = asSaid(it.body)) else it }
     return (said.map { ThreadLine.Said(it) } + calls.map { ThreadLine.Call(it) })
         .sortedBy { it.at }.plus(listOfNotNull(sent).map { ThreadLine.Said(it) }).reversed()

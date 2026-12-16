@@ -8,7 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AgentRowsTest {
-    private val checkout = Agent("s1", "shop: checkout", "Claude Code", state = Agent.NEEDS, at = 50, can_reply = true)
+    private val checkout = Agent("s1", "shop: checkout", state = Agent.NEEDS, at = 50, can_reply = true)
     private val laptop = MachineAgents("m1", "laptop", readAt = 100_000, agents = listOf(checkout), url = "/rc/t/x/")
 
     private fun sent(id: String, at: Long, from: String, title: String, level: String = "decision", machine: String = "",
@@ -79,8 +79,6 @@ class AgentRowsTest {
     @Test fun whyThereIsNothingToAnswerWith() {
         assertNull(AgentRow(checkout, laptop, "laptop").whyNot)
         assertEquals("laptop is offline. Answer when it is back.", AgentRow(checkout, laptop.copy(url = null), "laptop").whyNot)
-        assertEquals("It is working. You can reply when it stops.",
-            AgentRow(checkout.copy(can_reply = false, state = Agent.WORKING), laptop, "laptop").whyNot)
         assertEquals("Answer this one on laptop.", AgentRow(checkout.copy(can_reply = false), laptop, "laptop").whyNot)
     }
 }

@@ -74,18 +74,6 @@ class AgentsRepository(
         }
     }
 
-    /** Allows or denies what an agent asks. Null when done, else why not. */
-    suspend fun answer(row: AgentRow, ask: Ask, allow: Boolean): String? {
-        val machine = row.machine ?: return null
-        val out = client.answer(machine.url ?: return "${row.on} is not connected.", row.agent.id, ask.id, allow)
-        if (out is Outcome.Err) {
-            return why(out.error, row)
-        }
-        // It goes on from here; the next read says how.
-        set(machine.id, row.agent.copy(ask = null, state = Agent.WORKING))
-        return null
-    }
-
     /**
      * Gives [open] the tab that shows an agent's terminal, or "" for all of its
      * machine's when that runs termulaa 0.17.0. Null when it did, else why not.

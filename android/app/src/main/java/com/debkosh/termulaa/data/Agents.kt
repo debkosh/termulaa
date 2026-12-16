@@ -3,16 +3,13 @@ package com.debkosh.termulaa.data
 import kotlinx.serialization.Serializable
 
 /**
- * One agent session, as its machine tells it (docs/agents.md, "The machine's
+ * One agent, or script, as its machine tells it (docs/agents.md, "The machine's
  * API"). The website reads the same list.
  */
 @Serializable
 data class Agent(
     val id: String,
     val name: String = "",
-    /** "Claude Code", or "" for a program that only notifies. */
-    val agent: String = "",
-    val folder: String = "",
     val state: String = FINISHED,
     /** Unix seconds of its newest message. */
     val at: Long = 0,
@@ -25,20 +22,14 @@ data class Agent(
     val terminal: Boolean = false,
     /** Where a termulaa before 0.17 types an answer. */
     val pane: String = "",
-    val ask: Ask? = null,
     /** Oldest first. Only a single agent is read with them. */
     val messages: List<AgentMessage> = emptyList(),
 ) {
     companion object {
         const val NEEDS = "needs"
-        const val WORKING = "working"
         const val FINISHED = "finished"
     }
 }
-
-/** A permission the agent waits for; [detail] is the command or the file. */
-@Serializable
-data class Ask(val id: String, val title: String = "", val detail: String = "")
 
 @Serializable
 data class AgentMessage(

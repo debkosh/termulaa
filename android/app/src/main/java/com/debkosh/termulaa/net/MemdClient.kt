@@ -343,11 +343,6 @@ class MemdClient(
     suspend fun reply(machineUrl: String, id: String, text: String): Outcome<Unit> =
         post(agentPath(machineUrl, id) + "/reply", json("text" to JsonPrimitive(text))).map { }
 
-    /** Allows or denies what an agent asks. A 409 means that ask is over. */
-    suspend fun answer(machineUrl: String, id: String, ask: String, allow: Boolean): Outcome<Unit> =
-        post(agentPath(machineUrl, id) + "/answer",
-            json("ask" to JsonPrimitive(ask), "allow" to JsonPrimitive(allow))).map { }
-
     /**
      * The tab that shows an agent's own terminal, in tmux too. A 409 says its
      * terminal is gone; a 404 that the agent is, or that the machine's termulaa

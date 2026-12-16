@@ -33,7 +33,6 @@ data class AgentRow(
             canAnswer -> null
             ended -> "This agent has ended."
             offline -> "$on is offline. Answer when it is back."
-            agent.state == Agent.WORKING -> "It is working. You can reply when it stops."
             on.isNotEmpty() -> "Answer this one on $on."
             else -> "This one only sends notifications."
         }

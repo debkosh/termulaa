@@ -156,10 +156,6 @@ fun TermulaaNav(
                         state = state,
                         onRefresh = vm::refresh,
                         onOpen = { nav.navigate(Routes.agent(it.key)) },
-                        onReply = { nav.navigate(Routes.agent(it.key, reply = true)) },
-                        onAnswer = { row, ask, allow ->
-                            scope.launch { graph.agents.answer(row, ask, allow)?.let { snackbar.showSnackbar(it) } }
-                        },
                         onGoConnect = goConnect,
                     )
                     HomeTab.TERMINALS -> TerminalsScreen(
