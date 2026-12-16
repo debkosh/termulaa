@@ -1,8 +1,8 @@
 package com.debkosh.termulaa.net
 
 import com.debkosh.termulaa.core.Urls
-import com.debkosh.termulaa.data.Agent
-import com.debkosh.termulaa.data.AgentsResponse
+import com.debkosh.termulaa.data.Machine
+import com.debkosh.termulaa.data.MachinesResponse
 import com.debkosh.termulaa.data.HooksInfo
 import com.debkosh.termulaa.data.LoginRequest
 import com.debkosh.termulaa.data.RedeemRequest
@@ -61,10 +61,10 @@ sealed class Outcome<out T> {
 }
 
 /** Agents fetch result: either the machine list (path mode) or a typed state. */
-sealed class AgentsResult {
-    data class Machines(val agents: List<Agent>) : AgentsResult()
+sealed class MachinesResult {
+    data class Connected(val machines: List<Machine>) : MachinesResult()
     /** view_host non-empty — dedicated view hosts unsupported in v1. */
-    data class ViewHostMode(val viewHost: String) : AgentsResult()
+    data class ViewHostMode(val viewHost: String) : MachinesResult()
 }
 
 /**
@@ -268,14 +268,14 @@ class MemdClient(
     }
 
     /** Whether a machine's Claude Code tells the phone (GET api/notify/hooks). */
-    suspend fun hooks(agentUrl: String): Outcome<HooksInfo> =
-        getJson("${agentUrl.trimEnd('/')}/api/notify/hooks", serializer<HooksInfo>())
+    suspend fun hooks(machineUrl: String): Outcome<HooksInfo> =
+        getJson("${machineUrl.trimEnd('/')}/api/notify/hooks", serializer<HooksInfo>())
 
     /** Has a machine's Claude Code tell the phone from now on (POST api/notify/hooks). */
-    suspend fun installHooks(agentUrl: String): Outcome<Unit> {
+    suspend fun installHooks(machineUrl: String): Outcome<Unit> {
         val base = baseProvider() ?: return Outcome.Err(MemdError.NoServer)
         val request = Request.Builder()
-            .url(Urls.join(base, "${agentUrl.trimEnd('/')}/api/notify/hooks"))
+            .url(Urls.join(base, "${machineUrl.trimEnd('/')}/api/notify/hooks"))
             .post(ByteArray(0).toRequestBody(null))
             .build()
         return try {
@@ -317,26 +317,26 @@ class MemdClient(
     }
 
     /** GET /rc/api/agents — HTML fallthrough (rc off) surfaces as NotJson. */
-    suspend fun agents(): Outcome<AgentsResult> =
-        getJson("/rc/api/agents", serializer<AgentsResponse>()).map { resp ->
-            if (resp.view_host.isNotEmpty()) AgentsResult.ViewHostMode(resp.view_host)
-            else AgentsResult.Machines(resp.agents)
+    suspend fun machines(): Outcome<MachinesResult> =
+        getJson("/rc/api/agents", serializer<MachinesResponse>()).map { resp ->
+            if (resp.view_host.isNotEmpty()) MachinesResult.ViewHostMode(resp.view_host)
+            else MachinesResult.Connected(resp.agents)
         }
 
-    /** GET <base><agent.url>api/tabs — agentUrl like "/rc/t/<64hex>/". */
-    suspend fun tabs(agentUrl: String): Outcome<List<TabInfo>> {
-        val path = if (agentUrl.endsWith("/")) "${agentUrl}api/tabs" else "$agentUrl/api/tabs"
+    /** GET <base><machine.url>api/tabs — machineUrl like "/rc/t/<64hex>/". */
+    suspend fun tabs(machineUrl: String): Outcome<List<TabInfo>> {
+        val path = if (machineUrl.endsWith("/")) "${machineUrl}api/tabs" else "$machineUrl/api/tabs"
         return getJson(path, ListSerializer(serializer<TabInfo>()))
     }
 
     /**
-     * POST <base><agent.url>api/type: types [text] into the tmux [pane] (or
+     * POST <base><machine.url>api/type: types [text] into the tmux [pane] (or
      * termulaa session) on that machine and presses Enter, which is how the phone answers a session
      * (docs/call.md). One re-auth on a 401, as for reads.
      */
-    suspend fun typeInto(agentUrl: String, pane: String, text: String): Outcome<Unit> {
+    suspend fun typeInto(machineUrl: String, pane: String, text: String): Outcome<Unit> {
         val base = baseProvider() ?: return Outcome.Err(MemdError.NoServer)
-        val path = if (agentUrl.endsWith("/")) "${agentUrl}api/type" else "$agentUrl/api/type"
+        val path = if (machineUrl.endsWith("/")) "${machineUrl}api/type" else "$machineUrl/api/type"
         val url = Urls.join(base, path).toHttpUrlOrNull() ?: return Outcome.Err(MemdError.NoServer)
         val body = kotlinx.serialization.json.buildJsonObject {
             put("pane", kotlinx.serialization.json.JsonPrimitive(pane))
@@ -364,9 +364,9 @@ class MemdClient(
      * api/transcribe, a WAV body). Ok is the text; Err carries the agent's
      * reason as [MemdError.Said] when it gave one ("downloading its model").
      */
-    suspend fun transcribe(agentUrl: String, wav: ByteArray): Outcome<String> {
+    suspend fun transcribe(machineUrl: String, wav: ByteArray): Outcome<String> {
         val base = baseProvider() ?: return Outcome.Err(MemdError.NoServer)
-        val path = if (agentUrl.endsWith("/")) "${agentUrl}api/transcribe" else "$agentUrl/api/transcribe"
+        val path = if (machineUrl.endsWith("/")) "${machineUrl}api/transcribe" else "$machineUrl/api/transcribe"
         val url = Urls.join(base, path).toHttpUrlOrNull() ?: return Outcome.Err(MemdError.NoServer)
         val request = Request.Builder().url(url).post(wav.toRequestBody(WAV_TYPE)).build()
         repeat(2) { attempt ->

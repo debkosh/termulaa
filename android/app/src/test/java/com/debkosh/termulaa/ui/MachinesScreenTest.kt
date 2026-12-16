@@ -25,13 +25,13 @@ class MachinesScreenTest {
     private val now = 1_756_500_000_000L
 
     private fun onlineRow(id: String, label: String, unseen: Boolean = false) = MachineRow(
-        id = id, label = label, online = true, agentUrl = "/rc/t/${"a".repeat(64)}/",
+        id = id, label = label, online = true, machineUrl = "/rc/t/${"a".repeat(64)}/",
         tabCount = 3, lastOutput = now - 3 * 60_000, outputUnknown = false,
         unseen = unseen, offlineSince = null, notifyEnabled = true,
     )
 
     private fun offlineRow(id: String, label: String) = MachineRow(
-        id = id, label = label, online = false, agentUrl = null,
+        id = id, label = label, online = false, machineUrl = null,
         tabCount = null, lastOutput = null, outputUnknown = false,
         unseen = false, offlineSince = now - 2 * 3_600_000, notifyEnabled = true,
     )

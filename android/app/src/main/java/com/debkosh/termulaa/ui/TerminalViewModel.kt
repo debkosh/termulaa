@@ -4,7 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.debkosh.termulaa.AppGraph
 import com.debkosh.termulaa.core.Urls
-import com.debkosh.termulaa.net.AgentsResult
+import com.debkosh.termulaa.net.MachinesResult
 import com.debkosh.termulaa.net.Outcome
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,7 +24,7 @@ class TerminalViewModel(private val graph: AppGraph) : ViewModel() {
     val state: StateFlow<TerminalState> = _state
 
     /**
-     * Resolve machineId → live agent URL. Done fresh on every entry (nav args
+     * Resolve machineId → live machine URL. Done fresh on every entry (nav args
      * survive process death as just the id string, so everything else must be
      * re-derivable).
      */
@@ -35,13 +35,13 @@ class TerminalViewModel(private val graph: AppGraph) : ViewModel() {
                 _state.value = TerminalState.Failed("No server configured")
                 return@launch
             }
-            when (val out = graph.client.agents()) {
+            when (val out = graph.client.machines()) {
                 is Outcome.Ok -> when (val r = out.value) {
-                    is AgentsResult.Machines -> {
-                        val agent = r.agents.firstOrNull { it.id == machineId }
-                        val url = agent?.url
-                        if (agent == null || url == null) {
-                            val label = agent?.label
+                    is MachinesResult.Connected -> {
+                        val machine = r.machines.firstOrNull { it.id == machineId }
+                        val url = machine?.url
+                        if (machine == null || url == null) {
+                            val label = machine?.label
                                 ?: graph.store.machinesNow().firstOrNull { it.id == machineId }?.label
                                 ?: machineId
                             _state.value = TerminalState.Gone(label)
@@ -49,10 +49,10 @@ class TerminalViewModel(private val graph: AppGraph) : ViewModel() {
                             // Cookie must be in the WebView jar before loadUrl.
                             graph.syncCookieToWebView()
                             markSeen(machineId)
-                            _state.value = TerminalState.Ready(agent.label, Urls.join(base, url))
+                            _state.value = TerminalState.Ready(machine.label, Urls.join(base, url))
                         }
                     }
-                    is AgentsResult.ViewHostMode ->
+                    is MachinesResult.ViewHostMode ->
                         _state.value = TerminalState.Failed(
                             "This server uses a dedicated view host; not yet supported by the app"
                         )

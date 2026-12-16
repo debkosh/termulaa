@@ -49,13 +49,13 @@ data class SessionInfo(
     }
 }
 
-/** GET <agent.url>api/notify/hooks: is Claude Code there, and does it tell the phone. */
+/** GET <machine.url>api/notify/hooks: is Claude Code there, and does it tell the phone. */
 @Serializable
 data class HooksInfo(val claude: Boolean = false, val installed: Boolean = false)
 
 /** One currently-connected machine from GET /rc/api/agents. */
 @Serializable
-data class Agent(
+data class Machine(
     val id: String,
     val label: String = "",
     val port: Int = 0,
@@ -66,14 +66,14 @@ data class Agent(
 )
 
 @Serializable
-data class AgentsResponse(
-    val agents: List<Agent> = emptyList(),
+data class MachinesResponse(
+    val agents: List<Machine> = emptyList(),
     val view_host: String = "",
 )
 
 /**
- * One tab from the proxied GET <agent.url>api/tabs.
- * last_output == null ⇒ the field was ABSENT (older agent) ⇒ activity unknown.
+ * One tab from the proxied GET <machine.url>api/tabs.
+ * last_output == null ⇒ the field was ABSENT (older termulaa) ⇒ activity unknown.
  */
 @Serializable
 data class TabInfo(

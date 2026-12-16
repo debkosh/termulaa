@@ -51,9 +51,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.debkosh.termulaa.AppGraph
-import com.debkosh.termulaa.data.Agent
+import com.debkosh.termulaa.data.Machine
 import com.debkosh.termulaa.data.HooksInfo
-import com.debkosh.termulaa.net.AgentsResult
+import com.debkosh.termulaa.net.MachinesResult
 import com.debkosh.termulaa.net.MemdError
 import com.debkosh.termulaa.net.Outcome
 import com.debkosh.termulaa.push.PushCrypto
@@ -211,12 +211,12 @@ private fun SetupLine(line: String) {
 private fun Machines() {
     val client = AppGraph.get(LocalContext.current).client
     val scope = rememberCoroutineScope()
-    var machines by remember { mutableStateOf<List<Pair<Agent, HooksInfo?>>?>(null) }
-    var asking by remember { mutableStateOf<Agent?>(null) }
+    var machines by remember { mutableStateOf<List<Pair<Machine, HooksInfo?>>?>(null) }
+    var asking by remember { mutableStateOf<Machine?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
     suspend fun load() {
-        val agents = (client.agents().valueOrNull() as? AgentsResult.Machines)?.agents.orEmpty()
-        machines = agents.map { it to client.hooks(it.url.orEmpty()).valueOrNull() }
+        val connected = (client.machines().valueOrNull() as? MachinesResult.Connected)?.machines.orEmpty()
+        machines = connected.map { it to client.hooks(it.url.orEmpty()).valueOrNull() }
     }
     LaunchedEffect(Unit) { load() }
 

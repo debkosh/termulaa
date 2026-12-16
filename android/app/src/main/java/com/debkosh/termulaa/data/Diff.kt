@@ -4,7 +4,7 @@ import com.debkosh.termulaa.core.Times
 import kotlinx.serialization.Serializable
 
 /**
- * Pure diff/merge logic between the live agent list and the locally
+ * Pure diff/merge logic between the live machine list and the locally
  * remembered machine table. No Android types — everything here is
  * table-driven-testable on the JVM.
  *
@@ -13,7 +13,7 @@ import kotlinx.serialization.Serializable
  * inference: remembered-as-online but now absent.
  */
 
-/** Locally remembered machine, keyed by the 8-hex agent id. */
+/** Locally remembered machine, keyed by the 8-hex machine id. */
 @Serializable
 data class RememberedMachine(
     val id: String,
@@ -23,12 +23,12 @@ data class RememberedMachine(
     val lastSeenOnline: Long? = null,
     /** Epoch millis of the newest PTY output we ever observed. Null = none/unknown. */
     val lastKnownOutput: Long? = null,
-    /** True when the machine's agent doesn't report last_output (older agent). */
+    /** True when the machine doesn't report last_output (older termulaa). */
     val outputUnknown: Boolean = false,
     val notifyEnabled: Boolean = true,
 )
 
-/** Result of fetching <agent.url>api/tabs for one machine during a check. */
+/** Result of fetching <machine.url>api/tabs for one machine during a check. */
 sealed class TabsOutcome {
     data class Got(val tabs: List<TabInfo>) : TabsOutcome()
     /** Fetch failed (network/http) — leave remembered output state untouched. */
@@ -37,7 +37,7 @@ sealed class TabsOutcome {
 
 /**
  * Newest last_output across tabs (epoch millis), plus whether the field was
- * missing on every tab (older termulaa agent ⇒ activity unknown).
+ * missing on every tab (older termulaa ⇒ activity unknown).
  * Returns (null, true) for "unknown", (null, false) for "never yet".
  */
 fun latestOutput(tabs: List<TabInfo>): Pair<Long?, Boolean> {
@@ -71,7 +71,7 @@ data class OfflineEvent(
 
 data class CheckInput(
     val remembered: List<RememberedMachine>,
-    val liveAgents: List<Agent>,
+    val connected: List<Machine>,
     /** Per online machine id; missing key = tabs were not fetched (e.g. muted). */
     val tabsById: Map<String, TabsOutcome>,
     /** Per machine id, epoch millis last time the user "saw" the machine. */
@@ -94,41 +94,41 @@ data class CheckResult(
  * everything (including now) and persists/notifies from the result.
  */
 fun computeCheck(input: CheckInput): CheckResult {
-    val liveById = input.liveAgents.associateBy { it.id }
+    val liveById = input.connected.associateBy { it.id }
     val rememberedById = input.remembered.associateBy { it.id }
     val newRemembered = LinkedHashMap<String, RememberedMachine>()
     val unseen = ArrayList<UnseenEvent>()
     val offline = ArrayList<OfflineEvent>()
     val newLastNotified = HashMap(input.lastNotified)
 
-    // Pass 1: every live agent → remembered (created or refreshed).
-    for (agent in input.liveAgents) {
-        val prev = rememberedById[agent.id]
-        var m = (prev ?: RememberedMachine(id = agent.id)).copy(
-            label = agent.label,
+    // Pass 1: every live machine → remembered (created or refreshed).
+    for (machine in input.connected) {
+        val prev = rememberedById[machine.id]
+        var m = (prev ?: RememberedMachine(id = machine.id)).copy(
+            label = machine.label,
             wasOnline = true,
             lastSeenOnline = input.nowMillis,
         )
-        when (val outcome = input.tabsById[agent.id]) {
+        when (val outcome = input.tabsById[machine.id]) {
             is TabsOutcome.Got -> {
                 val (latest, unknown) = latestOutput(outcome.tabs)
                 m = m.copy(outputUnknown = unknown)
                 if (!unknown && latest != null) {
-                    // Never move lastKnownOutput backwards (agent restarts etc).
+                    // Never move lastKnownOutput backwards (termulaa restarts etc).
                     if (m.lastKnownOutput == null || latest > m.lastKnownOutput!!) {
                         m = m.copy(lastKnownOutput = latest)
                     }
-                    val watermark = input.seenWatermarks[agent.id] ?: 0L
-                    val already = input.lastNotified[agent.id] ?: 0L
+                    val watermark = input.seenWatermarks[machine.id] ?: 0L
+                    val already = input.lastNotified[machine.id] ?: 0L
                     if (m.notifyEnabled && latest > watermark && latest > already) {
-                        unseen.add(UnseenEvent(agent.id, agent.label, latest))
-                        newLastNotified[agent.id] = latest
+                        unseen.add(UnseenEvent(machine.id, machine.label, latest))
+                        newLastNotified[machine.id] = latest
                     }
                 }
             }
             TabsOutcome.Unavailable, null -> Unit // leave output state as-is
         }
-        newRemembered[agent.id] = m
+        newRemembered[machine.id] = m
     }
 
     // Pass 2: remembered machines that are now absent.
@@ -151,7 +151,7 @@ data class MachineRow(
     val id: String,
     val label: String,
     val online: Boolean,
-    val agentUrl: String?,
+    val machineUrl: String?,
     val tabCount: Int?,
     val lastOutput: Long?,
     val outputUnknown: Boolean,
@@ -166,28 +166,28 @@ data class MachineRow(
  */
 fun mergeForUi(
     remembered: List<RememberedMachine>,
-    liveAgents: List<Agent>?,
+    connected: List<Machine>?,
     tabsById: Map<String, TabsOutcome>,
     seenWatermarks: Map<String, Long>,
 ): List<MachineRow> {
     val rememberedById = remembered.associateBy { it.id }
     val rows = ArrayList<MachineRow>()
     val liveIds = HashSet<String>()
-    if (liveAgents != null) {
-        for (agent in liveAgents) {
-            liveIds.add(agent.id)
-            val mem = rememberedById[agent.id]
-            val tabs = (tabsById[agent.id] as? TabsOutcome.Got)?.tabs
+    if (connected != null) {
+        for (machine in connected) {
+            liveIds.add(machine.id)
+            val mem = rememberedById[machine.id]
+            val tabs = (tabsById[machine.id] as? TabsOutcome.Got)?.tabs
             val (latest, unknownNow) = if (tabs != null) latestOutput(tabs) else Pair(null, false)
             val lastOutput = latest ?: mem?.lastKnownOutput
             val unknown = if (tabs != null) unknownNow else (mem?.outputUnknown ?: false)
-            val watermark = seenWatermarks[agent.id] ?: 0L
+            val watermark = seenWatermarks[machine.id] ?: 0L
             rows.add(
                 MachineRow(
-                    id = agent.id,
-                    label = agent.label,
+                    id = machine.id,
+                    label = machine.label,
                     online = true,
-                    agentUrl = agent.url,
+                    machineUrl = machine.url,
                     tabCount = tabs?.size,
                     lastOutput = lastOutput,
                     outputUnknown = unknown,
@@ -207,7 +207,7 @@ fun mergeForUi(
                 id = m.id,
                 label = m.label,
                 online = false,
-                agentUrl = null,
+                machineUrl = null,
                 tabCount = null,
                 lastOutput = m.lastKnownOutput,
                 outputUnknown = m.outputUnknown,

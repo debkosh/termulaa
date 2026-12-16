@@ -20,7 +20,7 @@ class ParsingTest {
                  "some_future_field":true}
             ],"view_host":"","extra":{"nested":1}}
         """.trimIndent()
-        val resp = WireJson.decodeFromString(serializer<AgentsResponse>(), json)
+        val resp = WireJson.decodeFromString(serializer<MachinesResponse>(), json)
         assertEquals(1, resp.agents.size)
         assertEquals("a1b2c3d4", resp.agents[0].id)
         assertEquals("buildbox", resp.agents[0].label)
@@ -32,7 +32,7 @@ class ParsingTest {
     @Test
     fun `agent url may be absent in view-host mode`() {
         val json = """{"agents":[{"id":"a1b2c3d4","label":"x"}],"view_host":"view.example.com"}"""
-        val resp = WireJson.decodeFromString(serializer<AgentsResponse>(), json)
+        val resp = WireJson.decodeFromString(serializer<MachinesResponse>(), json)
         assertNull(resp.agents[0].url)
         assertEquals("view.example.com", resp.view_host)
     }
@@ -105,6 +105,6 @@ class ParsingTest {
 
     @Test(expected = Exception::class)
     fun `html body fails to decode as agents`() {
-        WireJson.decodeFromString(serializer<AgentsResponse>(), "<!doctype html><html></html>")
+        WireJson.decodeFromString(serializer<MachinesResponse>(), "<!doctype html><html></html>")
     }
 }

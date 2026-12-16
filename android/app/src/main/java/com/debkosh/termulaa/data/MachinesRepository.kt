@@ -1,6 +1,6 @@
 package com.debkosh.termulaa.data
 
-import com.debkosh.termulaa.net.AgentsResult
+import com.debkosh.termulaa.net.MachinesResult
 import com.debkosh.termulaa.net.MemdClient
 import com.debkosh.termulaa.net.MemdError
 import com.debkosh.termulaa.net.Outcome
@@ -28,13 +28,13 @@ class MachinesRepository(
 
     /** Rows from the remembered table only — the stale/offline fallback. */
     suspend fun cachedRows(): List<MachineRow> =
-        mergeForUi(store.machinesNow(), liveAgents = null, tabsById = emptyMap(), seenWatermarks = store.seenNow())
+        mergeForUi(store.machinesNow(), connected = null, tabsById = emptyMap(), seenWatermarks = store.seenNow())
 
     suspend fun refresh(): Snapshot {
-        val agents: List<Agent> = when (val out = client.agents()) {
+        val machines: List<Machine> = when (val out = client.machines()) {
             is Outcome.Ok -> when (val r = out.value) {
-                is AgentsResult.Machines -> r.agents
-                is AgentsResult.ViewHostMode ->
+                is MachinesResult.Connected -> r.machines
+                is MachinesResult.ViewHostMode ->
                     return Snapshot(cachedRows(), FetchState.VIEW_HOST, viewHost = r.viewHost)
             }
             is Outcome.Err -> return when (out.error) {
@@ -46,9 +46,9 @@ class MachinesRepository(
 
         // Tabs for every online machine (meta line + unseen pill).
         val tabsById = HashMap<String, TabsOutcome>()
-        for (agent in agents) {
-            val url = agent.url ?: continue
-            tabsById[agent.id] = when (val t = client.tabs(url)) {
+        for (machine in machines) {
+            val url = machine.url ?: continue
+            tabsById[machine.id] = when (val t = client.tabs(url)) {
                 is Outcome.Ok -> TabsOutcome.Got(t.value)
                 is Outcome.Err -> TabsOutcome.Unavailable
             }
@@ -62,7 +62,7 @@ class MachinesRepository(
         val check = computeCheck(
             CheckInput(
                 remembered = remembered,
-                liveAgents = agents,
+                connected = machines,
                 tabsById = tabsById,
                 seenWatermarks = seen,
                 lastNotified = emptyMap(),
@@ -71,7 +71,7 @@ class MachinesRepository(
         )
         store.setMachines(check.newRemembered)
 
-        val rows = mergeForUi(check.newRemembered, agents, tabsById, seen)
+        val rows = mergeForUi(check.newRemembered, machines, tabsById, seen)
         return Snapshot(rows, FetchState.OK, fetchedAtMillis = clock())
     }
 
