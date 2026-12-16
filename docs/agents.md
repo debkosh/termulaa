@@ -101,6 +101,10 @@ Message {"id","at","who":"agent"|"you","level","title","body"}
 - A message's `body` is there when there is more to it than `title`. A stopped
   agent's `body` is all it said, the title's sentence included; any other
   message's `body` goes on from its title.
+- A prompt that the person did not give is not listed as theirs: background work
+  that is done, or a message from another session. The agent works, and what it
+  says after is listed. Around pasted text Claude Code puts lines of its own,
+  which are left out; a skill arrives as it was typed, `/deploy staging`.
 - A reply while an ask stands is a no with a reason: the tool is denied and the
   agent reads the words.
 - A dialog that cannot be answered from here leaves `state` at `needs` with no

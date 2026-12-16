@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -411,4 +412,30 @@ func TestAgentIsCalledByItsTitle(t *testing.T) {
 	named(`Fix the "basket"`)
 	r.hook("Stop", `,"last_assistant_message":"Done."`)
 	named(`Fix the "basket"`)
+}
+
+// TestOnlyWhatThePersonSaidIsTheirs: the prompts are as Claude Code 2.1.348
+// gives them to the hook.
+func TestOnlyWhatThePersonSaidIsTheirs(t *testing.T) {
+	r := newAgentRig(t)
+	for _, prompt := range []string{
+		"<cross-session-message from=\"uds:/tmp/cc-socks/9.sock\" from-name=\"Ready reply\" from-mode=\"prompting\">\nplease say PONG\n</cross-session-message>",
+		"<task-notification>\n<task-id>a1</task-id>\n</task-notification>",
+		"/greet Asha",
+		"Look at this.\n\n<pasted_content id=\"d3c1\">\nthe log\n</pasted_content id=\"d3c1\">\n",
+		"<div> does not close",
+	} {
+		r.hook("UserPromptSubmit", fmt.Sprintf(`,"prompt":%q`, prompt))
+	}
+	if a := r.agent(); a.State != working {
+		t.Errorf("the agent is %s", a.State)
+	}
+	var said []string
+	for _, m := range r.agent().Messages {
+		said = append(said, m.Title+"|"+m.Body)
+	}
+	want := []string{"/greet Asha|", "Look at this.|Look at this.\n\nthe log", "<div> does not close|"}
+	if !slices.Equal(said, want) {
+		t.Errorf("listed %q, want %q", said, want)
+	}
 }
