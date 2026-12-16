@@ -98,17 +98,20 @@ session: replies in speech ──notify (call key)──> phone speaks it, liste
 ## As built (0.9.0)
 
 - **Wire.** `termulaa notify` adds `machine` (the agent's label on the
-  rendezvous) and `pane` (`$TMUX_PANE`, or `$TERMULAA_SESSION`, the session's
-  id, in a termulaa tab) to each message; a pane of another tmux server than
+  rendezvous) to each message, and `pane` (`$TMUX_PANE`, or
+  `$TERMULAA_SESSION`, the session's id, in a termulaa tab) to one whose answer
+  is typed there; a pane of another tmux server than
   the default one is left out, as its id would name a stranger's. `key` is the
   agent's id on that machine. A message without a machine cannot be answered,
   so it never rings and has no reply box.
 - **Answering goes through the agent's machine** ([agents.md](agents.md)):
   everything he says, `[phone]` and `[voice]` and the `[call]` lines, is
   `POST api/agents/{key}/reply` there, and the machine knows how to reach it.
-  So a session without a terminal (the Claude desktop app) rings and is
-  answered like any other. Its message carries no `pane`; the phone then asks
-  the machine whether it `can_reply` before it rings. `api/type`, below, is
+  So an agent without a terminal rings and is answered like any other, if it
+  waits for the answer (`-reply wait`): the first line of the call is the
+  answer, and the rest is kept for its next question. Its message carries no
+  `pane`; the phone then asks the machine whether it `can_reply` before it
+  rings. `api/type`, below, is
   only for a machine whose termulaa is older and keeps no list of agents.
 - **Agent.** `POST /api/type {"pane":"%12","text":"..."}` types one line into
   that pane of the default tmux server, or the termulaa session with that id, and presses Enter (`src/cmd/termulaa/typein.go`). The phone

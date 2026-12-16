@@ -14,10 +14,9 @@
 you, answer them, and open any of your terminals, from a browser or your
 phone.
 
-- **Agents** are the Claude Code sessions on your machines, in a terminal or
-  not: first the ones that need you, then those working, then those that
-  finished. Read one, reply to it, or allow or deny what it asks. Any script
-  can be in the list too, with `termulaa notify`.
+- **Agents** are whoever has something to tell you: a coding agent, or any
+  script, says it with `termulaa notify` and can wait for your answer. Those
+  waiting for you come first.
 - **Terminals** are real shells on your machines, in browser tabs you can
   split. They keep running when you close the tab, and come back exactly as
   they were, full-screen programs included.
@@ -204,16 +203,19 @@ It signs in with your rendezvous account and needs a path-mode
 rendezvous (the default).
 
 It also tells you when a coding agent needs you, and lets you answer by typing
-or talking. For that, and for the Agents page of your server, set up each
-computer once (the installer offers it):
+or talking. An agent reaches you, there and on the Agents page of your server,
+in one of two ways:
 
 ```bash
-termulaa notify install              # asks, then adds hooks to Claude Code
-termulaa notify info "Backup done"   # or say something from any script
+claude mcp add -s user termulaa -- termulaa mcp   # agents that speak MCP: they find the tool themselves
+termulaa notify decision "Tea or coffee?" -reply wait   # any agent or script: prints your answer
 ```
 
-Run `install` again after an update from 0.16 or older, so that agents can be
-answered too. Notifications are encrypted to a key only the phone holds; the
+Settings on your server has both to copy, with what Codex needs and a line for
+`AGENTS.md`. `termulaa notify install` also has Claude Code tell you when a
+session stops or asks for permission and nobody is at the computer.
+
+Notifications are encrypted to a key only the phone holds; the
 list of agents passes through the server unencrypted, as terminals do. How it
 works: [docs/agents.md](docs/agents.md), [docs/notify.md](docs/notify.md) and
 [docs/call.md](docs/call.md).
