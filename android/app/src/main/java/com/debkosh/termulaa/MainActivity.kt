@@ -29,9 +29,14 @@ class MainActivity : ComponentActivity() {
             android.util.Log.w("termulaa", "update check not started", e)
         }
 
-        pendingMachineId = extractMachineId(intent)
-        // Android restores the activity with the intent that first opened it: that code is used.
-        if (savedInstanceState == null) pendingPairUri = extractPairUri(intent)
+        // Android opens the app again, from recents or after an update, with the
+        // intent that first opened it. That one was followed then.
+        val replayed = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (!replayed) {
+            pendingMachineId = extractMachineId(intent)
+            // The launcher replays it too, without saying so; a used code is known by its link.
+            pendingPairUri = extractPairUri(intent)?.takeIf { it != runBlocking { graph.store.usedPairLinkNow() } }
+        }
 
         // One tiny synchronous read to pick the start destination; the prefs
         // file is a few hundred bytes.

@@ -13,6 +13,7 @@ import com.debkosh.termulaa.data.RememberedMachine
 import com.debkosh.termulaa.data.WireJson
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.builtins.ListSerializer
@@ -39,8 +40,11 @@ class AppStore(private val context: Context) {
 
     // ── flows ──────────────────────────────────────────────────────────────
 
-    /** Normalized base URL, or null on first run / after sign-out. */
-    val serverUrl: Flow<String?> = data.map { it[KEY_SERVER] }
+    /**
+     * Normalized base URL, or null on first run / after sign-out. Told only when
+     * it changes: pairing holds a new server in memory while other things are stored.
+     */
+    val serverUrl: Flow<String?> = data.map { it[KEY_SERVER] }.distinctUntilChanged()
     val machines: Flow<List<RememberedMachine>> = data.map { decodeMachines(it[KEY_MACHINES]) }
     val seenWatermarks: Flow<Map<String, Long>> = data.map { decodeLongMap(it[KEY_SEEN]) }
     val lastNotified: Flow<Map<String, Long>> = data.map { decodeLongMap(it[KEY_NOTIFIED]) }
@@ -100,8 +104,19 @@ class AppStore(private val context: Context) {
     suspend fun setOfflineAlerts(on: Boolean) = context.dataStore.edit { it[KEY_OFFLINE_ALERTS] = on }
     suspend fun setWatchEnabled(on: Boolean) = context.dataStore.edit { it[KEY_WATCH] = on }
 
+    /**
+     * The last pairing link whose code the server has answered. Android can open
+     * the app with the same link again, most of all after an update.
+     */
+    suspend fun usedPairLinkNow(): String? = data.first()[KEY_PAIR_LINK]
+    suspend fun setUsedPairLink(uri: String) = context.dataStore.edit { it[KEY_PAIR_LINK] = uri }
+
     /** Sign-out wipe of non-secret state (client.clearAuth() wipes secrets). */
-    suspend fun clearAll() = context.dataStore.edit { it.clear() }
+    suspend fun clearAll() = context.dataStore.edit {
+        val used = it[KEY_PAIR_LINK]
+        it.clear()
+        if (used != null) it[KEY_PAIR_LINK] = used
+    }
 
     private suspend fun editMachines(transform: (List<RememberedMachine>) -> List<RememberedMachine>) =
         context.dataStore.edit { prefs ->
@@ -134,6 +149,7 @@ class AppStore(private val context: Context) {
         private val KEY_NOTIFIED = stringPreferencesKey("notified_json")
         private val KEY_POLL = intPreferencesKey("poll_minutes")
         private val KEY_OFFLINE_ALERTS = booleanPreferencesKey("offline_alerts")
+        private val KEY_PAIR_LINK = stringPreferencesKey("used_pair_link")
         private val KEY_WATCH = booleanPreferencesKey("watch_enabled")
     }
 }
