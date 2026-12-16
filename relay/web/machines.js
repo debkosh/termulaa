@@ -9,13 +9,13 @@ export function el(tag, props = {}, ...children) {
   return e;
 }
 
-export async function call(path, body) {
+export async function call(path, body, method = "POST") {
   const res = await fetch(path, {
     signal: AbortSignal.timeout(10000),
-    ...(body && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+    ...(body !== undefined && { method, headers: { "Content-Type": "application/json" }, body: body && JSON.stringify(body) }),
   });
   if (!res.ok) throw Object.assign(new Error((await res.text()).trim()), { status: res.status });
-  return res.status === 204 ? null : res.json();
+  return res.status === 200 ? res.json() : null;
 }
 
 export const machines = async () => (await call("/api/machines")).machines;
