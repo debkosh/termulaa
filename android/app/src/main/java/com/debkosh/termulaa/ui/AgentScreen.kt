@@ -54,7 +54,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -301,14 +300,7 @@ private fun AskCard(ask: Ask, enabled: Boolean, onAnswer: (Boolean) -> Unit) {
         Modifier.fillMaxWidth().border(2.dp, Palette.Amber, RoundedCornerShape(14.dp)).padding(14.dp).testTag("ask"),
     ) {
         Text(ask.title, color = Palette.Text, style = MaterialTheme.typography.titleSmall)
-        if (ask.detail.isNotBlank()) {
-            SelectionContainer {
-                Text(ask.detail, color = Palette.Text, fontFamily = FontFamily.Monospace,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp)
-                        .background(Palette.Surface, RoundedCornerShape(8.dp)).padding(10.dp))
-            }
-        }
+        SelectionContainer { AskDetail(ask, Palette.Surface, Modifier.padding(top = 10.dp)) }
         if (enabled) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 10.dp)) {
                 AllowDeny(onAnswer)

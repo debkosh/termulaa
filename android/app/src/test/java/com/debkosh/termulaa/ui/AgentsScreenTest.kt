@@ -51,6 +51,7 @@ class AgentsScreenTest {
     fun aPermissionIsAnsweredFromTheList() {
         val said = mutableListOf<String>()
         list(row(checkout), onReply = { said += "reply" }, onAnswer = { r, a, allow -> said += "${r.agent.id} ${a.id} $allow" })
+        compose.onNodeWithText("npm run migrate").assertIsDisplayed()
         compose.onNodeWithText("Allow").performClick()
         compose.onNodeWithText("Deny").performClick()
         compose.onNodeWithText("Reply").performClick()
