@@ -8,7 +8,7 @@ import (
 
 // usage is the top-level guide printed by `termulaa --help`, `termulaa
 // help`, and bad arguments. The server's own flags follow it (flag.Usage).
-const usage = `termulaa — a terminal server, its remote-access agent, and a terminal client
+const usage = `termulaa: your coding agents and terminals, from anywhere.
 
 Server (the terminal in a browser tab, loopback-only):
   termulaa [-port N]               serve http://127.0.0.1:17380/
@@ -99,7 +99,7 @@ Exit codes:
 
 const helpPair = `usage: termulaa pair -server <url> [-label <name>] <code>
 
-Pairs this device with a rendezvous (a termulaa server). On its Phone page,
+Pairs this device with a rendezvous (a termulaa server). On its Settings page,
 press "Pair a phone": it shows a short one-time code that expires within minutes. Redeem it here.
 
 What it stores: ~/.termulaa/client.json (mode 0600) with the server URL

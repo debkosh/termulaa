@@ -23,9 +23,15 @@ and human contributors working on this repo. Read this first.
 
 ## Project context
 
-**termulaa** is a personal developer tool — a local HTTP + WebSocket
-server that spawns PTY sessions and serves a browser-based terminal UI
-(xterm.js). Single-user, loopback-only. Runs on one developer's machine.
+**termulaa**: your coding agents and terminals, from anywhere. See which
+agents need you, answer them, and open any of your terminals, from a browser
+or your phone.
+
+On each machine it is a local HTTP + WebSocket server, single-user and
+loopback-only, that spawns PTY sessions, serves a browser-based terminal UI
+(xterm.js), and keeps the list of coding agents (`docs/agents.md`). The
+`relay/` server is where machines, browsers and the Android app meet: its
+website has Agents, Terminals and Settings.
 
 Sessions persist across browser tab close (PTY stays alive). Tabs group
 panes in a binary-split layout. State persists to `~/.termulaa/`.
