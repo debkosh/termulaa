@@ -91,6 +91,31 @@ class AgentsScreenTest {
     }
 
     @Test
+    fun aDialogOnlyTheComputerCanAnswerStillOpensItsTerminal() {
+        thread(row(checkout.copy(ask = null, can_reply = false, pane = "%3")))
+        compose.onNodeWithText("Answer this one on asha-laptop.").assertIsDisplayed()
+        compose.onNodeWithText("Open terminal").assertIsDisplayed()
+    }
+
+    @Test
+    fun whatItSaidIsShownOnce() {
+        thread(row(Agent("a", "x", messages = listOf(
+            AgentMessage("1", 1, title = "Dark or light header?", body = "Both are built. Dark or light header?"),
+            AgentMessage("2", 2, title = "Wants to run a command", body = "make")))))
+        compose.onNodeWithText("Both are built. Dark or light header?").assertIsDisplayed()
+        compose.onAllNodesWithText("Dark or light header?").assertCountEquals(0)
+        compose.onNodeWithText("Wants to run a command").assertIsDisplayed()
+        compose.onNodeWithText("make").assertIsDisplayed()
+    }
+
+    @Test
+    fun anAskIsNotAlsoAMessageUntilItIsOver() {
+        val asked = checkout.copy(messages = listOf(AgentMessage("q1", 1, title = ask.title, body = ask.detail)))
+        assertEquals(0, threadLines(asked, emptyList()).size)
+        assertEquals(listOf("q1"), threadLines(asked.copy(ask = null), emptyList()).map { it.id })
+    }
+
+    @Test
     fun callsStandBetweenTheMessagesAndTheirLinesAreLeftOut() {
         val agent = Agent("a", "x", messages = listOf(
             AgentMessage("1", 10, title = "Ready?"),

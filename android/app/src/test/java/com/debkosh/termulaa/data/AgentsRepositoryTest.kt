@@ -98,6 +98,9 @@ class AgentsRepositoryTest {
         assertEquals("That was answered already.", repo.answer(row, row.agent.ask!!, true))
         assertEquals("""{"ask":"q1","allow":true}""", server.takeRequest().body.readUtf8())
 
+        answers.remove("/rc/t/m1/api/agents/s1/answer")
+        assertEquals("This agent has ended.", repo.answer(row, row.agent.ask!!, true))
+
         answers["/rc/t/m1/api/agents/s1/answer"] = MockResponse().setResponseCode(204)
         assertNull(repo.answer(row, row.agent.ask!!, false))
         assertNull(repo.named("m1")!!.agents.single().ask)
