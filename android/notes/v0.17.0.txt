@@ -1,0 +1,4 @@
+- Agents: all your coding agents in one list, the ones that need you first
+- Allow or deny what an agent asks, reply or call it, also when it runs without a terminal
+- Terminals and Settings are the other two tabs
+- Tapping a notification opens its agent
