@@ -28,7 +28,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withContext
 
 /** One line said in a call: by the session, or by him. */
 data class CallLine(val mine: Boolean, val text: String)
@@ -272,6 +271,7 @@ class Calls(
 
     private fun heard(text: String) {
         val s = _state.value ?: return
+        val to = address ?: return
         quiet()
         if (isBye(text)) {
             update { it.copy(lines = it.lines + CallLine(true, text)) }
@@ -282,7 +282,7 @@ class Calls(
         update { it.copy(lines = it.lines + CallLine(true, text), doing = "Sending") }
         record("mine", s.sender, text, HistoryEntry.MINE)
         scope.launch {
-            val err = send("[voice] $text")
+            val err = replier.send(to) { "[voice] $text" }
             update { it.copy(doing = if (err == null) "Sent" else "Not sent: $err") }
             if (err != null) voice?.say("Not sent: $err.", app = true)
             // What it understood, so a mishearing is caught while the session works.
@@ -293,17 +293,12 @@ class Calls(
     private fun tell(line: (who: String) -> String) {
         val to = address ?: return
         scope.launch {
-            val err = withContext(Dispatchers.IO) { replier.send(to, line(replier.caller())) }
+            val err = replier.send(to) { line(replier.caller()) }
             if (err != null) {
                 update { it.copy(doing = "Not sent: $err") }
                 voice?.say("I could not reach the session: $err.", app = true)
             }
         }
-    }
-
-    private suspend fun send(text: String): String? {
-        val to = address ?: return "nowhere to send it"
-        return withContext(Dispatchers.IO) { replier.send(to, text) }
     }
 
     fun toggleMute() {

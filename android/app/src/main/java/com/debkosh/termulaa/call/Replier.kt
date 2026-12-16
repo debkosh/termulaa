@@ -5,6 +5,10 @@ import com.debkosh.termulaa.net.MemdClient
 import com.debkosh.termulaa.net.MemdError
 import com.debkosh.termulaa.net.Outcome
 import com.debkosh.termulaa.push.Address
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.io.IOException
 
 /**
@@ -16,8 +20,16 @@ class Replier(private val client: MemdClient) {
 
     private val urls = java.util.concurrent.ConcurrentHashMap<String, String>()
 
-    /** Null when it was said, else why not, in words he can hear. */
-    suspend fun send(to: Address, text: String): String? {
+    private val sending = Mutex()
+
+    /**
+     * Null when it was said, else why not, in words he can hear. One at a time, in
+     * the order of the calls: the next waits until this one has arrived.
+     */
+    suspend fun send(to: Address, text: suspend () -> String): String? =
+        sending.withLock { withContext(Dispatchers.IO) { deliver(to, text()) } }
+
+    private suspend fun deliver(to: Address, text: String): String? {
         val url = urls[to.machine] ?: lookUp(to.machine) ?: return "${to.machine} is not connected"
         val error = say(url, to, text) ?: return null
         urls.remove(to.machine)

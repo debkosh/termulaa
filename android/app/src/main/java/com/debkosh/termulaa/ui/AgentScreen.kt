@@ -136,7 +136,7 @@ fun AgentScreen(key: String, replying: Boolean, onBack: () -> Unit, onTerminal: 
             val text = draft.trim()
             busy = true
             scope.launch {
-                val error = graph.replier.send(row.address, "[phone] $text")
+                val error = graph.replier.send(row.address) { "[phone] $text" }
                 busy = false
                 if (error != null) {
                     problem = "Not sent: $error."

@@ -4,6 +4,9 @@ import com.debkosh.termulaa.net.InMemorySecretStore
 import com.debkosh.termulaa.net.MemdClient
 import com.debkosh.termulaa.net.MemdCookieJar
 import com.debkosh.termulaa.push.Address
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -43,7 +46,7 @@ class ReplierTest {
         answers[path] = MockResponse().setHeader("Content-Type", "application/json").setBody(body)
     }
 
-    private fun send(to: Address) = runBlocking { replier.send(to, "[phone] yes") }
+    private fun send(to: Address) = runBlocking { replier.send(to) { "[phone] yes" } }
 
     @Test fun anAgentWithoutATerminalIsToldThroughItsMachine() {
         answers["/m1/api/agents/s1/reply"] = MockResponse().setResponseCode(204)
@@ -67,6 +70,18 @@ class ReplierTest {
         json("/m1/api/agents", """{"agents":[]}""")
         assertEquals("it has ended", send(Address("laptop", "s1", "%3")))
         assertTrue(posted.none { it.startsWith("/m1/api/type") })
+    }
+
+    @Test fun whatIsSaidArrivesInTheOrderItWasSaid() = runBlocking {
+        answers["/m1/api/agents/s1/reply"] = MockResponse().setResponseCode(204)
+        val to = Address("laptop", "s1", "")
+        listOf(
+            launch { replier.send(to) { delay(200); "[call] opening" } }, // looks up his name first
+            launch { replier.send(to) { "[voice] one" } },
+            launch { replier.send(to) { "[voice] two" } },
+        ).joinAll()
+        assertEquals(listOf("[call] opening", "[voice] one", "[voice] two"),
+            posted.map { it.substringAfter("\"text\":\"").removeSuffix("\"}") })
     }
 
     @Test fun aMachineThatIsOffIsNamed() {
