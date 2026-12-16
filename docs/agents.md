@@ -1,6 +1,6 @@
 # Agents and Terminals
 
-**Date:** 2026-12-16 · **Status:** the machine and the website are built, the phone app is being built (approved 2026-12-16)
+**Date:** 2026-12-16 · **Status:** built, in 0.17.0
 
 ## Problem
 
