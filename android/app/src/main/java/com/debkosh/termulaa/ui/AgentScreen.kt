@@ -210,7 +210,8 @@ fun AgentThread(
                     Icon(Icons.Default.Call, "Call", tint = Palette.Green)
                 }
             }
-            if (!row.ended) Remove(onRemove)
+            // A termulaa before 0.18 says no reply, and cannot remove.
+            if (!row.ended && (row.machine == null || agent.reply.isNotEmpty())) Remove(onRemove)
         }
         val terminal = row.machine?.url != null && agent.terminal
         val link = agent.link.startsWith("https://")
