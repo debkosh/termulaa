@@ -1,6 +1,7 @@
 package tunnel
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -25,6 +26,9 @@ type Site struct {
 	URL string // the address people open, where they sign in
 	// User says whose browser or phone a request is from.
 	User func(w http.ResponseWriter, r *http.Request) (userID string, ok bool)
+	// Paired gives a check of whether the phone a request is from is still
+	// paired, or nil when it is not from one.
+	Paired func(r *http.Request) func() bool
 	// Header is the HTML above a machine's terminal, or "" for none.
 	Header func(r *http.Request, machine string) string
 	// Seen hears of a machine when it connects, now and then while it stays, and
@@ -125,6 +129,9 @@ const pairingEndsHeader = "Termulaa-Pairing-Ends"
 
 // seenInterval bounds how wrong "offline since" is when the relay itself stops.
 const seenInterval = 5 * time.Minute
+
+// pairedInterval is how long a terminal may outlive its phone's pairing.
+const pairedInterval = 3 * time.Second
 
 // instancePattern bounds the agent-chosen instance id (rc protocol §2).
 // Empty is a legacy agent that predates the parameter.
@@ -324,10 +331,33 @@ func (h *Handler) ServeTerminal(w http.ResponseWriter, r *http.Request) {
 		http.StripPrefix(prefix, h.files).ServeHTTP(w, r)
 		return
 	}
-	r2 := r.Clone(withViewer(r.Context(), id))
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	if paired := h.site.Paired(r); paired != nil && websocket.IsWebSocketUpgrade(r) {
+		go h.closeUnpaired(ctx, cancel, paired)
+	}
+	r2 := r.Clone(withViewer(ctx, id))
 	r2.URL.Path = "/" + sub
 	r2.URL.RawPath = strings.TrimPrefix(r2.URL.RawPath, prefix)
 	h.proxy.ServeHTTP(w, r2)
+}
+
+// closeUnpaired ends an open terminal once the phone it is on is un-paired: the
+// session is otherwise asked for only when a connection opens.
+func (h *Handler) closeUnpaired(ctx context.Context, cancel func(), paired func() bool) {
+	tick := time.NewTicker(pairedInterval)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+			if !paired() {
+				cancel()
+				return
+			}
+		}
+	}
 }
 
 // sameOrigin reports whether a browser-sent Origin header names this

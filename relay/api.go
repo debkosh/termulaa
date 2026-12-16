@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log"
@@ -54,14 +55,29 @@ func (a *app) user(w http.ResponseWriter, r *http.Request) (signin.User, bool) {
 		return u, true
 	}
 	s, ok := a.devices.Read(r)
-	if !ok {
+	return a.deviceUser(r.Context(), s, ok)
+}
+
+// deviceUser is whose phone or CLI a session is, while its pairing stands.
+func (a *app) deviceUser(ctx context.Context, s signin.Session, ok bool) (signin.User, bool) {
+	if !ok || s.Subject != "" && !a.db.AppTokenActive(ctx, s.Subject) {
 		return signin.User{}, false
 	}
-	if s.Subject != "" && !a.db.AppTokenActive(r.Context(), s.Subject) {
-		return signin.User{}, false
-	}
-	u, err := a.db.UserByID(r.Context(), s.UserID)
+	u, err := a.db.UserByID(ctx, s.UserID)
 	return u, err == nil && !u.Disabled
+}
+
+// stillPaired says whether the device that opened a terminal may keep it. A
+// browser's sign-in has no pairing that could end.
+func (a *app) stillPaired(r *http.Request) func() bool {
+	s, ok := a.devices.Read(r)
+	if !ok {
+		return nil
+	}
+	return func() bool {
+		_, ok := a.deviceUser(context.Background(), s, true)
+		return ok
+	}
 }
 
 // signInDevice answers a device with a session and who it is for. The session

@@ -58,6 +58,7 @@ func newApp(db *store.Store, sessionKey, machineKey []byte, baseURL string) (*ap
 			u, ok := a.user(w, r)
 			return u.ID, ok
 		},
+		Paired: a.stillPaired,
 		Header: a.terminalHeader,
 		Seen: func(id tunnel.AgentID, m tunnel.AgentInfo) {
 			if err := db.SeeMachine(context.Background(), m.UserID, string(id), m.Label); err != nil {

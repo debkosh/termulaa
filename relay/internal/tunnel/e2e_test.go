@@ -47,6 +47,7 @@ type rig struct {
 	server  *httptest.Server
 	key     []byte
 	authed  atomic.Bool
+	paired  atomic.Pointer[bool] // the viewer is a phone, still paired or not
 }
 
 // newRig assembles the tunnel handler as the server does: terminals
@@ -66,6 +67,12 @@ func newRig(t *testing.T) *rig {
 		return testUserID, true
 	}
 	r.handler = New(r.key, Site{URL: testURL, User: auth,
+		Paired: func(*http.Request) func() bool {
+			if r.paired.Load() == nil {
+				return nil
+			}
+			return func() bool { return *r.paired.Load() }
+		},
 		Header: func(_ *http.Request, machine string) string { return "<header>" + machine + "</header>" },
 		Seen:   func(AgentID, AgentInfo) {}})
 	mux := http.NewServeMux()
@@ -744,5 +751,35 @@ func TestMintOpenURL(t *testing.T) {
 	resp.Body.Close()
 	if want := TerminalPrefix + string(TokenAgentID(minted.Token)) + "/"; minted.OpenURL != want {
 		t.Errorf("open_url = %q, want %q", minted.OpenURL, want)
+	}
+}
+
+// A terminal that is open on a phone closes when the phone is un-paired.
+func TestUnpairingClosesAnOpenTerminal(t *testing.T) {
+	r := newRig(t)
+	b := startBackend(t)
+	token := r.mintToken()
+	startAgent(t, r, token, b.addr, b.port, 1)
+	yes, no := true, false
+	r.paired.Store(&yes)
+	ws, _, err := websocket.DefaultDialer.Dial("ws://"+r.server.Listener.Addr().String()+TerminalPrefix+string(TokenAgentID(token))+"/ws/echo", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.Close()
+	says := func(what string) error {
+		_ = ws.WriteMessage(websocket.TextMessage, []byte(what))
+		_ = ws.SetReadDeadline(time.Now().Add(5 * time.Second))
+		_, _, err := ws.ReadMessage()
+		return err
+	}
+	time.Sleep(pairedInterval + time.Second)
+	if err := says("still paired"); err != nil {
+		t.Fatalf("a paired phone's terminal closed: %v", err)
+	}
+	r.paired.Store(&no)
+	time.Sleep(pairedInterval + time.Second)
+	if says("un-paired") == nil {
+		t.Fatal("the terminal is still open")
 	}
 }
