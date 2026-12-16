@@ -79,6 +79,8 @@ class AgentRowsTest {
     @Test fun whyThereIsNothingToAnswerWith() {
         assertNull(AgentRow(checkout, laptop, "laptop").whyNot)
         assertEquals("laptop is offline. Answer when it is back.", AgentRow(checkout, laptop.copy(url = null), "laptop").whyNot)
+        assertEquals("It is working. You can reply when it stops.",
+            AgentRow(checkout.copy(can_reply = false, state = Agent.WORKING), laptop, "laptop").whyNot)
         assertEquals("Answer this one on laptop.", AgentRow(checkout.copy(can_reply = false), laptop, "laptop").whyNot)
     }
 }

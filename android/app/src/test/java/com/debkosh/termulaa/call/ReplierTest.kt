@@ -57,6 +57,12 @@ class ReplierTest {
         assertEquals("""/m1/api/type {"pane":"%3","text":"[phone] yes"}""", posted.last())
     }
 
+    @Test fun aMachineThatCannotReachItSaysWhy() {
+        answers["/m1/api/agents/s1/reply"] = MockResponse().setResponseCode(409).setBody("it can only be answered on its own screen now\n")
+        assertEquals("it can only be answered on its own screen now", send(Address("laptop", "s1", "%3")))
+        assertTrue(posted.none { it.startsWith("/m1/api/type") })
+    }
+
     @Test fun nothingIsTypedForAnAgentThatEnded() {
         json("/m1/api/agents", """{"agents":[]}""")
         assertEquals("it has ended", send(Address("laptop", "s1", "%3")))

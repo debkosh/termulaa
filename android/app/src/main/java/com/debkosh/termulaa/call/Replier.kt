@@ -35,7 +35,10 @@ class Replier(private val client: MemdClient) {
             if (to.pane.isEmpty()) return "it can only be answered on ${to.machine}"
             out = client.typeInto(url, to.pane, text)
         }
-        return if (out is Outcome.Ok) null else "could not reach it"
+        return when (out) {
+            is Outcome.Ok -> null
+            is Outcome.Err -> (out.error as? MemdError.Said)?.reason ?: "could not reach it"
+        }
     }
 
     /** Whether an agent's machine can give it an answer now. */

@@ -79,7 +79,7 @@ class AgentsRepository(
         val machine = row.machine ?: return null
         val out = client.answer(machine.url ?: return "${row.on} is not connected.", row.agent.id, ask.id, allow)
         if (out is Outcome.Err) {
-            return if ((out.error as? MemdError.Http)?.code == 409) "That was already answered." else "Could not reach ${row.on}."
+            return (out.error as? MemdError.Said)?.let { it.reason.replaceFirstChar(Char::uppercase) + "." } ?: "Could not reach ${row.on}."
         }
         // It goes on from here; the next read says how.
         set(machine.id, row.agent.copy(ask = null, state = Agent.WORKING))

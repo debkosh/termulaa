@@ -94,8 +94,8 @@ class AgentsRepositoryTest {
         val row = agentRows(repo.machines.value, emptyList()).single()
         server.takeRequest()
 
-        answers["/rc/t/m1/api/agents/s1/answer"] = MockResponse().setResponseCode(409)
-        assertEquals("That was already answered.", repo.answer(row, row.agent.ask!!, true))
+        answers["/rc/t/m1/api/agents/s1/answer"] = MockResponse().setResponseCode(409).setBody("that was answered already\n")
+        assertEquals("That was answered already.", repo.answer(row, row.agent.ask!!, true))
         assertEquals("""{"ask":"q1","allow":true}""", server.takeRequest().body.readUtf8())
 
         answers["/rc/t/m1/api/agents/s1/answer"] = MockResponse().setResponseCode(204)

@@ -250,7 +250,7 @@ fun AgentThread(
             Text(whyNot, color = Palette.Dim, style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(16.dp).testTag("why-not"))
         } else {
-            ReplyBox(agent.name, draft, replying, busy, onDraft, onSend)
+            ReplyBox(if (agent.ask != null) "Or say what to do instead" else "Reply to ${agent.name}", draft, replying, busy, onDraft, onSend)
         }
     }
 }
@@ -268,7 +268,7 @@ private fun Remove(onRemove: () -> Unit) {
 
 @Composable
 private fun ReplyBox(
-    name: String,
+    hint: String,
     draft: String,
     focused: Boolean,
     busy: Boolean,
@@ -282,7 +282,7 @@ private fun ReplyBox(
         OutlinedTextField(
             value = draft, onValueChange = onDraft,
             placeholder = {
-                Text("Reply to $name", color = Palette.Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(hint, color = Palette.Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
             },
             shape = RoundedCornerShape(24.dp), maxLines = 4,
             modifier = Modifier.weight(1f).focusRequester(focus).testTag("reply"),
@@ -336,7 +336,7 @@ private fun Bubble(m: AgentMessage, nowMillis: Long) {
             Spacer(Modifier.height(4.dp))
             SelectionContainer {
                 Column {
-                    if (m.title !in m.body) {
+                    if (m.title.removeSuffix("…") !in m.body) {
                         Text(m.title, color = Palette.Text, style = MaterialTheme.typography.bodyMedium)
                         if (m.body.isNotBlank()) Spacer(Modifier.height(4.dp))
                     }
@@ -366,7 +366,9 @@ internal sealed class ThreadLine(val id: String, val at: Long) {
 
 /** The messages and the calls between them, newest first. */
 internal fun threadLines(agent: Agent, calls: List<HistoryEntry>, sent: AgentMessage? = null): List<ThreadLine> {
-    val said = agent.messages.filterNot { it.mine && it.title.startsWith("[call") } // what a call tells it; the call shows itself
+    val said = agent.messages
+        .filterNot { it.mine && it.title.startsWith("[call") } // what a call tells it; the call shows itself
+        .filterNot { it.id == agent.ask?.id } // shown with its Allow and Deny
         .map { if (it.mine) it.copy(title = asSaid(it.title), body = asSaid(it.body)) else it }
     return (said.map { ThreadLine.Said(it) } + calls.map { ThreadLine.Call(it) })
         .sortedBy { it.at }.plus(listOfNotNull(sent).map { ThreadLine.Said(it) }).reversed()

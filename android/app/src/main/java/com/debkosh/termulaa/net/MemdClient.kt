@@ -442,7 +442,7 @@ class MemdClient(
 
     /**
      * POSTs to a machine and gives its answer's text, with one re-auth on a
-     * 401, as for reads. A 500 or 503 says why in words fit to repeat.
+     * 401, as for reads. A 409, 500 or 503 says why in words fit to repeat.
      */
     private suspend fun post(path: String, body: RequestBody): Outcome<String> {
         val base = baseProvider() ?: return Outcome.Err(MemdError.NoServer)
@@ -457,7 +457,7 @@ class MemdClient(
                 code in 200..299 -> return Outcome.Ok(text)
                 code == 401 && attempt == 0 && hasAnyAuth() && reAuthOnce() -> {}
                 code == 401 -> return Outcome.Err(MemdError.SignedOut(authNotice))
-                code == 503 || code == 500 -> return Outcome.Err(MemdError.Said(text.trim().take(200)))
+                code == 409 || code == 500 || code == 503 -> return Outcome.Err(MemdError.Said(text.trim().take(200)))
                 else -> return Outcome.Err(MemdError.Http(code))
             }
         }
