@@ -10,17 +10,22 @@
 [![license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![go.mod](https://img.shields.io/github/go-mod/go-version/debkosh/termulaa?filename=src/go.mod)](src/go.mod)
 
-**Put your terminal — and your coding agents — in a browser tab, right
-next to the webapp they're working on.** Live reload in one tab, Claude
-Code / Codex / OpenCode in the next. If your browser has workspaces or
-tab groups, group the terminals with the project they belong to and
-switch between projects cleanly.
+**Your coding agents and terminals, from anywhere.** See which agents need
+you, answer them, and open any of your terminals, from a browser or your
+phone.
 
-Persistent PTY sessions that survive tab close, tabs with binary pane
-splits, exact screen restore on reconnect (the server keeps a terminal
-emulator per session, so full-screen and inline-redrawing programs come
-back as they are, not as a replay of stale frames), per-session CWD
-tracking. Single small Go binary. Loopback-only — see
+- **Agents** are the Claude Code sessions on your machines, in a terminal or
+  not: first the ones that need you, then those working, then those that
+  finished. Read one, reply to it, or allow or deny what it asks. Any script
+  can be in the list too, with `termulaa notify`.
+- **Terminals** are real shells on your machines, in browser tabs you can
+  split. They keep running when you close the tab, and come back exactly as
+  they were, full-screen programs included.
+
+On one computer, termulaa is a small program that serves your terminals at a
+local address, and nothing else is needed. To reach them, and your agents,
+from elsewhere, connect the computer to a server: ours or
+[your own](docs/hosting.md). Nothing on it is opened to the network; see
 [SECURITY.md](SECURITY.md).
 
 ![termulaa — a coding agent and a streaming log in a single split terminal](resources/images/hero-real.png)
@@ -198,17 +203,20 @@ Every release ships the APK as a sideloadable asset; grab
 It signs in with your rendezvous account and needs a path-mode
 rendezvous (the default).
 
-The app also tells you when a coding agent needs you, and lets you answer by
-typing or talking. Turn it on in the app's Settings, then on each computer:
+It also tells you when a coding agent needs you, and lets you answer by typing
+or talking. For that, and for the Agents page of your server, set up each
+computer once (the installer offers it):
 
 ```bash
-termulaa notify install          # asks, then adds hooks to Claude Code
-termulaa notify info "Backup done"   # or send one from any script
+termulaa notify install              # asks, then adds hooks to Claude Code
+termulaa notify info "Backup done"   # or say something from any script
 ```
 
-Messages are encrypted to a key only the phone holds. An answer is typed into
-the session that asked, in tmux or in a termulaa tab
-([docs/notify.md](docs/notify.md), [docs/call.md](docs/call.md)).
+Run `install` again after an update from 0.16 or older, so that agents can be
+answered too. Notifications are encrypted to a key only the phone holds; the
+list of agents passes through the server unencrypted, as terminals do. How it
+works: [docs/agents.md](docs/agents.md), [docs/notify.md](docs/notify.md) and
+[docs/call.md](docs/call.md).
 
 The terminal UI itself is also usable straight from a phone browser
 (e.g. over the reverse tunnel).
@@ -252,7 +260,7 @@ The same binary is a terminal client. From any machine, it reaches a
 machine running the agent through the rendezvous, with no browser:
 
 ```bash
-termulaa pair -server https://your.server 483-920   # one-time code from its Phone page
+termulaa pair -server https://your.server 483-920   # one-time code from its Settings
 termulaa machines                                   # who is connected right now
 termulaa shell laptop                               # interactive terminal, full-screen apps included
 termulaa exec laptop -- 'cd ~/src/app && make test' # run a command, exit with its exit code

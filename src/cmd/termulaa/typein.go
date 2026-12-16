@@ -1,7 +1,7 @@
 package main
 
 import (
-	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
 	"os/exec"
@@ -37,12 +37,16 @@ type typeRequest struct {
 	Text string `json:"text"`
 }
 
+func tmuxPath() string {
+	if _, err := os.Stat("/opt/homebrew/bin/tmux"); err == nil {
+		return "/opt/homebrew/bin/tmux"
+	}
+	return "tmux"
+}
+
 // typeInto is the tmux call, a variable so tests can watch it.
 var typeInto = func(pane, text string) error {
-	tmux := "tmux"
-	if _, err := os.Stat("/opt/homebrew/bin/tmux"); err == nil {
-		tmux = "/opt/homebrew/bin/tmux"
-	}
+	tmux := tmuxPath()
 	if err := exec.Command(tmux, "send-keys", "-t", pane, "-l", text).Run(); err != nil {
 		return err
 	}
@@ -53,34 +57,43 @@ var typeInto = func(pane, text string) error {
 // takes them for a paste, and the Enter for a line in it.
 const enterGap = 100 * time.Millisecond
 
+var errPaneGone = errors.New("its terminal is gone")
+
+// typeText types a line where an agent runs, and enters it.
+func typeText(mgr *SessionManager, pane, text string) error {
+	// One line: a newline would enter a half message.
+	text = strings.Join(strings.Fields(text), " ")
+	if panePattern.MatchString(pane) {
+		if typeInto(pane, text) != nil {
+			return errPaneGone
+		}
+		return nil
+	}
+	sess := mgr.GetSession(pane)
+	if sess == nil || !sess.IsAlive() {
+		return errPaneGone
+	}
+	sess.WriteInput([]byte(text))
+	time.Sleep(enterGap)
+	sess.WriteInput([]byte("\r"))
+	return nil
+}
+
 func handleType(w http.ResponseWriter, r *http.Request, mgr *SessionManager) {
 	var req typeRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&req); err != nil {
-		http.Error(w, "invalid JSON", http.StatusBadRequest)
+	if !readJSON(w, r, &req) {
 		return
 	}
-	// One line: a newline would enter a half message.
-	text := strings.Join(strings.Fields(req.Text), " ")
 	switch {
 	case !panePattern.MatchString(req.Pane) && !isValidID(req.Pane):
 		http.Error(w, "pane must look like %12 or be a session's id", http.StatusBadRequest)
-	case text == "":
+	case strings.TrimSpace(req.Text) == "":
 		http.Error(w, "text is empty", http.StatusBadRequest)
-	case len(text) > typeTextMax:
+	case len(req.Text) > typeTextMax:
 		http.Error(w, "text is too long", http.StatusRequestEntityTooLarge)
-	case isValidID(req.Pane):
-		sess := mgr.GetSession(req.Pane)
-		if sess == nil || !sess.IsAlive() {
-			http.Error(w, "that session is gone", http.StatusNotFound)
-			return
-		}
-		sess.WriteInput([]byte(text))
-		time.Sleep(enterGap)
-		sess.WriteInput([]byte("\r"))
-		w.WriteHeader(http.StatusNoContent)
 	default:
-		if err := typeInto(req.Pane, text); err != nil {
-			http.Error(w, "that pane is gone", http.StatusNotFound)
+		if err := typeText(mgr, req.Pane, req.Text); err != nil {
+			http.Error(w, err.Error(), http.StatusNotFound)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)

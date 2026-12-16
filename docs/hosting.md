@@ -2,8 +2,8 @@
 
 termulaa works on its own machine and network without a server. This is the
 one that machines and phones meet at when they are not on the same network:
-one program and one folder, in [`relay/`](../relay). Terminals pass through it
-unencrypted, so run it where you trust the machine. Notifications stay
+one program and one folder, in [`relay/`](../relay). Terminals and agents'
+messages pass through it unencrypted, and it stores neither, so run it where you trust the machine. Notifications stay
 encrypted to the phone.
 
 ```sh
@@ -18,7 +18,7 @@ Open http://127.0.0.1:8585, sign in, and press **Add a machine**.
 Or with Docker:
 
 ```sh
-docker build -t termulaa-relay relay
+docker build -t termulaa-relay -f relay/Dockerfile .
 docker run -d --name termulaa-relay -p 8585:8585 -v termulaa-relay:/data \
   -e TERMULAA_RELAY_URL=https://termulaa.example.com termulaa-relay
 docker exec -it termulaa-relay termulaa-relay user add asha
@@ -69,7 +69,7 @@ change it):
 
 | File | Without it |
 |---|---|
-| `relay.db` | users, paired phones and channels are gone |
+| `relay.db` | users, paired phones, channels and the list of machines are gone |
 | `machines.key` | every machine has to be added again |
 | `session.key` | people sign in again |
 

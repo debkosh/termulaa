@@ -1,6 +1,7 @@
 # termulaa
 
-Terminal + coding agents in a browser tab, next to the webapp you're building. Persistent sessions, tabs, pane splits. Loopback-only Go binary.
+Your coding agents and terminals, from anywhere. See which agents need you, answer them, and open
+any of your terminals, from a browser or your phone.
 
 ```sh
 npm install -g termulaa      # or run it once: npx termulaa ...

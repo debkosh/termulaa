@@ -55,6 +55,10 @@ machine ──age-encrypted──> each channel ──> its phone
 - Only Claude Code has hooks here. Any other agent or script can run
   `termulaa notify` itself.
 
+**The list of agents** ([agents.md](agents.md)) has no three minutes: the same
+hooks keep it current, and a permission can be answered from it. A notification
+is a ping about something in that list, under the same id.
+
 ## How ntfy works (read from its source, 2026-11-26)
 
 ntfy-android at `63fc4c2` (Apache 2.0): 60 Kotlin files, about 15,700 lines.

@@ -4,6 +4,7 @@ go 1.26.0
 
 require (
 	github.com/debkosh/signin v0.2.0
+	github.com/debkosh/termulaa/src v0.0.0
 	github.com/gorilla/websocket v1.5.3
 	github.com/xtaci/smux v1.5.34
 	modernc.org/sqlite v1.64.0
@@ -25,3 +26,5 @@ require (
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
 )
+
+replace github.com/debkosh/termulaa/src => ../src

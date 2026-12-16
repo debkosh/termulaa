@@ -1,6 +1,6 @@
 # Agents and Terminals
 
-**Date:** 2026-12-16 · **Status:** being built (approved 2026-12-16)
+**Date:** 2026-12-16 · **Status:** the machine and the website are built, the phone app is being built (approved 2026-12-16)
 
 ## Problem
 
@@ -43,12 +43,20 @@ while it changes. Its writers are short processes:
 | it ends | hook `SessionEnd` | the file goes |
 | any program runs `termulaa notify` | that command | `info` is `finished`; `decision` and `blocker` are `needs` |
 
-A permission answered at the computer fires no hook; its transcript moving on
-says so (`wentOn`), which is checked when the list is read. A file untouched for
-7 days goes. A session keeps its last 50 messages.
+A permission answered at the computer fires no hook; the result of that very
+tool in the transcript says so, which the waiting hook and the list both check.
+So does an Escape, which leaves its own line there. A file untouched for 7 days
+goes, and so does one whose session is dead. A session keeps its last 50
+messages.
 
-`termulaa notify install` adds the hooks, and brings an older set up to date.
-The three minutes before a notification goes do not apply to the list, which is
+The id is the session's, which is also the key of its notifications. `termulaa
+notify` run inside a Claude Code session adds to that session; elsewhere its
+`-key`, or else its `-from`, is the id, so ids can hold spaces and slashes:
+escape them in a URL.
+
+`termulaa notify install` adds the hooks, and brings an older set up to date
+without asking again; `GET /api/notify/hooks` says `installed` only for the
+current set. The three minutes before a notification goes do not apply to the list, which is
 always current.
 
 ## The machine's API
@@ -76,6 +84,19 @@ Agent   {"id","name","agent","folder","state","at","last","level","link","can_re
 Message {"id","at","who":"agent"|"you","level","title","body"}
 ```
 
+- An ask is also a message, with the same `id`. Once it is over the agent has no
+  `ask`, and that message stays as what was asked.
+- A message's `body` is there when there is more to it than `title`. A stopped
+  agent's `body` is all it said, the title's sentence included; any other
+  message's `body` goes on from its title.
+- A reply while an ask stands is a no with a reason: the tool is denied and the
+  agent reads the words.
+- A dialog that cannot be answered from here leaves `state` at `needs` with no
+  `ask` and `can_reply` false, with a terminal too: words typed into a dialog
+  would pick one of its choices.
+- A reply that came too late is a 409 with the reason as text; 404 means the
+  agent is gone.
+
 An ask is answered only while it still stands. Clients always reply and answer
 through these two, never by typing into a pane themselves: the machine knows how
 to reach its agent.
@@ -99,6 +120,24 @@ is no terminal to type into. Those sessions run the same hooks from
   "Answer this one on <machine>", with the `link` when there is one. It never
   offers a box that goes nowhere.
 
+As built, and tested with Claude Code 2.1.348:
+
+- **Nobody is kept waiting.** In the main conversation Claude Code shows its
+  dialog at once and runs the hook beside it. Keys typed into the dialog were
+  tried first and dropped: its choices vary, Escape stops the whole turn, and a
+  key that arrives late goes to whatever is there by then.
+- **A subagent's permission is only listed**, not answerable from here: for those
+  Claude Code opens its dialog after the hooks are done, so the hook returns at
+  once. The same goes for a question with choices (`AskUserQuestion`).
+- **Scripts are left alone.** `claude -p` and Agent SDK programs would wait for
+  our hooks, so the hooks wait only where `CLAUDE_CODE_SESSION_ATTENDED` is `1`.
+  Claude Code sets that and does not document it; without it, sessions are
+  listed and cannot be answered from here.
+- A waiting hook ends when the ask is over, the session ends, a prompt is given
+  at the computer, or after a day.
+- The Claude desktop app itself has not been tried, only a program that runs
+  Claude Code the way it does.
+
 ## The terminal page is the server's
 
 Until now the server passed on the page that the machine's own termulaa serves,
@@ -114,7 +153,10 @@ server serves the terminal page itself, and a machine gives only data: its
 - A machine can no longer put a page of its own on the server's address, so the
   server's content policy covers the terminal too.
 - The page has the website's header: Agents, Terminals, Settings, and which
-  machine it is.
+  machine it is. The phone app's WebView, which has a device's session, gets the
+  page without it.
+- The files are the Go package `src/cmd/termulaa/ui`. What a machine sends back
+  under `api/` is marked so that a browser never runs it as a page.
 
 ## The server
 
@@ -123,6 +165,10 @@ server serves the terminal page itself, and a machine gives only data: its
 - It remembers a machine's name and when it was last connected, so one that is
   off shows as offline, until its owner forgets it.
 - With the page open, the browser can notify when an agent starts to need you.
+
+- `GET /api/machines` is its list of them, the offline ones included. The agents
+  are read by the browser, from each machine. One whose termulaa is too old to
+  have them says "Update termulaa on <machine>".
 
 ## Later
 

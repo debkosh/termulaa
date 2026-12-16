@@ -29,17 +29,16 @@ func viewerPageHeaders(w http.ResponseWriter) {
 // serveAgentOffline is shown when the token is valid but the agent has no
 // live tunnel.
 func serveAgentOffline(w http.ResponseWriter) {
-	serveStatusPage(w, http.StatusServiceUnavailable, "Agent offline",
-		"No tunnel from this agent is currently connected. Start "+
-			"<code>termulaa -rc</code> on the target machine, then reload.")
+	serveStatusPage(w, http.StatusServiceUnavailable, "This machine is offline",
+		`It is off, asleep or without a network. It is back <a href="/terminals">among your terminals</a> by itself once it connects.`)
 }
 
 func serveStatusPage(w http.ResponseWriter, status int, title, body string) {
 	viewerPageHeaders(w)
 	w.WriteHeader(status)
 	_, _ = fmt.Fprintf(w, `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>%s</title></head>
-<body style="font-family: system-ui, sans-serif; max-width: 34em; margin: 4em auto;">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>%s</title></head>
+<body style="font: 16px/1.55 system-ui, sans-serif; max-width: 34em; margin: 4em auto; padding: 0 20px;">
 <h1 style="font-size: 1.3em;">%s</h1>
 <p>%s</p>
 </body></html>

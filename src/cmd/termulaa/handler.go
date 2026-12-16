@@ -1,11 +1,8 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
-	"html"
-	"io/fs"
 	"log"
 	"net/http"
 	"regexp"
@@ -14,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/debkosh/termulaa/src/cmd/termulaa/ui"
 	"github.com/gorilla/websocket"
 )
 
@@ -52,22 +50,6 @@ var upgrader = websocket.Upgrader{
 	},
 }
 
-// setCSP writes a Content-Security-Policy header for HTML responses.
-// `unsafe-eval`/`unsafe-inline` are needed by Alpine.js + Twind; everything
-// else stays same-origin.
-func setCSP(w http.ResponseWriter) {
-	w.Header().Set("Content-Security-Policy",
-		"default-src 'self'; "+
-			"script-src 'self' 'unsafe-eval' 'unsafe-inline'; "+
-			"style-src 'self' 'unsafe-inline'; "+
-			"img-src 'self' data: blob:; "+
-			"font-src 'self' data:; "+
-			"connect-src 'self' ws:; "+
-			"object-src 'none'; "+
-			"base-uri 'self'; "+
-			"frame-ancestors 'none'")
-}
-
 // maxForwardedPrefixLen bounds X-Forwarded-Prefix before any other check.
 const maxForwardedPrefixLen = 256
 
@@ -95,49 +77,24 @@ func sanitizePrefix(p string) string {
 	return p
 }
 
-var basePlaceholder = []byte(`<base href="/">`)
-
-// serveUIPage renders one embedded HTML page. When the request carries a
-// valid X-Forwarded-Prefix (set by a reverse proxy hosting termulaa under a
-// path), the page's <base href="/"> becomes <base href="<prefix>/"> so its
-// base-relative URLs resolve under that prefix; routes never change — the
-// proxy strips the prefix before forwarding.
-func serveUIPage(w http.ResponseWriter, r *http.Request, file string) {
-	data, err := uiFS.ReadFile("ui/" + file)
-	if err != nil {
-		http.Error(w, file+" not found", http.StatusInternalServerError)
-		return
-	}
-	if prefix := sanitizePrefix(r.Header.Get("X-Forwarded-Prefix")); prefix != "" {
-		rendered := []byte(`<base href="` + html.EscapeString(prefix) + `/">`)
-		data = bytes.Replace(data, basePlaceholder, rendered, 1)
-	}
-	setCSP(w)
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write(data)
+// serveUIPage renders one of the UI's pages. When the request carries a valid
+// X-Forwarded-Prefix (set by a reverse proxy hosting termulaa under a path), the
+// page's base-relative URLs resolve under that prefix; routes never change, as
+// the proxy strips the prefix before forwarding.
+func serveUIPage(w http.ResponseWriter, r *http.Request) {
+	ui.WritePage(w, ui.Page(r.URL.Path), sanitizePrefix(r.Header.Get("X-Forwarded-Prefix"))+"/", "")
 }
 
 func registerRoutes(mux *http.ServeMux, mgr *SessionManager, cfg *FullConfig) {
-	// Static UI files (embedded)
-	sub, err := fs.Sub(uiFS, "ui")
-	if err != nil {
-		log.Fatalf("Failed to create sub filesystem: %v", err)
-	}
-	fileServer := http.FileServer(http.FS(sub))
-
 	// HTML pages
-	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-		serveUIPage(w, r, "index.html")
-	})
+	mux.HandleFunc("GET /{$}", serveUIPage)
+	mux.HandleFunc("GET /settings", serveUIPage)
 	mux.HandleFunc("GET /tab/{id}", func(w http.ResponseWriter, r *http.Request) {
 		if !isValidID(r.PathValue("id")) {
 			http.Error(w, "invalid id", http.StatusBadRequest)
 			return
 		}
-		serveUIPage(w, r, "tab.html")
-	})
-	mux.HandleFunc("GET /settings", func(w http.ResponseWriter, r *http.Request) {
-		serveUIPage(w, r, "settings.html")
+		serveUIPage(w, r)
 	})
 
 	// REST API — Tabs
@@ -254,10 +211,14 @@ func registerRoutes(mux *http.ServeMux, mgr *SessionManager, cfg *FullConfig) {
 	mux.HandleFunc("POST /api/type", func(w http.ResponseWriter, r *http.Request) { handleType(w, r, mgr) })
 	mux.HandleFunc("POST /api/transcribe", handleTranscribe)
 
-	// REST API — the hooks that tell the phone (notifyhook.go), for the app to
-	// see and to add when asked
+	// REST API — the agents on this machine (docs/agents.md)
+	registerAgentRoutes(mux, mgr)
+
+	// REST API — Claude Code's hooks (notifyhook.go), for the app to see and to
+	// add, or bring up to date, when asked
 	mux.HandleFunc("GET /api/notify/hooks", func(w http.ResponseWriter, r *http.Request) {
-		jsonResponse(w, map[string]bool{"claude": hasClaude(), "installed": hooksInstalled()})
+		_, current := hooksInstalled()
+		jsonResponse(w, map[string]bool{"claude": hasClaude(), "installed": current})
 	})
 	mux.HandleFunc("POST /api/notify/hooks", func(w http.ResponseWriter, r *http.Request) {
 		if !hasClaude() {
@@ -308,7 +269,7 @@ func registerRoutes(mux *http.ServeMux, mgr *SessionManager, cfg *FullConfig) {
 	})
 
 	// Static files (catch-all, must be last)
-	mux.Handle("/", fileServer)
+	mux.Handle("/", http.FileServerFS(ui.Files))
 }
 
 // ---------------------------------------------------------------------------

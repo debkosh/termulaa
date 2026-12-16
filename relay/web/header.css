@@ -1,0 +1,27 @@
+.site{--bg:#fff;--ink:#0f1419;--dim:#4a5567;--line:#d9dee5;--accent:#0369a1;flex:none;display:flex;align-items:center;gap:16px;height:68px;color:var(--ink);font:16px/1.55 system-ui,sans-serif}
+@media(prefers-color-scheme:dark){.site{--bg:#0a0a0a;--ink:#f1f4f7;--dim:#a3acb9;--line:#2c323a;--accent:#38bdf8}}
+.site .home{display:flex;align-items:center;gap:10px;color:var(--ink);font-weight:700;font-size:18px;text-decoration:none}
+.site .home img{width:30px;height:30px;border-radius:7px}
+.site nav{display:flex;gap:20px;margin:0 auto 0 12px}
+.site nav a{color:var(--dim);font-weight:600;font-size:15px;text-decoration:none;padding:5px 0;border-bottom:2px solid transparent}
+.site nav a[aria-current]{color:var(--ink);border-color:var(--accent)}
+.site form{display:flex;align-items:center;gap:12px;min-width:0}
+.site .email{color:var(--dim);font-size:14px;overflow:hidden;text-overflow:ellipsis}
+.site :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* Above a terminal, which is dark: one slim line. */
+:root:has(.site.over){--site-header-h:42px}
+.site.over{--bg:#14171b;--ink:#f1f4f7;--dim:#a3acb9;--line:#2c323a;--accent:#38bdf8;box-sizing:border-box;height:42px;padding:0 14px;background:var(--bg);border-bottom:1px solid var(--line);overflow:hidden}
+.site.over .home{font-size:15px;gap:8px}.site.over .home img{width:22px;height:22px;border-radius:5px;max-width:none}
+.site.over nav a{font-size:14px;padding:3px 0;border:0}.site.over a:hover{color:var(--ink)}
+.site .where{font-size:14px;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+@media(max-width:700px){
+  .site{height:60px}
+  .site.over .home span{display:none}.site.over nav{gap:14px;margin-left:0}
+  .site .email{display:none}.site form{margin-left:auto}
+  /* The places are at the bottom, as in the app. */
+  .site:not(.over) nav{position:fixed;z-index:5;left:0;right:0;bottom:0;margin:0;gap:0;background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+  .site:not(.over) nav a{flex:1;text-align:center;border:0;padding:16px 0}
+  .site:not(.over) nav a[aria-current]{color:var(--accent)}
+}

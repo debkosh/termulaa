@@ -60,7 +60,7 @@ func (s *site) person(name string) (*http.Client, signin.User) {
 	}
 	jar, _ := cookiejar.New(nil)
 	c := &http.Client{Jar: jar}
-	if page := s.post(c, "/auth/local", url.Values{"username": {name}, "password": {"long enough"}}); !strings.Contains(page, "Add a machine") {
+	if page := s.post(c, "/auth/local", url.Values{"username": {name}, "password": {"long enough"}}); !strings.Contains(page, "Sign out") {
 		s.t.Fatalf("%s did not sign in:\n%s", name, page)
 	}
 	return c, u
@@ -112,9 +112,9 @@ var deviceCodeRE = regexp.MustCompile(`<p class="code">([A-Z2-9]{3}-[A-Z2-9]{3}-
 
 func (s *site) deviceCode(c *http.Client) string {
 	s.t.Helper()
-	m := deviceCodeRE.FindStringSubmatch(s.post(c, "/phone/code", nil))
+	m := deviceCodeRE.FindStringSubmatch(s.post(c, "/settings/code", nil))
 	if m == nil {
-		s.t.Fatal("the Phone page showed no code")
+		s.t.Fatal("the Settings page showed no code")
 	}
 	return m[1]
 }
@@ -177,8 +177,8 @@ func TestPhonePairsAndKeepsSignedIn(t *testing.T) {
 	if res := s.call(phone, "GET", "/rc/api/agents", "", "", nil); res.StatusCode != http.StatusOK {
 		t.Fatalf("agents = %d", res.StatusCode)
 	}
-	if page := s.get(ada, "/phone"); !strings.Contains(page, "Pixel 9") || !strings.Contains(page, "last used just now") {
-		t.Fatalf("phone page:\n%s", page)
+	if page := s.get(ada, "/settings"); !strings.Contains(page, "Pixel 9") || !strings.Contains(page, "last used just now") {
+		t.Fatalf("settings page:\n%s", page)
 	}
 }
 
@@ -230,11 +230,11 @@ func TestDeviceTokenEnds(t *testing.T) {
 		t.Fatalf("paired phone's machines = %d", got)
 	}
 	tokens, _ := s.db.ListAppTokens(ctx, user.ID)
-	s.post(bob, "/phone/devices/"+tokens[0].ID+"/unpair", nil)
+	s.post(bob, "/settings/devices/"+tokens[0].ID+"/unpair", nil)
 	if got := session(first.Token); got != http.StatusOK {
 		t.Fatalf("bob un-paired ada's phone: %d", got)
 	}
-	s.post(ada, "/phone/devices/"+tokens[0].ID+"/unpair", nil)
+	s.post(ada, "/settings/devices/"+tokens[0].ID+"/unpair", nil)
 	if got := session(first.Token); got != http.StatusUnauthorized {
 		t.Fatalf("un-paired phone = %d", got)
 	}
@@ -317,19 +317,19 @@ func TestPhoneReachesItsMachines(t *testing.T) {
 	if res := s.call(http.DefaultClient, "POST", strings.TrimPrefix(made.URL, s.url), "", "sealed", nil); res.StatusCode != http.StatusOK {
 		t.Fatalf("publish = %d", res.StatusCode)
 	}
-	if page := s.get(ada, "/phone"); !strings.Contains(page, "gets notifications") || strings.Contains(page, "/token") {
+	if page := s.get(ada, "/settings"); !strings.Contains(page, "gets notifications") || strings.Contains(page, "/token") {
 		t.Fatalf("the phone's own channel is listed as another:\n%s", page)
 	}
 }
 
-func TestChannelsOnThePhonePage(t *testing.T) {
+func TestChannelsOnTheSettingsPage(t *testing.T) {
 	s := newSite(t)
 	ada, _ := s.person("ada")
 	bob, _ := s.person("bob")
 	addressRE := regexp.MustCompile(`data-secret="([^"]+/notify/[a-z2-7]{32})"`)
-	idRE := regexp.MustCompile(`/phone/channels/(ntf_[a-z2-7]+)/delete`)
+	idRE := regexp.MustCompile(`/settings/channels/(ntf_[a-z2-7]+)/delete`)
 
-	page := s.post(ada, "/phone/channels", url.Values{"name": {"Nightly"}})
+	page := s.post(ada, "/settings/channels", url.Values{"name": {"Nightly"}})
 	address, id := addressRE.FindStringSubmatch(page), idRE.FindStringSubmatch(page)
 	if address == nil || id == nil {
 		t.Fatalf("no channel on the page:\n%s", page)
@@ -337,19 +337,19 @@ func TestChannelsOnThePhonePage(t *testing.T) {
 	publish := func() int {
 		return s.call(http.DefaultClient, "POST", strings.TrimPrefix(address[1], s.url), "", "hello", nil).StatusCode
 	}
-	if strings.Contains(s.get(bob, "/phone"), address[1]) {
+	if strings.Contains(s.get(bob, "/settings"), address[1]) {
 		t.Fatal("bob sees ada's channel")
 	}
-	s.post(bob, "/phone/channels/"+id[1]+"/token", nil)
-	s.post(bob, "/phone/channels/"+id[1]+"/delete", nil)
+	s.post(bob, "/settings/channels/"+id[1]+"/token", nil)
+	s.post(bob, "/settings/channels/"+id[1]+"/delete", nil)
 	if got := publish(); got != http.StatusOK {
 		t.Fatalf("bob changed ada's channel: %d", got)
 	}
-	s.post(ada, "/phone/channels/"+id[1]+"/token", nil)
+	s.post(ada, "/settings/channels/"+id[1]+"/token", nil)
 	if got := publish(); got != http.StatusNotFound {
 		t.Fatalf("the old address still works: %d", got)
 	}
-	if page := s.post(ada, "/phone/channels/"+id[1]+"/delete", nil); strings.Contains(page, "Nightly") {
+	if page := s.post(ada, "/settings/channels/"+id[1]+"/delete", nil); strings.Contains(page, "Nightly") {
 		t.Fatal("the channel is still there")
 	}
 }
@@ -357,7 +357,7 @@ func TestChannelsOnThePhonePage(t *testing.T) {
 func TestMachineCodeOnThePage(t *testing.T) {
 	s := newSite(t)
 	ada, user := s.person("ada")
-	m := regexp.MustCompile(`--rc-server (\S+) --rc-code ([A-Z2-9-]{11})<`).FindStringSubmatch(s.post(ada, "/machines/code", nil))
+	m := regexp.MustCompile(`--rc-server (\S+) --rc-code ([A-Z2-9-]{11})<`).FindStringSubmatch(s.post(ada, "/terminals/code", nil))
 	if m == nil || m[1] != s.url {
 		t.Fatalf("command = %v", m)
 	}
@@ -372,7 +372,7 @@ func TestMachineCodeOnThePage(t *testing.T) {
 func TestAnotherSiteCannotActForYou(t *testing.T) {
 	s := newSite(t)
 	ada, _ := s.person("ada")
-	for _, path := range []string{"/machines/code", "/phone/code", "/rc/api/tokens", "/rc/api/codes", "/api/app/pair"} {
+	for _, path := range []string{"/terminals/code", "/settings/code", "/rc/api/tokens", "/rc/api/codes", "/api/app/pair"} {
 		req, _ := http.NewRequest("POST", s.url+path, strings.NewReader("{}"))
 		req.Header.Set("Sec-Fetch-Site", "cross-site")
 		res, err := ada.Do(req)
@@ -397,36 +397,99 @@ func TestKeysAreKeptAndChecked(t *testing.T) {
 	}
 }
 
-// TestMachinesPageWarnsBeforeAPairingEnds also checks that the machine is told
-// the date, which its token does not say to it.
-func TestMachinesPageWarnsBeforeAPairingEnds(t *testing.T) {
-	s := newSite(t)
-	ada, user := s.person("ada")
-	connect := func(label string, left time.Duration) {
-		token, ends, err := tunnel.MintToken(machineKey, user.ID, label, left)
-		if err != nil {
-			t.Fatal(err)
-		}
-		ws, res, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(s.url, "http")+"/rc/tunnel?port=1&agent="+label,
-			http.Header{"Authorization": {"Bearer " + token}})
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { ws.Close() })
-		if got := res.Header.Get("Termulaa-Pairing-Ends"); got != ends.UTC().Format(time.RFC3339) {
-			t.Errorf("%s was told %q", label, got)
-		}
+type machineRow struct {
+	ID, Label, URL string
+	Online         bool
+	LastSeen       int64 `json:"last_seen"`
+	PairingEnds    int64 `json:"pairing_ends"`
+}
+
+func (s *site) machines(c *http.Client) map[string]machineRow {
+	s.t.Helper()
+	var got struct{ Machines []machineRow }
+	s.call(c, "GET", "/api/machines", "", "", &got)
+	out := map[string]machineRow{}
+	for _, m := range got.Machines {
+		out[m.Label] = m
 	}
-	connect("soon", 13*24*time.Hour)
-	connect("later", 15*24*time.Hour)
-	var page string
-	for range 50 { // the tunnel registers just after the handshake
-		if page = s.get(ada, "/"); strings.Contains(page, "<b>soon</b>") && strings.Contains(page, "<b>later</b>") {
-			break
+	return out
+}
+
+// connect has a machine of a user's hold a tunnel open, until it is closed.
+func (s *site) connect(user signin.User, label string, left time.Duration) *websocket.Conn {
+	s.t.Helper()
+	token, ends, err := tunnel.MintToken(machineKey, user.ID, label, left)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	ws, res, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(s.url, "http")+"/rc/tunnel?port=1&agent="+label,
+		http.Header{"Authorization": {"Bearer " + token}})
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	s.t.Cleanup(func() { ws.Close() })
+	if got := res.Header.Get("Termulaa-Pairing-Ends"); got != ends.UTC().Format(time.RFC3339) {
+		s.t.Errorf("%s was told its pairing ends %q", label, got)
+	}
+	return ws
+}
+
+func (s *site) until(what string, ok func() bool) {
+	s.t.Helper()
+	for range 100 { // a tunnel registers just after the handshake
+		if ok() {
+			return
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	if !strings.Contains(page, "The pairing of soon ends on ") || strings.Contains(page, "The pairing of later") {
-		t.Fatalf("page:\n%s", page)
+	s.t.Fatal("never: " + what)
+}
+
+func TestMachinesAreRememberedUntilForgotten(t *testing.T) {
+	s := newSite(t)
+	ada, user := s.person("ada")
+	bob, _ := s.person("bob")
+	laptop := s.connect(user, "laptop", 13*24*time.Hour)
+	s.connect(user, "desk", 15*24*time.Hour)
+	s.until("both online", func() bool { m := s.machines(ada); return m["laptop"].Online && m["desk"].Online })
+	m := s.machines(ada)
+	if m["laptop"].PairingEnds == 0 || m["desk"].PairingEnds != 0 || m["laptop"].URL != "/rc/t/"+m["laptop"].ID+"/" {
+		t.Fatalf("%+v", m)
+	}
+	laptop.Close()
+	s.until("laptop offline", func() bool { return !s.machines(ada)["laptop"].Online })
+	off := s.machines(ada)["laptop"]
+	if time.Since(time.Unix(off.LastSeen, 0)) > time.Minute {
+		t.Fatalf("last seen %v", off.LastSeen)
+	}
+	if len(s.machines(bob)) != 0 {
+		t.Fatal("bob sees ada's machines")
+	}
+	s.post(bob, "/terminals/"+off.ID+"/forget", nil)
+	if _, there := s.machines(ada)["laptop"]; !there {
+		t.Fatal("bob forgot ada's machine")
+	}
+	s.post(ada, "/terminals/"+off.ID+"/forget", nil)
+	if m := s.machines(ada); len(m) != 1 {
+		t.Fatalf("after forgetting: %+v", m)
+	}
+}
+
+// TestTerminalHasTheSitesHeader: in a browser, and not in the phone app, which
+// has a device's session and bars of its own.
+func TestTerminalHasTheSitesHeader(t *testing.T) {
+	s := newSite(t)
+	ada, user := s.person("ada")
+	s.connect(user, "laptop<b>", time.Hour)
+	s.until("online", func() bool { return len(s.machines(ada)) == 1 })
+	at := s.machines(ada)["laptop<b>"].URL + "tab/abc"
+	if page := s.get(ada, at); !strings.Contains(page, `<b class="where">laptop&lt;b&gt;</b>`) || !strings.Contains(page, `<base href="`+strings.TrimSuffix(at, "tab/abc")+`">`) {
+		t.Fatalf("in a browser:\n%s", page)
+	}
+	jar, _ := cookiejar.New(nil)
+	phone := &http.Client{Jar: jar}
+	s.call(phone, "POST", "/api/app/session", s.pairPhone(ada, "Pixel 9").Token, "", nil)
+	if page := s.get(phone, at); !strings.Contains(page, "terminal-container") || strings.Contains(page, "<header") {
+		t.Fatalf("in the app:\n%s", page)
 	}
 }

@@ -72,4 +72,5 @@ jobs:
 
       - run: go vet ./...
       - run: go test ./...
-      - run: docker build -t termulaa-relay .
+      - run: docker build -t termulaa-relay -f relay/Dockerfile .
+        working-directory: .

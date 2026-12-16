@@ -4,7 +4,7 @@ package main
 // adds them to its settings, and `termulaa notify hook` is what they run. When
 // a session stops, or asks for permission, a waiter tells the phone three
 // minutes later unless the session was answered at the computer by then. See
-// docs/notify.md.
+// docs/notify.md. The same hooks keep the list of agents (agenthook.go).
 
 import (
 	"bufio"
@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"syscall"
@@ -33,6 +34,10 @@ type hookInput struct {
 	LastMessage string            `json:"last_assistant_message"`
 	Background  []json.RawMessage `json:"background_tasks"`
 	Message     string            `json:"message"`
+	Prompt      string            `json:"prompt"`
+	Tool        string            `json:"tool_name"`
+	ToolInput   json.RawMessage   `json:"tool_input"`
+	AgentID     string            `json:"agent_id"` // a subagent's
 }
 
 // waiting is a notification about a session that has not gone yet, or that has
@@ -82,14 +87,25 @@ var startWaiter = func(w waiting) error {
 	return cmd.Start()
 }
 
-func runNotifyHook(stdin io.Reader, stderr io.Writer) int {
+func runNotifyHook(stdin io.Reader, stdout, stderr io.Writer) int {
 	var in hookInput
 	if err := json.NewDecoder(stdin).Decode(&in); err != nil || !isValidID(in.SessionID) {
 		fmt.Fprintln(stderr, "termulaa: notify hook is for Claude Code to run, with a hook's JSON on stdin")
 		return exitUsage
 	}
+	ask, err := in.tellAgents()
+	if err != nil {
+		fmt.Fprintln(stderr, "termulaa:", err) // the phone is told all the same
+	}
 	var m notifyMessage
 	switch in.Event {
+	case "PermissionRequest": // the phone hears of it by its Notification
+		if ask != "" {
+			if err := in.answerPermission(ask, stdout); err != nil {
+				return fail(stderr, err)
+			}
+		}
+		return 0
 	case "Stop":
 		m = stopMessage(in.LastMessage)
 		if m.Title == "" || m.Level == "info" && len(in.Background) > 0 {
@@ -181,11 +197,7 @@ var (
 // it, else its first sentence. The whole reply is the body.
 func stopMessage(reply string) notifyMessage {
 	m := notifyMessage{Level: "info", Body: clipBytes(strings.TrimSpace(reply), notifyBodyMax)}
-	for _, s := range sentence.FindAllString(codeOrLink.ReplaceAllString(reply, " "), -1) {
-		s = strings.TrimLeft(strings.Join(strings.Fields(markup.Replace(s)), " "), "-*>• ")
-		if s == "" {
-			continue
-		}
+	for _, s := range sentences(codeOrLink.ReplaceAllString(reply, " ")) {
 		if strings.HasSuffix(s, "?") {
 			m.Level, m.Title = "decision", s
 		} else if m.Title == "" {
@@ -194,6 +206,15 @@ func stopMessage(reply string) notifyMessage {
 	}
 	m.Title = clipRunes(m.Title, notifyTitleMax)
 	return m
+}
+
+func sentences(text string) (out []string) {
+	for _, s := range sentence.FindAllString(text, -1) {
+		if s = strings.TrimLeft(strings.Join(strings.Fields(markup.Replace(s)), " "), "-*>• "); s != "" {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // clipRunes cuts s to at most n characters, at a word.
@@ -211,19 +232,50 @@ func clipRunes(s string, n int) string {
 
 // ── Claude Code's settings ─────────────────────────────────────────────────
 
-// claudeHooks are the events `termulaa notify hook` is run on, and for which
-// kinds of them.
-var claudeHooks = []struct{ event, matcher string }{
-	{"Stop", ""},
-	{"Notification", "permission_prompt|elicitation_dialog"},
-	{"UserPromptSubmit", ""},
-	{"SessionEnd", ""},
+// claudeHook is one entry of Claude Code's hooks: what to run on an event, and
+// for which kinds of it.
+type claudeHook struct {
+	event, matcher string
+	args           string
+	timeout        int // seconds
+	wakes          bool
+}
+
+// waitLimit is how long a hook waits for an answer from the website or the
+// phone: a day.
+const waitLimit = 24 * 60 * 60
+
+var claudeHooks = []claudeHook{
+	{event: "Stop", args: hookArgs, timeout: 20},
+	{event: "Stop", args: listenArgs, timeout: waitLimit, wakes: true},
+	{event: "PermissionRequest", args: hookArgs, timeout: waitLimit},
+	{event: "Notification", matcher: "permission_prompt|elicitation_dialog", args: hookArgs, timeout: 20},
+	{event: "UserPromptSubmit", args: hookArgs, timeout: 20},
+	{event: "SessionEnd", args: hookArgs, timeout: 20},
+}
+
+// entry is the hook as Claude Code's settings have it, with the termulaa to run.
+func (h claudeHook) entry(termulaa string) json.RawMessage {
+	var e object
+	if h.matcher != "" {
+		e.set("matcher", plainJSON(h.matcher))
+	}
+	e.set("hooks", joinJSON([]json.RawMessage{plainJSON(struct {
+		Type    string `json:"type"`
+		Command string `json:"command"`
+		Timeout int    `json:"timeout"`
+		Wakes   bool   `json:"asyncRewake,omitempty"`
+	}{"command", termulaa + h.args, h.timeout, h.wakes})}))
+	return e.json()
 }
 
 // claudeAllow lets a session on a phone call answer without stopping to ask.
 const claudeAllow = "Bash(termulaa notify:*)"
 
-const hookArgs = " notify hook"
+const (
+	hookArgs   = " notify hook"
+	listenArgs = " notify listen"
+)
 
 func claudeSettingsPath() string {
 	home, _ := os.UserHomeDir()
@@ -315,27 +367,30 @@ func joinJSON(items []json.RawMessage) json.RawMessage {
 	return append(append([]byte{'['}, bytes.Join(parts, []byte{','})...), ']')
 }
 
-// isOurHook says whether one of an event's entries runs `termulaa notify hook`.
-func isOurHook(entry json.RawMessage) bool {
+// ourHook is the termulaa that one of an event's entries runs, or "" if the
+// entry is not ours.
+func ourHook(entry json.RawMessage) string {
 	var e struct {
 		Hooks []struct {
 			Command string `json:"command"`
 		} `json:"hooks"`
 	}
 	if json.Unmarshal(entry, &e) != nil {
-		return false
+		return ""
 	}
 	for _, h := range e.Hooks {
-		if strings.HasSuffix(h.Command, hookArgs) && strings.Contains(h.Command, "termulaa") {
-			return true
+		for _, args := range []string{hookArgs, listenArgs} {
+			if termulaa, ok := strings.CutSuffix(h.Command, args); ok && strings.Contains(termulaa, "termulaa") {
+				return termulaa
+			}
 		}
 	}
-	return false
+	return ""
 }
 
-// withHooks returns Claude Code's settings with termulaa's hooks running
-// command, or without them when command is "". The rest stays as it was.
-func withHooks(settings []byte, command string) ([]byte, error) {
+// withHooks returns Claude Code's settings with hooks that run termulaa, or
+// without them when termulaa is "". The rest stays as it was.
+func withHooks(settings []byte, termulaa string) ([]byte, error) {
 	var root, hooks, permissions object
 	if len(bytes.TrimSpace(settings)) > 0 {
 		if err := json.Unmarshal(settings, &root); err != nil {
@@ -352,7 +407,7 @@ func withHooks(settings []byte, command string) ([]byte, error) {
 		return nil, err
 	}
 	// list is an array of o's without the items ours picks, and with add.
-	list := func(o *object, key string, ours func(json.RawMessage) bool, add json.RawMessage) error {
+	list := func(o *object, key string, ours func(json.RawMessage) bool, add ...json.RawMessage) error {
 		var had, now []json.RawMessage
 		if v, ok := o.values[key]; ok {
 			if err := json.Unmarshal(v, &had); err != nil {
@@ -364,8 +419,8 @@ func withHooks(settings []byte, command string) ([]byte, error) {
 				now = append(now, item)
 			}
 		}
-		if command != "" {
-			now = append(now, add)
+		if termulaa != "" {
+			now = append(now, add...)
 		}
 		if len(now) == 0 {
 			o.drop(key)
@@ -374,17 +429,13 @@ func withHooks(settings []byte, command string) ([]byte, error) {
 		}
 		return nil
 	}
+	entries := map[string][]json.RawMessage{}
 	for _, h := range claudeHooks {
-		var entry object
-		if h.matcher != "" {
-			entry.set("matcher", plainJSON(h.matcher))
-		}
-		entry.set("hooks", joinJSON([]json.RawMessage{plainJSON(struct {
-			Type    string `json:"type"`
-			Command string `json:"command"`
-			Timeout int    `json:"timeout"`
-		}{"command", command, 20})}))
-		if err := list(&hooks, h.event, isOurHook, entry.json()); err != nil {
+		entries[h.event] = append(entries[h.event], h.entry(termulaa))
+	}
+	for _, h := range claudeHooks {
+		isOurs := func(v json.RawMessage) bool { return ourHook(v) != "" }
+		if err := list(&hooks, h.event, isOurs, entries[h.event]...); err != nil {
 			return nil, err
 		}
 	}
@@ -413,13 +464,13 @@ func withHooks(settings []byte, command string) ([]byte, error) {
 
 // setHooks adds termulaa's hooks to Claude Code's settings, or takes them out.
 func setHooks(on bool) error {
-	command := ""
+	termulaa := ""
 	if on {
 		exe, err := os.Executable()
 		if err != nil {
 			return err
 		}
-		command = strings.TrimSpace(shellQuotePath(exe)) + hookArgs
+		termulaa = strings.TrimSpace(shellQuotePath(exe))
 	}
 	path := claudeSettingsPath()
 	if real, err := filepath.EvalSymlinks(path); err == nil {
@@ -429,7 +480,7 @@ func setHooks(on bool) error {
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	settings, err := withHooks(old, command)
+	settings, err := withHooks(old, termulaa)
 	if err != nil {
 		return fmt.Errorf("%s: %w; nothing was changed", path, err)
 	}
@@ -444,18 +495,31 @@ func setHooks(on bool) error {
 	return os.Rename(tmp, path)
 }
 
-func hooksInstalled() bool {
+// hooksInstalled says whether Claude Code runs any of termulaa's hooks, and
+// whether they are the ones of this version.
+func hooksInstalled() (any, current bool) {
 	data, _ := os.ReadFile(claudeSettingsPath())
 	var s struct {
 		Hooks map[string][]json.RawMessage `json:"hooks"`
 	}
 	_ = json.Unmarshal(data, &s)
-	for _, entry := range s.Hooks["Stop"] {
-		if isOurHook(entry) {
-			return true
+	current = true
+	for _, h := range claudeHooks {
+		found := false
+		for _, entry := range s.Hooks[h.event] {
+			if termulaa := ourHook(entry); termulaa != "" {
+				any = true
+				found = found || sameJSON(entry, h.entry(termulaa))
+			}
 		}
+		current = current && found
 	}
-	return false
+	return any, any && current
+}
+
+func sameJSON(a, b json.RawMessage) bool {
+	var x, y any
+	return json.Unmarshal(a, &x) == nil && json.Unmarshal(b, &y) == nil && reflect.DeepEqual(x, y)
 }
 
 func runNotifyInstall(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
@@ -467,15 +531,17 @@ func runNotifyInstall(args []string, stdin io.Reader, stdout, stderr io.Writer) 
 	if !hasClaude() {
 		return fail(stderr, errors.New("Claude Code has not been used here: there is no ~/.claude"))
 	}
-	if hooksInstalled() {
-		fmt.Fprintln(stdout, "Claude Code already tells your phone.")
+	had, current := hooksInstalled()
+	if current {
+		fmt.Fprintln(stdout, "Claude Code already tells termulaa about its sessions.")
 		return 0
 	}
-	if !*yes {
-		fmt.Fprintf(stdout, `Claude Code can tell your phone when a session finishes or needs you, and you
-have not answered it here within three minutes. This adds to %s:
-  hooks that run "termulaa notify hook" when a session stops, asks for
-  permission, gets a prompt or ends, and
+	if !had && !*yes {
+		fmt.Fprintf(stdout, `Claude Code can show its sessions on your termulaa server and phone, where you
+can answer them, and tell your phone when one finishes or needs you and you have
+not answered it here within three minutes. This adds to %s:
+  hooks that run "termulaa notify hook" and "termulaa notify listen" when a
+  session stops, asks for permission, gets a prompt or ends, and
   leave for sessions to run "termulaa notify" without asking.
 "termulaa notify uninstall" takes them out again. Add them? [y/N] `, claudeSettingsPath())
 		answer, _ := bufio.NewReader(stdin).ReadString('\n')
@@ -487,16 +553,20 @@ have not answered it here within three minutes. This adds to %s:
 	if err := setHooks(true); err != nil {
 		return fail(stderr, err)
 	}
-	fmt.Fprintln(stdout, "Added. Sessions started from now on tell your phone.")
+	if had {
+		fmt.Fprintln(stdout, "Brought up to date. Sessions started from now on can be answered from your server and phone.")
+		return 0
+	}
+	fmt.Fprintln(stdout, "Added. Sessions started from now on show on your server and phone.")
 	return 0
 }
 
 func runNotifyUninstall(stdout, stderr io.Writer) int {
-	if hooksInstalled() {
+	if had, _ := hooksInstalled(); had {
 		if err := setHooks(false); err != nil {
 			return fail(stderr, err)
 		}
 	}
-	fmt.Fprintln(stdout, "Claude Code does not tell your phone.")
+	fmt.Fprintln(stdout, "Claude Code does not tell termulaa about its sessions.")
 	return 0
 }

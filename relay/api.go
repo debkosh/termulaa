@@ -12,10 +12,11 @@ import (
 	"github.com/debkosh/signin"
 	"github.com/debkosh/termulaa/relay/internal/pairing"
 	"github.com/debkosh/termulaa/relay/internal/store"
+	"github.com/debkosh/termulaa/relay/internal/tunnel"
 )
 
 // What the phone app and `termulaa pair` use. A signed-in person gets a short
-// code on the Phone page; a device redeems it for an app token of its own, and
+// code on the Settings page; a device redeems it for an app token of its own, and
 // trades that for a day's session whenever it needs one.
 
 const (
@@ -43,6 +44,7 @@ func (a *app) mountAPI(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/app/notify", a.apiPhoneChannel)
 	mux.HandleFunc("GET /rc/api/notify", a.apiPhones)
 	mux.HandleFunc("GET /api/session", a.apiSession)
+	mux.HandleFunc("GET /api/machines", a.apiMachines)
 	mux.HandleFunc("POST /api/auth/login", a.apiLogin)
 }
 
@@ -208,6 +210,46 @@ func (a *app) apiSession(w http.ResponseWriter, r *http.Request) {
 		answer["user"] = viewUser(u)
 	}
 	writeJSON(w, answer)
+}
+
+// pairingWarning is how long before a machine's pairing ends the website says so.
+const pairingWarning = 14 * 24 * time.Hour
+
+// apiMachines lists a person's machines for the website, the ones that are
+// offline too.
+func (a *app) apiMachines(w http.ResponseWriter, r *http.Request) {
+	u, ok := a.user(w, r)
+	if !ok {
+		httpErr(w, http.StatusUnauthorized, errSignedOut)
+		return
+	}
+	known, err := a.db.ListMachines(r.Context(), u.ID)
+	if err != nil {
+		httpErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	connected := map[string]tunnel.AgentInfo{}
+	for _, m := range a.tunnels.Machines(u.ID) {
+		connected[string(m.ID)] = m.Info
+	}
+	type machine struct {
+		ID          string `json:"id"`
+		Label       string `json:"label"`
+		URL         string `json:"url"`
+		Online      bool   `json:"online"`
+		LastSeen    int64  `json:"last_seen"`
+		PairingEnds int64  `json:"pairing_ends,omitempty"` // when that is soon
+	}
+	machines := []machine{}
+	for _, k := range known {
+		m := machine{ID: k.ID, Label: k.Label, URL: tunnel.TerminalPrefix + k.ID + "/", LastSeen: k.LastSeen.Unix()}
+		var info tunnel.AgentInfo
+		if info, m.Online = connected[k.ID]; m.Online && time.Until(info.PairingEnds) < pairingWarning {
+			m.PairingEnds = info.PairingEnds.Unix()
+		}
+		machines = append(machines, m)
+	}
+	writeJSON(w, map[string]any{"machines": machines})
 }
 
 // apiLogin signs a phone in as a local user, with a password.

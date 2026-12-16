@@ -1,6 +1,9 @@
+# Build it from the top of the repo, as the terminal's pages are in src:
+#   docker build -t termulaa-relay -f relay/Dockerfile .
 FROM golang:1.26-alpine AS build
-WORKDIR /src
-COPY . .
+WORKDIR /repo/relay
+COPY src /repo/src
+COPY relay /repo/relay
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /termulaa-relay .
 
 FROM alpine:3

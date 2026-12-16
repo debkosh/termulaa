@@ -1,0 +1,112 @@
+{{define "nav"}}<a class="home" href="/"><img src="/icon.svg" alt=""><span>termulaa</span></a>{{end}}
+{{define "places"}}<nav><a href="/"{{if eq .Page "agents"}} aria-current="page"{{end}}>Agents</a><a href="/terminals"{{if eq .Page "terminals"}} aria-current="page"{{end}}>Terminals</a><a href="/settings"{{if eq .Page "settings"}} aria-current="page"{{end}}>Settings</a></nav>{{end}}
+{{define "terminal"}}<link rel="stylesheet" href="/header.css"><script type="module" src="/machines.js"></script>
+<header class="site over">{{template "nav"}}{{template "places" .}}<b class="where">{{.Machine}}</b></header>{{end}}
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{if not .User.ID}}termulaa: your coding agents and terminals, from anywhere{{else if eq .Page "agents"}}Agents · termulaa{{else if eq .Page "terminals"}}Terminals · termulaa{{else}}Settings · termulaa{{end}}</title>
+<meta name="description" content="Your coding agents and terminals, from anywhere. See which agents need you, answer them, and open any of your terminals, from a browser or your phone.">
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/page.css">
+<link rel="stylesheet" href="/header.css">
+<script type="module" src="/page.js"></script>
+{{if .User.ID}}<script type="module" src="/{{.Page}}.js"></script>{{end}}
+<body class="{{if .User.ID}}in {{.Page}}{{end}}">
+<header class="site">
+  {{template "nav"}}
+  {{if .User.ID}}
+  {{template "places" .}}
+  <form method="post" action="/auth/logout"><span class="email">{{or .User.Email .User.DisplayName .User.Username}}</span><button class="link">Sign out</button></form>
+  {{end}}
+</header>
+<main>
+{{if .Problem}}<p class="problem" role="alert">{{.Problem}}</p>{{end}}
+{{if not .User.ID}}
+<h1>Your coding agents and terminals, from anywhere.</h1>
+<p class="lede">See which agents need you, answer them, and open any of your terminals, from a browser or your phone.</p>
+<p><a class="btn main" href="/auth/login">Sign in</a></p>
+<h2>Two places</h2>
+<div class="two">
+  <section><h3>Agents</h3>
+    <p>Every Claude Code session on your machines: the ones that need you first, then those working, then those that finished. Read one, reply to it, and allow or deny what it asks.</p></section>
+  <section><h3>Terminals</h3>
+    <p>Your machines, and the terminals open on each. They keep running when you close the page, and are as you left them when you come back.</p></section>
+</div>
+<h2>How it reaches your computer</h2>
+<div class="two">
+  <section><h3>What happens</h3><ul>
+    <li>You run one command on a computer, and it connects out to this server. Nothing on it is opened to the internet.</li>
+    <li>Only you, signed in, can see its agents and open its terminals.</li>
+    <li>Notifications to your phone are encrypted to a key only it holds.</li></ul></section>
+  <section><h3>What to know</h3><ul>
+    <li>Agents' messages and terminals pass through this server unencrypted, so use one you trust, or <a href="https://github.com/debkosh/termulaa/blob/main/docs/hosting.md">run your own</a>.</li>
+    <li>Whoever signs in as you has your terminals.</li>
+    <li>It works on macOS, Linux and WSL.</li></ul></section>
+</div>
+<p class="dim"><a href="https://github.com/debkosh/termulaa">termulaa is open source</a>, and its terminals work without this server too.</p>
+
+{{else if eq .Page "agents"}}
+<div id="list"></div>
+<div id="agent"></div>
+
+{{else if eq .Page "terminals"}}
+<div class="top"><h1>Your machines</h1>{{if not .MachineCode}}<form method="post" action="/terminals/code"><button class="btn main">Add a machine</button></form>{{end}}</div>
+{{if .MachineCode}}
+<article class="fresh">
+  <h3>Add a machine</h3>
+  <p>Run this on the computer. macOS, Linux and WSL.</p>
+  <div class="addr"><code>curl -fsSL https://raw.githubusercontent.com/debkosh/termulaa/main/install.sh | bash -s -- --service --rc-server {{.URL}} --rc-code {{.MachineCode}}</code><button type="button" class="btn" data-copy="curl -fsSL https://raw.githubusercontent.com/debkosh/termulaa/main/install.sh | bash -s -- --service --rc-server {{.URL}} --rc-code {{.MachineCode}}">Copy</button></div>
+  <p class="dim">It installs termulaa, pairs the computer with your account for a year and keeps it running. The code in it works once, within a day. Run it on a computer you have already to pair that one again.</p>
+</article>
+{{end}}
+<div id="machines"></div>
+
+{{else}}
+<h1>Settings</h1>
+<h2>Your phone</h2>
+{{if .DeviceCode}}
+<article class="fresh">
+  <p class="code">{{.DeviceCode}}</p>
+  <p class="dim">Works once, within 5 minutes.</p>
+  <p>On this phone, with the app installed: <a class="btn" href="{{.AppLink}}">Open the app</a></p>
+  <p>On another phone, open the app and enter the server and the code:</p>
+  <div class="addr"><code>{{.URL}}</code><button type="button" class="btn" data-copy="{{.URL}}">Copy</button></div>
+  <p>On a computer, to reach your machines from its own terminal:</p>
+  <div class="addr"><code>termulaa pair -server {{.URL}} {{.DeviceCode}}</code><button type="button" class="btn" data-copy="termulaa pair -server {{.URL}} {{.DeviceCode}}">Copy</button></div>
+</article>
+{{else}}
+<p class="dim">The Android app has the same agents and terminals, tells you when an agent needs you, and lets you answer by typing or talking.</p>
+<div class="acts">
+  <form method="post" action="/settings/code"><button class="btn main">Pair a phone</button></form>
+  <a class="btn" href="https://github.com/debkosh/termulaa/releases/latest/download/termulaa.apk">Get the Android app</a>
+</div>
+{{end}}
+<h3>Paired</h3>
+{{range .Devices}}
+<div class="card"><b>{{or .Label "No name"}}</b><span class="dim">{{if .Notifies}}gets notifications · {{end}}{{if .LastUsedAt}}last used {{ago .LastUsedAt}}{{else}}paired {{ago .CreatedAt}}{{end}}</span>
+  <form method="post" action="/settings/devices/{{.ID}}/unpair" data-ask="Un-pair {{or .Label "this device"}}? It can't reach your machines until you pair it again."><button class="btn bad">Un-pair</button></form></div>
+{{else}}<p class="empty">No phone yet.</p>{{end}}
+<h2>Notifications</h2>
+<div class="card way"><b>In this browser</b><span class="dim" id="browser-says">Tells you when an agent starts to need you, while a page of this site is open.</span><button type="button" class="btn" id="browser-notify">Turn on</button></div>
+<div class="card way"><b>On your phone</b><span class="dim">Turn them on in the app, under Settings. Your machines find the phone by themselves.</span></div>
+<details{{if .Channels}} open{{end}}><summary>Other channels</summary>
+  <p class="dim">A channel is an address to send messages to, and to listen on with any app that speaks ntfy. Anyone with the address can use it.</p>
+  {{range .Channels}}
+  <article>
+    <div class="row"><h3>{{.Name}}</h3><span class="dim">{{.Messages}} kept for a day</span></div>
+    <div class="addr"><code data-secret="{{.Address}}">{{$.URL}}/notify/••••••••••••</code><button type="button" class="btn" data-show>Show</button><button type="button" class="btn" data-copy="{{.Address}}">Copy</button></div>
+    <div class="acts">
+      <form method="post" action="/settings/channels/{{.ID}}/token" data-ask="Give {{.Name}} a new address? The old one stops working at once, for senders and phones."><button class="btn">New address</button></form>
+      <form method="post" action="/settings/channels/{{.ID}}/delete" data-ask="Delete {{.Name}}? Its address stops working."><button class="btn bad">Delete</button></form>
+    </div>
+  </article>
+  {{end}}
+  <form class="new" method="post" action="/settings/channels">
+    <input name="name" maxlength="64" placeholder="Name, like Backups" aria-label="Name of the new channel" required>
+    <button class="btn">New channel</button>
+  </form>
+</details>
+{{end}}
+</main>
