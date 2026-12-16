@@ -66,9 +66,9 @@ notification.
 
 ## Calling a session
 
-He can also start a call: tap a session in the conversation list and call
-it (or ops, to ask what everyone is doing). The opening line typed into the
-session says he called, and the session answers with where it stands.
+He can also start a call: open a session under Agents and call it (or ops,
+to ask what everyone is doing). The opening line sent to the session says he
+called, and the session answers with where it stands.
 
 ## The shape
 
@@ -81,7 +81,7 @@ session: replies in speech ──notify (call key)──> phone speaks it, liste
 ```
 
 - **Into the session.** The phone already reaches the Mac's termulaa agent
-  through memd (the Machines tab). A new agent call types text into a
+  through memd (the Terminals tab). A new agent call types text into a
   session's pane, as `sessmark` already does for `/rename`. Each notification
   names its session, so a reply goes to the session that rang.
 - **On answering**, the first thing typed is a call opening, for example:
@@ -99,8 +99,16 @@ session: replies in speech ──notify (call key)──> phone speaks it, liste
 
 - **Wire.** `termulaa notify` adds `machine` (the agent's label on the
   rendezvous) and `pane` (`$TMUX_PANE`, or `$TERMULAA_SESSION`, the session's
-  id, in a termulaa tab) to each message. A message without
-  them cannot be answered, so it never rings and its chat has no reply box.
+  id, in a termulaa tab) to each message. `key` is the
+  agent's id on that machine. A message without a machine cannot be answered,
+  so it never rings and has no reply box.
+- **Answering goes through the agent's machine** ([agents.md](agents.md)):
+  everything he says, `[phone]` and `[voice]` and the `[call]` lines, is
+  `POST api/agents/{key}/reply` there, and the machine knows how to reach it.
+  So a session without a terminal (the Claude desktop app) rings and is
+  answered like any other. Its message carries no `pane`; the phone then asks
+  the machine whether it `can_reply` before it rings. `api/type`, below, is
+  only for a machine whose termulaa is older and keeps no list of agents.
 - **Agent.** `POST /api/type {"pane":"%12","text":"..."}` types one line into
   that tmux pane, or the termulaa session with that id, and presses Enter (`src/cmd/termulaa/typein.go`). The phone
   reaches it through memd like the terminal API (`MemdClient.typeInto`),
@@ -119,7 +127,7 @@ session: replies in speech ──notify (call key)──> phone speaks it, liste
 - **Lines typed into the session:** `[call] <name> answered your
   notification by phone. ...` or `[call] <name> is calling you ...`, then
   `[voice] <their words>`, then `[call ended] <name> hung up; ...`. A typed
-  reply from a chat is `[phone] <text>`. The name is the account's. The opening
+  reply from the agent's page is `[phone] <text>`. The name is the account's. The opening
   line carries the rules (`call/CallText.kt`), so a session needs no
   instructions of its own; it may have them, and they win on how to notify.
 - **Two voices (0.9.2).** The session speaks in his chosen voice; the app's
@@ -132,13 +140,13 @@ session: replies in speech ──notify (call key)──> phone speaks it, liste
   you still there?", then 30 seconds and it hangs up.
 - **One call at a time.** Another session's message during a call stays a
   notification, unspoken.
-- **The app** is Chats (each session a contact; your replies on the right;
-  calls in the thread), Calls (availability, which levels ring, earphones
-  only, the call log, every session you can call) and Machines.
+- **In the app**, an agent's page has Call, and shows the calls made and missed
+  between its messages. Settings > Calls has availability, which levels ring
+  and earphones only.
 
 ## Recognition (0.10.0)
 
-The Calls tab has a Recognition card: five engines, the pause, and "Test
+Settings > Calls has Recognition: five engines, the pause, and "Test
 recognition". The choice is `PushStore.recognition` (before 0.10 the
 online/offline switch; its "offline" carries over as on device).
 
