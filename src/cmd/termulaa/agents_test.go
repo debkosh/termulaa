@@ -388,3 +388,27 @@ func TestNotifyShowsAProgram(t *testing.T) {
 		t.Fatalf("taken back: %+v", a)
 	}
 }
+
+// TestAgentIsCalledByItsTitle: a session's own title is its name, in the list
+// and in its notifications, and a rename between two prompts is followed.
+func TestAgentIsCalledByItsTitle(t *testing.T) {
+	r := newAgentRig(t)
+	named := func(want string) {
+		t.Helper()
+		if got := r.agent().Name; got != want {
+			t.Errorf("the list says %q, want %q", got, want)
+		}
+		if got := senderName("s-1"); got != want {
+			t.Errorf("a notification says %q, want %q", got, want)
+		}
+	}
+	r.hook("UserPromptSubmit", `,"prompt":"go"`)
+	named("shop")
+	r.hook("UserPromptSubmit", `,"prompt":"go","session_title":"Fix the basket"`)
+	named("Fix the basket")
+	r.write(`{"type":"custom-title","customTitle":"Fix the \"basket\"","sessionId":"s-1"}`)
+	r.write(`{"type":"assistant","message":{"content":[{"type":"text","text":"{\"type\":\"custom-title\",\"customTitle\":\"no\"}"}]}}`)
+	named(`Fix the "basket"`)
+	r.hook("Stop", `,"last_assistant_message":"Done."`)
+	named(`Fix the "basket"`)
+}

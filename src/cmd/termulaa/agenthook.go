@@ -84,6 +84,9 @@ func (in hookInput) describe(a *agentFile) {
 	if !a.Named {
 		a.Name = defaultFrom()
 	}
+	if in.Title != "" {
+		a.Title = in.Title
+	}
 	a.Agent, a.Folder, a.Transcript = "Claude Code", in.CWD, in.Transcript
 	a.Pane, a.Socket = replyPane()
 	a.PID, _ = strconv.Atoi(os.Getenv("CLAUDE_PID"))

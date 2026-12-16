@@ -223,6 +223,16 @@ func defaultFrom() string {
 	return h
 }
 
+// senderName names a notification as the list of agents does: by its session's
+// title, if it has one.
+func senderName(session string) string {
+	a, _ := loadAgent(agentPath(session))
+	if a.retitle(); a.Title != "" {
+		return a.Title
+	}
+	return defaultFrom()
+}
+
 // machineLabel is this machine's name on the rendezvous, as the tunnel
 // gives it: the saved label, else the host name.
 func machineLabel() string {
@@ -304,7 +314,7 @@ func runNotify(args []string, stdout, stderr io.Writer) int {
 		m = notifyMessage{V: 1, Level: pos[0], Title: strings.TrimSpace(pos[1]),
 			Body: clipBytes(*body, notifyBodyMax), From: *from, Link: *link, Key: *key}
 		if m.From == "" {
-			m.From = defaultFrom()
+			m.From = senderName(os.Getenv("CLAUDE_CODE_SESSION_ID"))
 		}
 		if m.Key == "" {
 			m.Key = os.Getenv("CLAUDE_CODE_SESSION_ID") // a session is one agent, whoever tells of it

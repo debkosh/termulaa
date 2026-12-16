@@ -65,8 +65,9 @@ type agentMessage struct {
 // agentFile is an agent as it is kept: what the API tells, and how to reach it.
 type agentFile struct {
 	agentView
-	Named bool `json:"named,omitempty"` // whoever ran `termulaa notify` gave the name
-	PID   int  `json:"pid,omitempty"`   // the agent's process, if known
+	Named bool   `json:"named,omitempty"` // whoever ran `termulaa notify` gave the name
+	Title string `json:"title,omitempty"` // the session's own, which is its name then
+	PID   int    `json:"pid,omitempty"`   // the agent's process, if known
 	// Socket is the tmux server its Pane is on: another server has a %0 too.
 	Socket string `json:"socket,omitempty"`
 
@@ -207,13 +208,25 @@ func yours(text string) agentMessage {
 }
 
 // settle brings up to date what no hook tells: a dialog answered at the
-// computer, and a turn stopped there with Escape.
+// computer, a turn stopped there with Escape, and a session renamed.
 func (a *agentFile) settle() {
+	a.retitle()
 	if a.Dialog != nil && a.Dialog.over() {
 		a.Dialog, a.Ask, a.State = nil, nil, working
 	}
 	if a.State == working && interrupted(a.Transcript) {
 		a.State = finished
+	}
+}
+
+// retitle names a session by its title. A hook is given it only with a prompt; a
+// rename since then is in the transcript.
+func (a *agentFile) retitle() {
+	if t := transcriptTitle(a.Transcript); t != "" {
+		a.Title = t
+	}
+	if a.Title != "" {
+		a.Name = a.Title
 	}
 }
 
@@ -341,6 +354,21 @@ func (d *agentDialog) over() bool {
 		}
 	}
 	return false
+}
+
+// transcriptTitle is the title last given to the session, with /rename for one,
+// or "" if there is none. Claude Code repeats it there as the session goes on.
+func transcriptTitle(transcript string) string {
+	data, _ := readFrom(transcript, fileSize(transcript)-transcriptTail)
+	at := bytes.LastIndex(data, []byte(`{"type":"custom-title",`))
+	if at < 0 {
+		return ""
+	}
+	var line struct {
+		Title string `json:"customTitle"`
+	}
+	_ = json.NewDecoder(bytes.NewReader(data[at:])).Decode(&line)
+	return line.Title
 }
 
 // interrupted says whether the last thing in a transcript is that the person
