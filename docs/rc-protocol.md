@@ -173,6 +173,10 @@ not delayed.
 
 ### 6.1 Where to expose the proxied terminal
 
+This is for a server that proxies a machine's whole termulaa, its pages too. The
+one in [`relay/`](../relay) serves the pages itself and proxies only `/api/` and
+`/ws/` ([agents.md](agents.md)).
+
 A server MAY expose the proxied terminal either on a **dedicated
 hostname** (every path on that host is proxied verbatim) or **under a
 path prefix** on an existing host (e.g. `/rc/t/<agent>/...`).
