@@ -329,7 +329,7 @@ func handleTabWS(w http.ResponseWriter, r *http.Request, mgr *SessionManager) {
 
 		switch resolution.Type {
 		case "takeover":
-			mgr.DisconnectTabOwner(tabID)
+			mgr.DisconnectTabOwner(tabID, "takeover")
 		case "new":
 			_, err := mgr.ReplaceTabSessions(tabID)
 			if err != nil {
@@ -338,7 +338,7 @@ func handleTabWS(w http.ResponseWriter, r *http.Request, mgr *SessionManager) {
 				conn.Close()
 				return
 			}
-			mgr.DisconnectTabOwner(tabID)
+			mgr.DisconnectTabOwner(tabID, "takeover")
 		default:
 			conn.Close()
 			return

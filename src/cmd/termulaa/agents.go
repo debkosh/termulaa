@@ -42,6 +42,7 @@ type agentView struct {
 	Level    string         `json:"level"`
 	Link     string         `json:"link"`
 	CanReply bool           `json:"can_reply"`
+	Terminal bool           `json:"terminal"`
 	Pane     string         `json:"pane,omitempty"`
 	Ask      *agentAsk      `json:"ask,omitempty"`
 	Messages []agentMessage `json:"messages,omitempty"`

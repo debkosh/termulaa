@@ -19,13 +19,13 @@ const where = (a) => a.agent ? `${a.agent} on ${a.machine.label}` : `on ${a.mach
 
 async function send(a, what, body) {
   const at = a.machine.url + "api/agents/" + encodeURIComponent(a.id) + "/" + what;
-  let problem = "";
-  try { await call(at, body); } catch (e) {
+  let problem = "", given;
+  try { given = await call(at, body); } catch (e) {
     problem = e.status === 409 ? "Too late: " + e.message + "." : "That did not get through. Try again.";
   }
   await refresh();
   if (open === a.key) say(problem);
-  return !problem;
+  return !problem && (given || true);
 }
 
 function asking(a) {
@@ -128,18 +128,14 @@ form.addEventListener("submit", async (e) => {
   button.disabled = false;
 });
 
-// A termulaa terminal opens by itself; one in tmux is somewhere in the
-// machine's terminals, if it is in one at all.
+// termulaa 0.17.0 says nothing of a terminal and cannot open one.
 terminal.addEventListener("click", async () => {
   const a = current();
-  if (!a.pane.startsWith("%")) {
-    const shows = (n) => n && (n.session_id === a.pane || shows(n.first) || shows(n.second));
-    for (const t of await call(a.machine.url + "api/tabs").catch(() => [])) {
-      const tab = await call(a.machine.url + "api/tabs/" + t.id).catch(() => null);
-      if (shows(tab?.layout)) { location.href = a.machine.url + "tab/" + t.id; return; }
-    }
-  }
-  location.href = "/terminals";
+  if (a.terminal === undefined) { location.href = "/terminals"; return; }
+  terminal.disabled = true;
+  const opened = await send(a, "terminal", {});
+  if (opened) location.href = a.machine.url + "tab/" + opened.tab;
+  terminal.disabled = false;
 });
 
 // A title can be the message's first sentence, or its question, without its
@@ -178,7 +174,7 @@ async function showAgent() {
   }
   name.textContent = a.name;
   on.textContent = where(a);
-  terminal.hidden = !a.pane;
+  terminal.hidden = !(a.terminal ?? a.pane);
   words.placeholder = "Reply to " + a.name;
   words.setAttribute("aria-label", words.placeholder);
   form.hidden = !a.can_reply;

@@ -1058,9 +1058,9 @@
         break;
 
       case 'disconnected':
-        // We've been taken over.
+        // We've been taken over, or the tab is gone.
         takenOver = true;
-        showTakeoverBanner();
+        showTakeoverBanner(msg.reason === 'closed');
         break;
 
       case 'error':
@@ -1100,7 +1100,8 @@
     location.reload();
   });
 
-  function showTakeoverBanner() {
+  function showTakeoverBanner(closed) {
+    if (closed) document.querySelector('#takeover-banner .takeover-content').textContent = 'This terminal is closed.';
     // Dispose all panes and show the takeover message.
     if (root) {
       walkLeaves(root, function(p) { disposePane(p); });

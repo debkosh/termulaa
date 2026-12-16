@@ -59,9 +59,9 @@ func (a *agentFile) view(open func(pane, socket string) bool) agentView {
 	if reach != byAsk {
 		v.Ask = nil
 	}
-	v.Pane = plainPane(a.Pane, a.Socket)
-	if v.Pane != "" && !open(v.Pane, a.Socket) {
-		v.Pane = ""
+	v.Pane = ""
+	if v.Terminal = a.Pane != "" && open(a.Pane, a.Socket); v.Terminal {
+		v.Pane = plainPane(a.Pane, a.Socket)
 	}
 	v.Messages = nil
 	return v
@@ -127,6 +127,19 @@ func registerAgentRoutes(mux *http.ServeMux, mgr *SessionManager) {
 			}
 			return typeText(mgr, pane, socket, text)
 		})
+	})
+	mux.HandleFunc("POST /api/agents/{id}/terminal", func(w http.ResponseWriter, r *http.Request) {
+		a, ok := loadAgent(agentPath(r.PathValue("id")))
+		if !ok || !alive(a.PID) {
+			http.Error(w, "that agent is gone", http.StatusNotFound)
+			return
+		}
+		tab, err := mgr.terminalTab(a.Pane, a.Socket)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
+		jsonResponse(w, map[string]string{"tab": tab.ID})
 	})
 	mux.HandleFunc("POST /api/agents/{id}/answer", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
