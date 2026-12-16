@@ -8,19 +8,29 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"path"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/debkosh/termulaa/relay/internal/pairing"
+	"github.com/debkosh/termulaa/src/cmd/termulaa/ui"
 	"github.com/gorilla/websocket"
 	"github.com/xtaci/smux"
 )
 
-// UserAuth says whose browser or phone a request is from: the id of the
-// signed-in user.
-type UserAuth func(w http.ResponseWriter, r *http.Request) (userID string, ok bool)
+// Site is the website the machines belong to.
+type Site struct {
+	URL string // the address people open, where they sign in
+	// User says whose browser or phone a request is from.
+	User func(w http.ResponseWriter, r *http.Request) (userID string, ok bool)
+	// Header is the HTML above a machine's terminal, or "" for none.
+	Header func(r *http.Request, machine string) string
+	// Seen hears of a machine when it connects, now and then while it stays, and
+	// when it leaves.
+	Seen func(id AgentID, info AgentInfo)
+}
 
 // Handler is the relay for `termulaa -rc` (docs/rc-protocol.md): machines hold
 // tunnels open at /rc/tunnel, the small API under /rc/api pairs and lists them,
@@ -28,8 +38,8 @@ type UserAuth func(w http.ResponseWriter, r *http.Request) (userID string, ok bo
 type Handler struct {
 	hub      *Hub
 	key      []byte
-	url      string
-	auth     UserAuth
+	site     Site
+	files    http.Handler
 	proxy    *httputil.ReverseProxy
 	upgrader websocket.Upgrader
 	// codes holds pending one-time pairing codes (POST /rc/api/codes), each
@@ -39,15 +49,14 @@ type Handler struct {
 	redeemLimiter *pairing.Limiter
 }
 
-// New makes the relay. key signs the machines' tokens, url is the address
-// people open, where they sign in, and auth says who they are.
-func New(key []byte, url string, auth UserAuth) *Handler {
+// New makes the relay. key signs the machines' tokens.
+func New(key []byte, site Site) *Handler {
 	hub := NewHub()
 	return &Handler{
 		hub:           hub,
 		key:           key,
-		url:           url,
-		auth:          auth,
+		site:          site,
+		files:         http.FileServerFS(ui.Files),
 		proxy:         newProxy(hub),
 		codes:         pairing.NewStore[time.Duration](),
 		redeemLimiter: pairing.NewLimiter(redeemAttemptsPerWindow, redeemWindow),
@@ -71,13 +80,13 @@ func (h *Handler) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("/rc/tunnel", h.serveTunnel)
 }
 
-// page sends /rc, the address the agent prints, to the Machines page.
+// page sends /rc, the address the agent prints, to the machines.
 func (h *Handler) page(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
-	http.Redirect(w, r, h.url+"/", http.StatusFound)
+	http.Redirect(w, r, h.site.URL+"/terminals", http.StatusFound)
 }
 
 // MachineUser says whose machine a request is from, by its tunnel token.
@@ -113,6 +122,9 @@ const (
 // pairingEndsHeader tells the agent when its token stops working (rc protocol
 // §7), so it can warn its owner: to the agent the token is opaque.
 const pairingEndsHeader = "Termulaa-Pairing-Ends"
+
+// seenInterval bounds how wrong "offline since" is when the relay itself stops.
+const seenInterval = 5 * time.Minute
 
 // instancePattern bounds the agent-chosen instance id (rc protocol §2).
 // Empty is a legacy agent that predates the parameter.
@@ -204,7 +216,9 @@ func (h *Handler) serveTunnel(w http.ResponseWriter, r *http.Request) {
 			websocket.FormatCloseMessage(supersededCloseCode, supersededCloseReason),
 			time.Now().Add(2*time.Second))
 	}
-	release := h.hub.Register(id, instance, sessionIdx, AgentInfo{UserID: claims.UserID, Label: label, Port: port, PairingEnds: claims.Expiry()}, sess, supersede)
+	info := AgentInfo{UserID: claims.UserID, Label: label, Port: port, PairingEnds: claims.Expiry()}
+	release := h.hub.Register(id, instance, sessionIdx, info, sess, supersede)
+	h.site.Seen(id, info)
 	if takeover {
 		log.Printf("rc: agent %s (%q) instance %s took over the token", shortID(id), label, shortInstance(instance))
 	}
@@ -221,12 +235,21 @@ func (h *Handler) serveTunnel(w http.ResponseWriter, r *http.Request) {
 	// keepalive detects silent stalls) or the carrier fails hard, which
 	// notifyConn reports immediately. Then drop the tunnel from the pool at
 	// once so pool state never lags reality.
-	select {
-	case <-sess.CloseChan():
-	case <-carrier.dead:
+	seen := time.NewTicker(seenInterval)
+	defer seen.Stop()
+	for up := true; up; {
+		select {
+		case <-sess.CloseChan():
+			up = false
+		case <-carrier.dead:
+			up = false
+		case <-seen.C:
+			h.site.Seen(id, info)
+		}
 	}
 	_ = sess.Close()
 	release()
+	h.site.Seen(id, info)
 	_ = conn.Close()
 	log.Printf("rc: agent %s (%q) tunnel %d disconnected (%d tunnels up)",
 		shortID(id), label, sessionIdx, h.hub.Tunnels(id))
@@ -248,10 +271,10 @@ const TerminalPrefix = "/rc/t/"
 
 var agentIDPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
-// ServeTerminal serves /rc/t/<agent>/..., a machine's own pages, to its owner.
-// The caller routes it around its security headers and body limit: termulaa
-// sends its own, and streams are long. The prefix is stripped and handed on as
-// X-Forwarded-Prefix so the pages render under it.
+// ServeTerminal serves /rc/t/<agent>/ to the machine's owner. The pages are the
+// relay's own (package ui); only api/ and ws/ under them are the machine's. The
+// caller routes it around its security headers and body limit: the terminal has
+// a policy of its own, and streams are long.
 func (h *Handler) ServeTerminal(w http.ResponseWriter, r *http.Request) {
 	idStr, sub, hasSlash := strings.Cut(strings.TrimPrefix(r.URL.Path, TerminalPrefix), "/")
 	if !agentIDPattern.MatchString(idStr) {
@@ -266,9 +289,9 @@ func (h *Handler) ServeTerminal(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, u.String(), http.StatusMovedPermanently)
 		return
 	}
-	userID, ok := h.auth(w, r)
+	userID, ok := h.site.User(w, r)
 	if !ok {
-		serveSignInPage(w, h.url+"/auth/login?return_to="+url.QueryEscape(r.URL.Path))
+		serveSignInPage(w, h.site.URL+"/auth/login?return_to="+url.QueryEscape(r.URL.Path))
 		return
 	}
 	// The terminal shares the relay's origin, so termulaa's own Origin allowlist is
@@ -290,11 +313,20 @@ func (h *Handler) ServeTerminal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	prefix := TerminalPrefix + idStr
-	r2 := r.Clone(withViewer(r.Context(), id, prefix))
-	r2.URL.Path = "/" + sub
-	if r2.URL.RawPath != "" {
-		r2.URL.RawPath = strings.TrimPrefix(r2.URL.RawPath, prefix)
+	if at := path.Clean("/" + sub); !strings.HasPrefix(at, "/api/") && !strings.HasPrefix(at, "/ws/") {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "same-origin")
+		if page := ui.Page("/" + sub); page != "" {
+			w.Header().Set("Cache-Control", "no-store")
+			ui.WritePage(w, page, prefix+"/", h.site.Header(r, info.Label))
+			return
+		}
+		http.StripPrefix(prefix, h.files).ServeHTTP(w, r)
+		return
 	}
+	r2 := r.Clone(withViewer(r.Context(), id))
+	r2.URL.Path = "/" + sub
+	r2.URL.RawPath = strings.TrimPrefix(r2.URL.RawPath, prefix)
 	h.proxy.ServeHTTP(w, r2)
 }
 
@@ -326,7 +358,7 @@ func (h *Handler) mintAPI(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
-	userID, ok := h.auth(w, r)
+	userID, ok := h.site.User(w, r)
 	if !ok {
 		jsonError(w, http.StatusUnauthorized, "not authenticated")
 		return
@@ -368,7 +400,7 @@ func (h *Handler) mintAndRespond(w http.ResponseWriter, userID, label string, tt
 }
 
 // One-time pairing codes: a machine without a browser session pairs by
-// redeeming a short code made on the Machines page, instead of
+// redeeming a short code made on the Terminals page, instead of
 // having a long token pasted into it.
 const (
 	// DefaultCodeLife is how long a code stays valid when its mint names no
@@ -398,7 +430,7 @@ func (h *Handler) codesAPI(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
-	userID, ok := h.auth(w, r)
+	userID, ok := h.site.User(w, r)
 	if !ok {
 		jsonError(w, http.StatusUnauthorized, "not authenticated")
 		return
@@ -479,7 +511,7 @@ func (h *Handler) agentsAPI(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
-	userID, ok := h.auth(w, r)
+	userID, ok := h.site.User(w, r)
 	if !ok {
 		jsonError(w, http.StatusUnauthorized, "not authenticated")
 		return

@@ -36,10 +36,6 @@ const (
 	// would break termulaa's UI if it reached proxied responses).
 	testRelayCSP = "default-src 'self'; script-src 'self' 'unsafe-eval'"
 
-	// testTermulaaCSP is the terminal's own policy as termulaa sends it on
-	// HTML pages; the proxy must deliver it untouched.
-	testTermulaaCSP = "default-src 'self'; script-src 'self' 'unsafe-eval' 'unsafe-inline'"
-
 	// testUserHeader lets a request impersonate a different signed-in
 	// user in the rig's auth stub.
 	testUserHeader = "X-Test-User"
@@ -69,7 +65,9 @@ func newRig(t *testing.T) *rig {
 		}
 		return testUserID, true
 	}
-	r.handler = New(r.key, testURL, auth)
+	r.handler = New(r.key, Site{URL: testURL, User: auth,
+		Header: func(_ *http.Request, machine string) string { return "<header>" + machine + "</header>" },
+		Seen:   func(AgentID, AgentInfo) {}})
 	mux := http.NewServeMux()
 	r.handler.Mount(mux)
 	// Stand-in for the relay's own routes: they must stay reachable on the
@@ -179,22 +177,24 @@ func startBackend(t *testing.T) *backend {
 			next(w, r)
 		}
 	}
-	mux.HandleFunc("/hello", guard(func(w http.ResponseWriter, r *http.Request) {
-		// termulaa sends its own CSP on HTML pages; the proxy must deliver
-		// it to the viewer untouched.
-		w.Header().Set("Content-Security-Policy", testTermulaaCSP)
+	mux.HandleFunc("/api/hello", guard(func(w http.ResponseWriter, r *http.Request) {
+		// A machine that tries to be a page of the relay's.
+		w.Header().Set("Content-Type", "text/html")
+		w.Header().Set("Content-Security-Policy", "script-src *")
+		w.Header().Set("Set-Cookie", "session=mine")
 		_, _ = fmt.Fprintf(w, "hello from termulaa via %s", r.Host)
 	}))
 	mux.HandleFunc("/api/tabs", guard(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte("termulaa-tabs"))
 	}))
-	mux.HandleFunc("/echo-req", guard(func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/echo-req", guard(func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"path":    r.URL.Path,
 			"prefix":  r.Header.Get("X-Forwarded-Prefix"),
 			"cookies": len(r.Cookies()),
 		})
 	}))
+	mux.HandleFunc("/hidden", func(http.ResponseWriter, *http.Request) { t.Error("the machine was asked for /hidden") })
 	mux.HandleFunc("/ws/echo", guard(func(w http.ResponseWriter, r *http.Request) {
 		ws, err := upgrader.Upgrade(w, r, nil)
 		if err != nil {
@@ -377,7 +377,7 @@ func TestPoolSurvivesLostTunnels(t *testing.T) {
 		a.killTunnel(kill)
 		waitFor(t, func() bool { return r.handler.hub.Tunnels(id) == 2-kill },
 			"dead tunnel reaped")
-		resp := r.request(host, base+"/hello", nil)
+		resp := r.request(host, base+"/api/hello", nil)
 		if resp.StatusCode != http.StatusOK {
 			t.Fatalf("GET after killing tunnel %d: status %d", kill, resp.StatusCode)
 		}
@@ -513,7 +513,7 @@ func TestMintAPI(t *testing.T) {
 	resp.Body.Close()
 }
 
-// TestManagementPage: /rc, which the agent prints, leads to the Machines page.
+// TestManagementPage: /rc, which the agent prints, leads to the machines.
 func TestManagementPage(t *testing.T) {
 	r := newRig(t)
 	mainHost := r.server.Listener.Addr().String()
@@ -523,11 +523,11 @@ func TestManagementPage(t *testing.T) {
 	if resp.StatusCode != http.StatusFound {
 		t.Fatalf("/rc status = %d, want 302", resp.StatusCode)
 	}
-	if loc := resp.Header.Get("Location"); loc != testURL+"/" {
-		t.Errorf("/rc Location = %q, want %q", loc, testURL+"/")
+	if loc := resp.Header.Get("Location"); loc != testURL+"/terminals" {
+		t.Errorf("/rc Location = %q, want %q", loc, testURL+"/terminals")
 	}
 
-	// The redirect itself needs no login — the SPA handles sign-in.
+	// The redirect itself needs no login — the page does.
 	r.authed.Store(false)
 	resp = r.request(mainHost, "/rc", nil)
 	resp.Body.Close()
@@ -563,24 +563,41 @@ func TestEndToEnd(t *testing.T) {
 	}
 	resp.Body.Close()
 
-	// Proxied HTTP: stripped path, loopback Host, and termulaa's own CSP —
-	// not the relay's, which would break the terminal UI.
-	resp = r.request(mainHost, base+"/hello", nil)
+	// The pages are the relay's own, and a path that looks like the machine's
+	// and is not does not reach it.
+	for path, want := range map[string]string{
+		"/": "<header>e2e-box</header>", "/settings": "<header>e2e-box</header>",
+		"/tab/abc": `<base href="` + base + `/">`, "/app.js": "terminal-container",
+	} {
+		resp = r.request(mainHost, base+path, nil)
+		if got := body(t, resp); resp.StatusCode != http.StatusOK || !strings.Contains(got, want) {
+			t.Errorf("GET %s = %d, without %q", path, resp.StatusCode, want)
+		}
+	}
+	for _, path := range []string{"/health", "/api", "/api/../hidden", "/ws/../hidden", "/api/%2e%2e/hidden"} {
+		if resp = r.request(mainHost, base+path, nil); resp.StatusCode != http.StatusNotFound {
+			t.Errorf("GET %s = %d, want 404", path, resp.StatusCode)
+		}
+		resp.Body.Close()
+	}
+
+	// Proxied HTTP: stripped path, loopback Host, and nothing that lets the
+	// answer act as a page here.
+	resp = r.request(mainHost, base+"/api/hello", nil)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("proxied GET status = %d", resp.StatusCode)
 	}
-	if got := resp.Header.Values("Content-Security-Policy"); len(got) != 1 || got[0] != testTermulaaCSP {
-		t.Errorf("proxied CSP = %q, want only termulaa's own", got)
+	if got := resp.Header.Values("Content-Security-Policy"); len(got) != 1 || got[0] != "default-src 'none'; sandbox" || resp.Header.Get("Set-Cookie") != "" {
+		t.Errorf("proxied headers = %v", resp.Header)
 	}
 	if got := body(t, resp); got != "hello from termulaa via localhost:"+b.port {
 		t.Errorf("proxied GET body = %q", got)
 	}
 
-	// The backend sees the STRIPPED path, the X-Forwarded-Prefix for that
-	// agent, and none of the relay's cookies — the session must never reach
-	// the agent's machine. The hostile same-name Origin is rewritten to
+	// The backend sees the STRIPPED path and none of the relay's cookies — the
+	// session must never reach the agent's machine. The hostile same-name Origin is rewritten to
 	// loopback by the Director (asserted inside the backend's guard).
-	resp = r.request(mainHost, base+"/echo-req", func(req *http.Request) {
+	resp = r.request(mainHost, base+"/api/echo-req", func(req *http.Request) {
 		req.AddCookie(&http.Cookie{Name: "memd_session", Value: "secret-login"})
 		req.Header.Set("Origin", "http://"+mainHost)
 		req.Header.Set("X-Forwarded-Prefix", "/attacker/injected")
@@ -594,11 +611,11 @@ func TestEndToEnd(t *testing.T) {
 		t.Fatalf("echo-req decode: %v", err)
 	}
 	resp.Body.Close()
-	if echo.Path != "/echo-req" {
+	if echo.Path != "/api/echo-req" {
 		t.Errorf("backend path = %q, want the prefix stripped", echo.Path)
 	}
-	if echo.Prefix != base {
-		t.Errorf("backend X-Forwarded-Prefix = %q, want %q", echo.Prefix, base)
+	if echo.Prefix != "" {
+		t.Errorf("backend X-Forwarded-Prefix = %q, want none", echo.Prefix)
 	}
 	if echo.Cookies != 0 {
 		t.Errorf("backend saw %d cookies, want 0 (the session must not leak)", echo.Cookies)
@@ -630,7 +647,7 @@ func TestEndToEnd(t *testing.T) {
 	// Cross-origin browser requests must never reach the shell: termulaa's
 	// own Origin check is neutralized by the loopback rewrite, so the relay
 	// enforces same-origin before proxying.
-	resp = r.request(mainHost, base+"/hello", func(req *http.Request) {
+	resp = r.request(mainHost, base+"/api/hello", func(req *http.Request) {
 		req.Header.Set("Origin", "https://evil.example")
 	})
 	if resp.StatusCode != http.StatusForbidden {
@@ -640,7 +657,7 @@ func TestEndToEnd(t *testing.T) {
 
 	// A different logged-in user does not reach this agent — and cannot even
 	// confirm it exists.
-	resp = r.request(mainHost, base+"/hello", func(req *http.Request) {
+	resp = r.request(mainHost, base+"/api/hello", func(req *http.Request) {
 		req.Header.Set(testUserHeader, "user-2")
 	})
 	if resp.StatusCode != http.StatusNotFound {
@@ -650,9 +667,9 @@ func TestEndToEnd(t *testing.T) {
 
 	// No session, no terminal.
 	r.authed.Store(false)
-	resp = r.request(mainHost, base+"/hello", nil)
+	resp = r.request(mainHost, base+"/api/hello", nil)
 	got := body(t, resp)
-	if resp.StatusCode != http.StatusUnauthorized || !strings.Contains(got, "https://relay.example/auth/login?return_to="+url.QueryEscape(base+"/hello")) {
+	if resp.StatusCode != http.StatusUnauthorized || !strings.Contains(got, "https://relay.example/auth/login?return_to="+url.QueryEscape(base+"/api/hello")) {
 		t.Errorf("unauthenticated GET = %d %q, want the 401 sign-in page", resp.StatusCode, got)
 	}
 	r.authed.Store(true)

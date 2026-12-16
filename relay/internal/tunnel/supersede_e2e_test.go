@@ -193,7 +193,7 @@ func TestTunnelConflictRefusal(t *testing.T) {
 	if got := r.handler.hub.Tunnels(id); got != 2 {
 		t.Errorf("incumbent Tunnels = %d after refusal, want 2 untouched", got)
 	}
-	hello := r.request(r.server.Listener.Addr().String(), TerminalPrefix+string(TokenAgentID(token))+"/hello", nil)
+	hello := r.request(r.server.Listener.Addr().String(), TerminalPrefix+string(TokenAgentID(token))+"/api/hello", nil)
 	if hello.StatusCode != http.StatusOK {
 		t.Errorf("incumbent traffic after refusal = %d, want 200", hello.StatusCode)
 	}
@@ -247,7 +247,7 @@ func TestTunnelTakeover(t *testing.T) {
 	}
 
 	// Traffic flows through B afterwards.
-	hello := r.request(r.server.Listener.Addr().String(), TerminalPrefix+string(TokenAgentID(token))+"/hello", nil)
+	hello := r.request(r.server.Listener.Addr().String(), TerminalPrefix+string(TokenAgentID(token))+"/api/hello", nil)
 	if hello.StatusCode != http.StatusOK {
 		t.Errorf("traffic through B = %d, want 200", hello.StatusCode)
 	}

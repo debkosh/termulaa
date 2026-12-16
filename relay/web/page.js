@@ -19,14 +19,3 @@ document.addEventListener("submit", (e) => {
   const ask = e.target.dataset.ask;
   if (ask && !confirm(ask)) e.preventDefault();
 });
-
-// A machine that connects or leaves shows without reloading the page.
-const machines = document.getElementById("machines");
-if (machines) setInterval(async () => {
-  if (document.hidden) return;
-  try {
-    const page = new DOMParser().parseFromString(await (await fetch("/")).text(), "text/html");
-    const now = page.getElementById("machines");
-    if (now && now.innerHTML !== machines.innerHTML) machines.innerHTML = now.innerHTML;
-  } catch {} // offline: the next one tries again
-}, 5000);

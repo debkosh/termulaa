@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"embed"
 	"encoding/hex"
 	"errors"
@@ -20,11 +21,8 @@ import (
 	"github.com/debkosh/termulaa/relay/internal/tunnel"
 )
 
-//go:embed page.html
-var pageHTML string
-
-//go:embed page.css page.js icon.svg
-var assets embed.FS
+//go:embed web
+var webFS embed.FS
 
 type app struct {
 	db      *store.Store
@@ -52,11 +50,20 @@ func newApp(db *store.Store, sessionKey, machineKey []byte, baseURL string) (*ap
 		db: db, auth: auth, devices: devices, notify: notify.New(db), url: baseURL,
 		codes:   pairing.NewStore[struct{}](),
 		redeems: pairing.NewLimiter(redeemAttemptsPerWindow, redeemWindow),
-		page:    template.Must(template.New("page").Funcs(template.FuncMap{"ago": ago, "endsSoon": endsSoon}).Parse(pageHTML)),
+		page:    template.Must(template.New("page.html").Funcs(template.FuncMap{"ago": ago}).ParseFS(webFS, "web/page.html")),
 	}
-	a.tunnels = tunnel.New(machineKey, baseURL, func(w http.ResponseWriter, r *http.Request) (string, bool) {
-		u, ok := a.user(w, r)
-		return u.ID, ok
+	a.tunnels = tunnel.New(machineKey, tunnel.Site{
+		URL: baseURL,
+		User: func(w http.ResponseWriter, r *http.Request) (string, bool) {
+			u, ok := a.user(w, r)
+			return u.ID, ok
+		},
+		Header: a.terminalHeader,
+		Seen: func(id tunnel.AgentID, m tunnel.AgentInfo) {
+			if err := db.SeeMachine(context.Background(), m.UserID, string(id), m.Label); err != nil {
+				log.Printf("machine %q: not remembered: %v", m.Label, err)
+			}
+		},
 	})
 	return a, nil
 }
@@ -67,8 +74,9 @@ func (a *app) handler() http.Handler {
 	a.notify.Mount(mux)
 	a.tunnels.Mount(mux)
 	a.mountAPI(mux)
-	mux.HandleFunc("GET /{$}", a.show("machines"))
-	mux.HandleFunc("GET /phone", a.show("phone"))
+	mux.HandleFunc("GET /{$}", a.show("agents"))
+	mux.HandleFunc("GET /terminals", a.show("terminals"))
+	mux.HandleFunc("GET /settings", a.show("settings"))
 	act := func(pattern, page string, do func(r *http.Request, u signin.User, v *view) error) {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			u, ok := a.auth.User(w, r)
@@ -91,37 +99,43 @@ func (a *app) handler() http.Handler {
 			a.render(w, r, u, v)
 		})
 	}
-	act("POST /machines/code", "machines", func(_ *http.Request, u signin.User, v *view) (err error) {
+	act("POST /terminals/code", "terminals", func(_ *http.Request, u signin.User, v *view) (err error) {
 		v.MachineCode, _, err = a.tunnels.Code(u.ID)
 		return err
 	})
-	act("POST /phone/code", "phone", func(_ *http.Request, u signin.User, v *view) error {
+	act("POST /terminals/{id}/forget", "terminals", func(r *http.Request, u signin.User, _ *view) error {
+		return a.db.ForgetMachine(r.Context(), u.ID, r.PathValue("id"))
+	})
+	act("POST /settings/code", "settings", func(_ *http.Request, u signin.User, v *view) error {
 		code, _, err := a.codes.Mint(u.ID, struct{}{}, pairingCodeTTL)
 		v.DeviceCode = pairing.Group(code)
 		return err
 	})
-	act("POST /phone/devices/{id}/unpair", "phone", func(r *http.Request, u signin.User, _ *view) error {
+	act("POST /settings/devices/{id}/unpair", "settings", func(r *http.Request, u signin.User, _ *view) error {
 		return a.db.RevokeAppToken(r.Context(), u.ID, r.PathValue("id"))
 	})
-	act("POST /phone/channels", "phone", func(r *http.Request, u signin.User, _ *view) error {
+	act("POST /settings/channels", "settings", func(r *http.Request, u signin.User, _ *view) error {
 		_, err := a.db.CreateNotifyChannel(r.Context(), u.ID, r.PostFormValue("name"))
 		return err
 	})
-	act("POST /phone/channels/{id}/token", "phone", func(r *http.Request, u signin.User, _ *view) error {
+	act("POST /settings/channels/{id}/token", "settings", func(r *http.Request, u signin.User, _ *view) error {
 		_, err := a.db.RotateNotifyChannelToken(r.Context(), u.ID, r.PathValue("id"))
 		return err
 	})
-	act("POST /phone/channels/{id}/delete", "phone", func(r *http.Request, u signin.User, _ *view) error {
+	act("POST /settings/channels/{id}/delete", "settings", func(r *http.Request, u signin.User, _ *view) error {
 		return a.db.DeleteNotifyChannel(r.Context(), u.ID, r.PathValue("id"))
 	})
-	for _, name := range []string{"page.css", "page.js", "icon.svg"} {
-		mux.HandleFunc("GET /"+name, func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, assets, name) })
+	files, _ := webFS.ReadDir("web")
+	for _, f := range files {
+		if f.Name() != "page.html" {
+			mux.HandleFunc("GET /"+f.Name(), func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, webFS, "web/"+f.Name()) })
+		}
 	}
 
 	guarded := http.NewCrossOriginProtection().Handler(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// A machine's own pages: termulaa sends its own headers, and the tunnel
-		// package checks where a request comes from.
+		// The terminal: it needs a policy of its own, and the tunnel package
+		// checks where a request comes from.
 		if strings.HasPrefix(r.URL.Path, tunnel.TerminalPrefix) {
 			a.tunnels.ServeTerminal(w, r)
 			return
@@ -145,12 +159,12 @@ func (a *app) channelURL(c store.NotifyChannel) string {
 }
 
 type view struct {
-	Page    string // machines or phone
+	Page    string // agents, terminals or settings; "" above a machine's terminal
 	User    signin.User
 	Problem string
 	URL     string
+	Machine string // the one whose terminal it is
 
-	Machines    []tunnel.AgentStatus
 	MachineCode string
 
 	Devices    []device
@@ -178,7 +192,7 @@ func (v view) AppLink() template.URL {
 func (a *app) show(page string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		u, ok := a.auth.User(w, r)
-		if !ok && page != "machines" {
+		if !ok && page != "agents" {
 			http.Redirect(w, r, "/auth/login?return_to="+url.QueryEscape(r.URL.Path), http.StatusSeeOther)
 			return
 		}
@@ -189,12 +203,8 @@ func (a *app) show(page string) http.HandlerFunc {
 func (a *app) render(w http.ResponseWriter, r *http.Request, u signin.User, v view) {
 	v.User, v.URL = u, a.url
 	var err error
-	switch {
-	case u.ID == "":
-	case v.Page == "machines":
-		v.Machines = a.tunnels.Machines(u.ID)
-	default:
-		err = a.loadPhone(r, &v)
+	if v.Page == "settings" {
+		err = a.loadDevices(r, &v)
 	}
 	var out bytes.Buffer
 	if err == nil {
@@ -210,7 +220,20 @@ func (a *app) render(w http.ResponseWriter, r *http.Request, u signin.User, v vi
 	_, _ = w.Write(out.Bytes())
 }
 
-func (a *app) loadPhone(r *http.Request, v *view) error {
+// terminalHeader is the website's header above a machine's terminal. The phone
+// app has a device's session and bars of its own.
+func (a *app) terminalHeader(r *http.Request, machine string) string {
+	if _, ok := a.devices.Read(r); ok {
+		return ""
+	}
+	var out bytes.Buffer
+	if err := a.page.ExecuteTemplate(&out, "terminal", view{Machine: machine}); err != nil {
+		log.Printf("header: %v", err)
+	}
+	return out.String()
+}
+
+func (a *app) loadDevices(r *http.Request, v *view) error {
 	tokens, err := a.db.ListAppTokens(r.Context(), v.User.ID)
 	if err != nil {
 		return err
@@ -236,9 +259,6 @@ func (a *app) loadPhone(r *http.Request, v *view) error {
 	}
 	return nil
 }
-
-// endsSoon says whether a pairing that ends at t is one to warn about.
-func endsSoon(t time.Time) bool { return time.Until(t) < 14*24*time.Hour }
 
 func ago(t time.Time) string {
 	d := time.Since(t)
