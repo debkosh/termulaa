@@ -1,0 +1,3 @@
+- Open terminal opens the agent's own terminal, in tmux too
+- Agents show under their session's own name
+- A reply always reaches the session you answered, with several tmux servers too
