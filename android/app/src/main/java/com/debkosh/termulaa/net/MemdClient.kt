@@ -1,6 +1,8 @@
 package com.debkosh.termulaa.net
 
 import com.debkosh.termulaa.core.Urls
+import com.debkosh.termulaa.data.Agent
+import com.debkosh.termulaa.data.AgentsResponse
 import com.debkosh.termulaa.data.Machine
 import com.debkosh.termulaa.data.MachinesResponse
 import com.debkosh.termulaa.data.HooksInfo
@@ -8,6 +10,7 @@ import com.debkosh.termulaa.data.LoginRequest
 import com.debkosh.termulaa.data.RedeemRequest
 import com.debkosh.termulaa.data.RedeemResponse
 import com.debkosh.termulaa.data.SessionInfo
+import com.debkosh.termulaa.data.TabDetail
 import com.debkosh.termulaa.data.TabInfo
 import com.debkosh.termulaa.data.WireJson
 import kotlinx.coroutines.Dispatchers
@@ -24,10 +27,12 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import java.io.IOException
+import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
 /** Typed failures — every network parse is defensive, nothing here crashes. */
@@ -324,72 +329,58 @@ class MemdClient(
         }
 
     /** GET <base><machine.url>api/tabs — machineUrl like "/rc/t/<64hex>/". */
-    suspend fun tabs(machineUrl: String): Outcome<List<TabInfo>> {
-        val path = if (machineUrl.endsWith("/")) "${machineUrl}api/tabs" else "$machineUrl/api/tabs"
-        return getJson(path, ListSerializer(serializer<TabInfo>()))
-    }
+    suspend fun tabs(machineUrl: String): Outcome<List<TabInfo>> =
+        getJson(under(machineUrl, "api/tabs"), ListSerializer(serializer<TabInfo>()))
 
-    /**
-     * POST <base><machine.url>api/type: types [text] into the tmux [pane] (or
-     * termulaa session) on that machine and presses Enter, which is how the phone answers a session
-     * (docs/call.md). One re-auth on a 401, as for reads.
-     */
-    suspend fun typeInto(machineUrl: String, pane: String, text: String): Outcome<Unit> {
-        val base = baseProvider() ?: return Outcome.Err(MemdError.NoServer)
-        val path = if (machineUrl.endsWith("/")) "${machineUrl}api/type" else "$machineUrl/api/type"
-        val url = Urls.join(base, path).toHttpUrlOrNull() ?: return Outcome.Err(MemdError.NoServer)
-        val body = kotlinx.serialization.json.buildJsonObject {
-            put("pane", kotlinx.serialization.json.JsonPrimitive(pane))
-            put("text", kotlinx.serialization.json.JsonPrimitive(text))
-        }.toString()
-        val request = Request.Builder().url(url).post(body.toRequestBody(JSON_TYPE)).build()
-        repeat(2) { attempt ->
-            val code = try {
-                execute(request).use { it.code }
-            } catch (e: IOException) {
-                return Outcome.Err(MemdError.Network(e))
-            }
-            when {
-                code in 200..299 -> return Outcome.Ok(Unit)
-                code == 401 && attempt == 0 && hasAnyAuth() && reAuthOnce() -> {}
-                code == 401 -> return Outcome.Err(MemdError.SignedOut(authNotice))
-                else -> return Outcome.Err(MemdError.Http(code))
-            }
+    /** The agents on a machine, newest first. */
+    suspend fun agents(machineUrl: String): Outcome<List<Agent>> =
+        getJson(under(machineUrl, "api/agents"), serializer<AgentsResponse>()).map { it.agents }
+
+    /** One agent, with its messages. */
+    suspend fun agent(machineUrl: String, id: String): Outcome<Agent> =
+        getJson(agentPath(machineUrl, id), serializer<Agent>())
+
+    /** Says [text] to an agent; the machine knows how to reach it. */
+    suspend fun reply(machineUrl: String, id: String, text: String): Outcome<Unit> =
+        post(agentPath(machineUrl, id) + "/reply", json("text" to JsonPrimitive(text))).map { }
+
+    /** Allows or denies what an agent asks. A 409 means that ask is over. */
+    suspend fun answer(machineUrl: String, id: String, ask: String, allow: Boolean): Outcome<Unit> =
+        post(agentPath(machineUrl, id) + "/answer",
+            json("ask" to JsonPrimitive(ask), "allow" to JsonPrimitive(allow))).map { }
+
+    /** The tab that shows terminal session [session], or null when none does. */
+    suspend fun tabOf(machineUrl: String, session: String): String? =
+        tabs(machineUrl).valueOrNull()?.firstOrNull { tab ->
+            getJson(under(machineUrl, "api/tabs/${tab.id}"), serializer<TabDetail>())
+                .valueOrNull()?.layout?.shows(session) == true
+        }?.id
+
+    /** Opens a terminal on a machine; Ok is its tab's id. */
+    suspend fun newTerminal(machineUrl: String): Outcome<String> =
+        when (val out = post(under(machineUrl, "api/tabs"), json())) {
+            is Outcome.Ok -> field(out.value, "id")?.let { Outcome.Ok(it) } ?: Outcome.Err(MemdError.NotJson)
+            is Outcome.Err -> out
         }
-        return Outcome.Err(MemdError.SignedOut(authNotice))
-    }
 
     /**
-     * Has a machine's agent transcribe one utterance with Whisper (POST
-     * api/transcribe, a WAV body). Ok is the text; Err carries the agent's
+     * Types [text] into the tmux [pane] (or termulaa session) on a machine and
+     * presses Enter (POST api/type). Only for a machine that keeps no list of
+     * agents; one that does is told with [reply].
+     */
+    suspend fun typeInto(machineUrl: String, pane: String, text: String): Outcome<Unit> =
+        post(under(machineUrl, "api/type"), json("pane" to JsonPrimitive(pane), "text" to JsonPrimitive(text))).map { }
+
+    /**
+     * Has a machine transcribe one utterance with Whisper (POST
+     * api/transcribe, a WAV body). Ok is the text; Err carries the machine's
      * reason as [MemdError.Said] when it gave one ("downloading its model").
      */
-    suspend fun transcribe(machineUrl: String, wav: ByteArray): Outcome<String> {
-        val base = baseProvider() ?: return Outcome.Err(MemdError.NoServer)
-        val path = if (machineUrl.endsWith("/")) "${machineUrl}api/transcribe" else "$machineUrl/api/transcribe"
-        val url = Urls.join(base, path).toHttpUrlOrNull() ?: return Outcome.Err(MemdError.NoServer)
-        val request = Request.Builder().url(url).post(wav.toRequestBody(WAV_TYPE)).build()
-        repeat(2) { attempt ->
-            val (code, body) = try {
-                execute(request).use { it.code to (it.body?.string() ?: "") }
-            } catch (e: IOException) {
-                return Outcome.Err(MemdError.Network(e))
-            }
-            when {
-                code in 200..299 -> return try {
-                    val text = WireJson.parseToJsonElement(body).jsonObject["text"]?.jsonPrimitive?.content
-                    if (text != null) Outcome.Ok(text) else Outcome.Err(MemdError.Http(code))
-                } catch (_: Exception) {
-                    Outcome.Err(MemdError.Http(code))
-                }
-                code == 401 && attempt == 0 && hasAnyAuth() && reAuthOnce() -> {}
-                code == 401 -> return Outcome.Err(MemdError.SignedOut(authNotice))
-                code == 503 || code == 500 -> return Outcome.Err(MemdError.Said(body.trim().take(200)))
-                else -> return Outcome.Err(MemdError.Http(code))
-            }
+    suspend fun transcribe(machineUrl: String, wav: ByteArray): Outcome<String> =
+        when (val out = post(under(machineUrl, "api/transcribe"), wav.toRequestBody(WAV_TYPE))) {
+            is Outcome.Ok -> field(out.value, "text")?.let { Outcome.Ok(it) } ?: Outcome.Err(MemdError.NotJson)
+            is Outcome.Err -> out
         }
-        return Outcome.Err(MemdError.SignedOut(authNotice))
-    }
 
     /**
      * Force a re-auth now (WebView got a 401 on the main frame). Returns true
@@ -432,6 +423,45 @@ class MemdClient(
         val u = creds.get(KEY_USER) ?: return@withLock false
         val p = creds.get(KEY_PASS) ?: return@withLock false
         loginRaw(base, u, p) is Outcome.Ok
+    }
+
+    private fun under(machineUrl: String, path: String) = "${machineUrl.trimEnd('/')}/$path"
+
+    private fun agentPath(machineUrl: String, id: String) =
+        under(machineUrl, "api/agents/" + URLEncoder.encode(id, "UTF-8").replace("+", "%20"))
+
+    private fun json(vararg fields: Pair<String, JsonPrimitive>): RequestBody =
+        JsonObject(fields.toMap()).toString().toRequestBody(JSON_TYPE)
+
+    /** A string in a JSON answer, or null when it is not there. */
+    private fun field(json: String, name: String): String? = try {
+        WireJson.parseToJsonElement(json).jsonObject[name]?.jsonPrimitive?.content
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+
+    /**
+     * POSTs to a machine and gives its answer's text, with one re-auth on a
+     * 401, as for reads. A 500 or 503 says why in words fit to repeat.
+     */
+    private suspend fun post(path: String, body: RequestBody): Outcome<String> {
+        val base = baseProvider() ?: return Outcome.Err(MemdError.NoServer)
+        val request = Request.Builder().url(Urls.join(base, path)).post(body).build()
+        repeat(2) { attempt ->
+            val (code, text) = try {
+                execute(request).use { it.code to it.body?.string().orEmpty() }
+            } catch (e: IOException) {
+                return Outcome.Err(MemdError.Network(e))
+            }
+            when {
+                code in 200..299 -> return Outcome.Ok(text)
+                code == 401 && attempt == 0 && hasAnyAuth() && reAuthOnce() -> {}
+                code == 401 -> return Outcome.Err(MemdError.SignedOut(authNotice))
+                code == 503 || code == 500 -> return Outcome.Err(MemdError.Said(text.trim().take(200)))
+                else -> return Outcome.Err(MemdError.Http(code))
+            }
+        }
+        return Outcome.Err(MemdError.SignedOut(authNotice))
     }
 
     private suspend fun <T> getJson(
