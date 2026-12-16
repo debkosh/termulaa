@@ -119,7 +119,7 @@ Exit codes:
 
 const helpNotify = `usage: termulaa notify <info|decision|blocker> "<title>" [-body <text>] [-from <name>] [-link <url>] [-key <key>]
        termulaa notify -cancel <key>
-       termulaa notify install [-yes] | uninstall
+       termulaa notify install [-yes] [-no-phone] | uninstall
        termulaa notify setup "<line>"
 
 Sends a notification to the termulaa phone app, and shows it on this machine's
@@ -147,7 +147,9 @@ install makes Claude Code do this by itself. It asks, then adds hooks to
 under Agents on your server and phone, where you can reply to them, and allow or
 deny what they ask. When one finishes, asks something or needs a permission, and
 is not answered here within three minutes, the phone is told, and the next
-prompt takes that back. uninstall takes the hooks out.
+prompt takes that back. With -no-phone sessions are only listed, for when
+your own scripts notify the phone; install without it turns that back on.
+"termulaa notify" always sends. uninstall takes the hooks out.
 
 setup is for a phone that listens on another address, such as an ntfy topic:
 the app shows the line "<endpoint> <age1…>". Once set up, this machine sends

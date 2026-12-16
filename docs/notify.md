@@ -59,6 +59,11 @@ machine ──age-encrypted──> each channel ──> its phone
 hooks keep it current, and a permission can be answered from it. A notification
 is a ping about something in that list, under the same id.
 
+For someone whose own scripts already notify the phone, `termulaa notify install
+-no-phone` adds the same hooks for the list alone: they start no waiter.
+`termulaa notify` still sends, and `install` without the flag turns the waiter
+back on. It is `noPhone` in `~/.termulaa/config.json`, read at every hook.
+
 ## How ntfy works (read from its source, 2026-11-26)
 
 ntfy-android at `63fc4c2` (Apache 2.0): 60 Kotlin files, about 15,700 lines.

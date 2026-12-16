@@ -59,6 +59,10 @@ type FullConfig struct {
 	Theme      string `json:"theme,omitempty"`
 	FontFamily string `json:"fontFamily,omitempty"`
 	FontSize   int    `json:"fontSize,omitempty"`
+
+	// NoPhone keeps Claude Code's hooks to the list of agents: the phone hears
+	// only of `termulaa notify` (notify install -no-phone).
+	NoPhone bool `json:"noPhone,omitempty"`
 }
 
 func defaultFullConfig() *FullConfig {

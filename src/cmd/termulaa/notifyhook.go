@@ -124,6 +124,9 @@ func runNotifyHook(stdin io.Reader, stdout, stderr io.Writer) int {
 		}
 		return 0
 	}
+	if loadFullConfig().NoPhone {
+		return 0
+	}
 	m.V, m.Key, m.From, m.Machine, m.Pane = 1, in.SessionID, defaultFrom(), machineLabel(), replyPane()
 	w := waiting{Message: m, Transcript: in.Transcript, Waiter: generateID()}
 	if fi, err := os.Stat(in.Transcript); err == nil {
@@ -525,6 +528,7 @@ func sameJSON(a, b json.RawMessage) bool {
 func runNotifyInstall(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs := newFlags("notify", stderr)
 	yes := fs.Bool("yes", false, "")
+	noPhone := fs.Bool("no-phone", false, "")
 	if code, done := parse(fs, args); done {
 		return code
 	}
@@ -532,32 +536,45 @@ func runNotifyInstall(args []string, stdin io.Reader, stdout, stderr io.Writer) 
 		return fail(stderr, errors.New("Claude Code has not been used here: there is no ~/.claude"))
 	}
 	had, current := hooksInstalled()
-	if current {
-		fmt.Fprintln(stdout, "Claude Code already tells termulaa about its sessions.")
-		return 0
-	}
 	if !had && !*yes {
+		phone := ", and tell your phone when one finishes or needs you and you have\nnot answered it here within three minutes"
+		if *noPhone {
+			phone = ""
+		}
 		fmt.Fprintf(stdout, `Claude Code can show its sessions on your termulaa server and phone, where you
-can answer them, and tell your phone when one finishes or needs you and you have
-not answered it here within three minutes. This adds to %s:
+can answer them%s. This adds to %s:
   hooks that run "termulaa notify hook" and "termulaa notify listen" when a
   session stops, asks for permission, gets a prompt or ends, and
   leave for sessions to run "termulaa notify" without asking.
-"termulaa notify uninstall" takes them out again. Add them? [y/N] `, claudeSettingsPath())
+"termulaa notify uninstall" takes them out again. Add them? [y/N] `, phone, claudeSettingsPath())
 		answer, _ := bufio.NewReader(stdin).ReadString('\n')
 		if a := strings.ToLower(strings.TrimSpace(answer)); a != "y" && a != "yes" {
 			fmt.Fprintln(stdout, "Nothing was changed.")
 			return 0
 		}
 	}
-	if err := setHooks(true); err != nil {
-		return fail(stderr, err)
+	if !current {
+		if err := setHooks(true); err != nil {
+			return fail(stderr, err)
+		}
 	}
-	if had {
+	if cfg := loadFullConfig(); cfg.NoPhone != *noPhone {
+		cfg.NoPhone = *noPhone
+		if err := saveFullConfig(cfg); err != nil {
+			return fail(stderr, err)
+		}
+	}
+	switch {
+	case current:
+		fmt.Fprintln(stdout, "Claude Code already tells termulaa about its sessions.")
+	case had:
 		fmt.Fprintln(stdout, "Brought up to date. Sessions started from now on can be answered from your server and phone.")
-		return 0
+	default:
+		fmt.Fprintln(stdout, "Added. Sessions started from now on show on your server and phone.")
 	}
-	fmt.Fprintln(stdout, "Added. Sessions started from now on show on your server and phone.")
+	if *noPhone {
+		fmt.Fprintln(stdout, "They do not notify your phone; \"termulaa notify\" still does.")
+	}
 	return 0
 }
 

@@ -280,3 +280,42 @@ func TestInstallBringsOlderHooksUpToDate(t *testing.T) {
 		t.Fatalf("the older one is still there:\n%s", data)
 	}
 }
+
+// TestInstallWithoutThePhone: the list is kept and nothing waits to notify,
+// until install is run again without the flag.
+func TestInstallWithoutThePhone(t *testing.T) {
+	r := newAgentRig(t)
+	started := 0
+	startWaiter = func(waiting) error { started++; return nil }
+	if err := os.MkdirAll(filepath.Dir(claudeSettingsPath()), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	install := func(args ...string) {
+		t.Helper()
+		var out, errb bytes.Buffer
+		if code := runNotifyInstall(args, strings.NewReader(""), &out, &errb); code != 0 {
+			t.Fatalf("exit %d: %s", code, errb.String())
+		}
+		if _, current := hooksInstalled(); !current {
+			t.Fatal("the hooks are not there")
+		}
+	}
+	mux := http.NewServeMux()
+	registerRoutes(mux, NewSessionManager(&Config{}), loadFullConfig())
+	install("-yes", "-no-phone")
+	r.hook("Stop", `,"last_assistant_message":"Done."`)
+	if a := r.agent(); started != 0 || a.Last != "Done." {
+		t.Fatalf("%d waiters, agent %+v", started, a)
+	}
+	// Settings saved by a server that started before are not the end of it.
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest("PUT", "/api/settings", strings.NewReader(`{"theme":"nord"}`)))
+	if cfg := loadFullConfig(); rec.Code != http.StatusOK || !cfg.NoPhone || cfg.Theme != "nord" {
+		t.Fatalf("after saving settings: %d %+v", rec.Code, cfg)
+	}
+	install()
+	r.hook("Stop", `,"last_assistant_message":"Done."`)
+	if cfg := loadFullConfig(); started != 1 || cfg.NoPhone || cfg.Theme != "nord" {
+		t.Fatalf("turned back on: %d waiters, %+v", started, cfg)
+	}
+}

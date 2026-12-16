@@ -241,6 +241,7 @@ func registerRoutes(mux *http.ServeMux, mgr *SessionManager, cfg *FullConfig) {
 			http.Error(w, "invalid JSON", http.StatusBadRequest)
 			return
 		}
+		cfg.NoPhone = loadFullConfig().NoPhone // notify install changes it under a running server
 		if err := saveFullConfig(cfg); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
