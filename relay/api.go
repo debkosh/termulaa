@@ -55,13 +55,18 @@ func (a *app) user(w http.ResponseWriter, r *http.Request) (signin.User, bool) {
 	if !ok {
 		return signin.User{}, false
 	}
+	if s.Subject != "" && !a.db.AppTokenActive(r.Context(), s.Subject) {
+		return signin.User{}, false
+	}
 	u, err := a.db.UserByID(r.Context(), s.UserID)
 	return u, err == nil && !u.Disabled
 }
 
-// signInDevice answers a device with a session and who it is for.
-func (a *app) signInDevice(w http.ResponseWriter, r *http.Request, u signin.User, answer map[string]any) {
-	if err := a.devices.Issue(w, r, signin.Session{UserID: u.ID, Username: u.Username}); err != nil {
+// signInDevice answers a device with a session and who it is for. The session
+// is good for as long as the pairing it came from, whose app token's id is its
+// subject. One from a password has no pairing, and pairing is "".
+func (a *app) signInDevice(w http.ResponseWriter, r *http.Request, u signin.User, pairing string, answer map[string]any) {
+	if err := a.devices.Issue(w, r, signin.Session{UserID: u.ID, Username: u.Username, Subject: pairing}); err != nil {
 		httpErr(w, http.StatusInternalServerError, err)
 		return
 	}
@@ -118,7 +123,7 @@ func (a *app) apiRedeem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	log.Printf("%s paired a device (id=%s, label=%q)", u.Username, tok.ID, tok.Label)
-	a.signInDevice(w, r, u, map[string]any{"token": secret})
+	a.signInDevice(w, r, u, tok.ID, map[string]any{"token": secret})
 }
 
 // apiDeviceSession gives a paired device its next session.
@@ -130,7 +135,7 @@ func (a *app) apiDeviceSession(w http.ResponseWriter, r *http.Request) {
 	if err := a.db.TouchAppToken(r.Context(), tok.ID); err != nil {
 		log.Printf("app token %s: last use not kept: %v", tok.ID, err)
 	}
-	a.signInDevice(w, r, u, map[string]any{})
+	a.signInDevice(w, r, u, tok.ID, map[string]any{})
 }
 
 // apiUnpairSelf is a device signing itself out.
@@ -220,7 +225,7 @@ func (a *app) apiLogin(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, http.StatusUnauthorized, signin.ErrInvalidCredentials)
 		return
 	}
-	a.signInDevice(w, r, u, map[string]any{})
+	a.signInDevice(w, r, u, "", map[string]any{})
 }
 
 // device is the paired device whose app token a request carries, and its user.

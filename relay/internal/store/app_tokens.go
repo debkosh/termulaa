@@ -90,6 +90,12 @@ func (s *Store) AppTokenByToken(ctx context.Context, rawToken string) (AppToken,
 	return tok, nil
 }
 
+// AppTokenActive says whether the token with this id still stands.
+func (s *Store) AppTokenActive(ctx context.Context, id string) bool {
+	var one int
+	return s.db.QueryRowContext(ctx, `SELECT 1 FROM app_tokens WHERE id = ? AND revoked_at IS NULL`, id).Scan(&one) == nil
+}
+
 // ListAppTokens returns the user's active (non-revoked) tokens, newest first.
 func (s *Store) ListAppTokens(ctx context.Context, userID string) ([]AppToken, error) {
 	rows, err := s.db.QueryContext(ctx, `

@@ -222,6 +222,13 @@ func TestDeviceTokenEnds(t *testing.T) {
 
 	// Un-paired on the page, by its owner only.
 	first := s.pairPhone(ada, "first")
+	jar, _ := cookiejar.New(nil)
+	phone := &http.Client{Jar: jar}
+	s.call(phone, "POST", "/api/app/session", first.Token, "", nil)
+	machines := func() int { return s.call(phone, "GET", "/rc/api/agents", "", "", nil).StatusCode }
+	if got := machines(); got != http.StatusOK {
+		t.Fatalf("paired phone's machines = %d", got)
+	}
 	tokens, _ := s.db.ListAppTokens(ctx, user.ID)
 	s.post(bob, "/phone/devices/"+tokens[0].ID+"/unpair", nil)
 	if got := session(first.Token); got != http.StatusOK {
@@ -230,6 +237,9 @@ func TestDeviceTokenEnds(t *testing.T) {
 	s.post(ada, "/phone/devices/"+tokens[0].ID+"/unpair", nil)
 	if got := session(first.Token); got != http.StatusUnauthorized {
 		t.Fatalf("un-paired phone = %d", got)
+	}
+	if got := machines(); got != http.StatusUnauthorized {
+		t.Fatalf("un-paired phone's machines, with the session it has = %d", got)
 	}
 
 	// Signed out by itself.
