@@ -30,7 +30,8 @@ class MainActivity : ComponentActivity() {
         }
 
         pendingMachineId = extractMachineId(intent)
-        pendingPairUri = extractPairUri(intent)
+        // Android restores the activity with the intent that first opened it: that code is used.
+        if (savedInstanceState == null) pendingPairUri = extractPairUri(intent)
 
         // One tiny synchronous read to pick the start destination; the prefs
         // file is a few hundred bytes.
