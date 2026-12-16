@@ -156,8 +156,9 @@ termulaa notify -cancel <key>
 termulaa notify setup "<endpoint> <age1…>"
 ```
 
-- `-from` defaults to the tmux window's name if it was given one, else a Claude
-  Code session's folder, else the host name. A caller that knows better passes
+- `-from` defaults to the title of the Claude Code session, as in the list of
+  agents ([agents.md](agents.md)), else the tmux window's name if it was given
+  one, else a Claude Code session's folder, else the host name. A caller that knows better passes
   the name, link and key itself (`bin/notify` and `bin/sessmark` in my-claude-setup fill them in
   from the session's own record, with the session id as the key).
 - `setup` writes `notify.env` (`NOTIFY_ENDPOINT`, `NOTIFY_RECIPIENT`, mode

@@ -29,6 +29,7 @@ const hookDelay = 3 * time.Minute
 type hookInput struct {
 	Event       string            `json:"hook_event_name"`
 	SessionID   string            `json:"session_id"`
+	Title       string            `json:"session_title"` // with a prompt, if it was given one
 	Transcript  string            `json:"transcript_path"`
 	CWD         string            `json:"cwd"`
 	LastMessage string            `json:"last_assistant_message"`
@@ -127,7 +128,7 @@ func runNotifyHook(stdin io.Reader, stdout, stderr io.Writer) int {
 	if loadFullConfig().NoPhone {
 		return 0
 	}
-	m.V, m.Key, m.From, m.Machine, m.Pane = 1, in.SessionID, defaultFrom(), machineLabel(), plainPane(replyPane())
+	m.V, m.Key, m.From, m.Machine, m.Pane = 1, in.SessionID, senderName(in.SessionID), machineLabel(), plainPane(replyPane())
 	w := waiting{Message: m, Transcript: in.Transcript, Waiter: generateID()}
 	if fi, err := os.Stat(in.Transcript); err == nil {
 		w.Size = fi.Size()

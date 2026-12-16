@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"syscall"
@@ -24,6 +25,14 @@ const answerPoll = 250 * time.Millisecond
 // wakeSession is the exit code with which a hook with asyncRewake wakes its
 // session, which then reads what the hook said on stderr.
 const wakeSession = 2
+
+// notTyped is a prompt that the person did not give: background work that is
+// done, a reply that `termulaa notify listen` handed over, or a message from
+// another session.
+var notTyped = regexp.MustCompile(`^<(task-notification|cross-session-message)[ >]`)
+
+// pasteMarks are the lines Claude Code puts around what was pasted.
+var pasteMarks = regexp.MustCompile(`(?m)^</?pasted_content id="[^"]*">\n?`)
 
 // tellAgents writes down what a hook said. For a permission that can be answered
 // from here it returns the ask's id, and the hook then waits for it.
@@ -39,10 +48,8 @@ func (in hookInput) tellAgents() (askID string, err error) {
 			a.State, a.Dialog, a.Ask, a.Listener = working, nil, nil, 0
 			_, current := hooksInstalled()
 			a.Listens = current && attended() && a.Pane == ""
-			// Claude Code's own: background work that is done, or a reply that
-			// `termulaa notify listen` handed over.
-			if !strings.HasPrefix(in.Prompt, "<task-notification>") {
-				a.say(working, yours(in.Prompt))
+			if !notTyped.MatchString(in.Prompt) {
+				a.say(working, yours(pasteMarks.ReplaceAllString(in.Prompt, "")))
 			}
 		case "PermissionRequest":
 			askID = in.askPermission(a)
@@ -83,6 +90,9 @@ func (in hookInput) tellAgents() (askID string, err error) {
 func (in hookInput) describe(a *agentFile) {
 	if !a.Named {
 		a.Name = defaultFrom()
+	}
+	if in.Title != "" {
+		a.Title = in.Title
 	}
 	a.Agent, a.Folder, a.Transcript = "Claude Code", in.CWD, in.Transcript
 	a.Pane, a.Socket = replyPane()

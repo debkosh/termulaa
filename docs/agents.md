@@ -89,11 +89,22 @@ Agent   {"id","name","agent","folder","state","at","last","level","link","can_re
 Message {"id","at","who":"agent"|"you","level","title","body"}
 ```
 
+- `name` is the session's own title if it has one (`claude --name`, `/rename`),
+  and else as `termulaa notify -from` defaults. Claude Code gives its hooks the
+  title only with a prompt (`session_title`); a rename after that is read from
+  the session's transcript, whose `custom-title` lines are not documented, so
+  without them a rename shows from the next prompt on. A name that Claude Code
+  made up itself is not a title. Notifications carry the same name; the phone
+  knows an agent by its `id`, so a rename does not split it in two.
 - An ask is also a message, with the same `id`. Once it is over the agent has no
   `ask`, and that message stays as what was asked.
 - A message's `body` is there when there is more to it than `title`. A stopped
   agent's `body` is all it said, the title's sentence included; any other
   message's `body` goes on from its title.
+- A prompt that the person did not give is not listed as theirs: background work
+  that is done, or a message from another session. The agent works, and what it
+  says after is listed. Around pasted text Claude Code puts lines of its own,
+  which are left out; a skill arrives as it was typed, `/deploy staging`.
 - A reply while an ask stands is a no with a reason: the tool is denied and the
   agent reads the words.
 - A dialog that cannot be answered from here leaves `state` at `needs` with no

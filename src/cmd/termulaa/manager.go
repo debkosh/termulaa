@@ -67,6 +67,7 @@ type SessionManager struct {
 	tabs       map[string]*Tab
 	tabClients map[string][]*tabClient // tabID → connected tab WS clients
 	mu         sync.RWMutex
+	tmuxMu     sync.Mutex // one tab at a time is opened for tmux
 	cfg        *Config
 	dataDir    string
 	shell      string
@@ -150,6 +151,7 @@ func (m *SessionManager) LoadState() {
 			CWD:        meta.CWD,
 			Shell:      meta.Shell,
 			Command:    meta.Command,
+			Tmux:       meta.Tmux,
 			Cols:       meta.Cols,
 			Rows:       meta.Rows,
 			ExitCode:   meta.ExitCode,
@@ -177,7 +179,7 @@ func (m *SessionManager) LoadState() {
 		}
 		_, saved := s.scrollback.Dump()
 		s.savedOutput.Store(saved)
-		s.rawOutput = meta.Command != ""
+		s.rawOutput = meta.Command != "" && !meta.Tmux
 		s.term = restoreTerminal(meta.Cols, meta.Rows, s.scrollback, s.rawOutput)
 
 		m.sessions[id] = s
@@ -249,6 +251,11 @@ func (m *SessionManager) Adopt(files []*os.File) int {
 		}
 		m.sessions[parts[1]] = AdoptSession(old.Meta(), f, pid, old.scrollback, old.term)
 		adopted++
+	}
+	for _, s := range m.sessions {
+		if s.Tmux {
+			go m.closeWithTmux(s)
+		}
 	}
 	if adopted > 0 {
 		log.Printf("manager: adopted %d live sessions across the restart", adopted)
@@ -659,7 +666,7 @@ func (m *SessionManager) DeleteTab(id string) error {
 	delete(m.tabs, id)
 	m.mu.Unlock()
 
-	m.DisconnectTabOwner(id)
+	m.DisconnectTabOwner(id, "closed")
 
 	for _, sid := range tab.SessionIDs() {
 		if err := m.DeleteSession(sid); err != nil {
@@ -695,10 +702,10 @@ func (m *SessionManager) IsTabActive(tabID string) bool {
 	return len(m.tabClients[tabID]) > 0
 }
 
-// DisconnectTabOwner sends a "disconnected" message to all active tab-control
+// DisconnectTabOwner sends a "disconnected" message, with the reason, to all active tab-control
 // clients and closes their WS connections. Only one should exist in practice,
 // but the loop keeps cleanup defensive.
-func (m *SessionManager) DisconnectTabOwner(tabID string) {
+func (m *SessionManager) DisconnectTabOwner(tabID, reason string) {
 	m.mu.Lock()
 	clients := append([]*tabClient(nil), m.tabClients[tabID]...)
 	delete(m.tabClients, tabID)
@@ -713,7 +720,7 @@ func (m *SessionManager) DisconnectTabOwner(tabID string) {
 		tokens[tc.token] = true
 		tc.send(map[string]string{
 			"type":   "disconnected",
-			"reason": "takeover",
+			"reason": reason,
 		})
 		tc.conn.Close()
 	}

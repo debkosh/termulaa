@@ -392,6 +392,7 @@ type SessionMeta struct {
 	CWD        string    `json:"cwd"`
 	Shell      string    `json:"shell"`
 	Command    string    `json:"command,omitempty"`
+	Tmux       bool      `json:"tmux,omitempty"`
 	Cols       int       `json:"cols"`
 	Rows       int       `json:"rows"`
 	ExitCode   int       `json:"exit_code"`
@@ -410,8 +411,10 @@ type Session struct {
 	CWD string
 	// Shell is the program in the PTY; Command, when set, is the one command
 	// it runs (`shell -lc Command`) instead of an interactive shell.
-	Shell      string
-	Command    string
+	Shell   string
+	Command string
+	// Tmux marks a tmux client, whose tab goes when it ends (tmuxtab.go).
+	Tmux       bool
 	Cols       int
 	Rows       int
 	ExitCode   int
@@ -627,13 +630,14 @@ func AdoptSession(meta SessionMeta, ptmx *os.File, pid int, scrollback *RingBuff
 		CWD:        meta.CWD,
 		Shell:      meta.Shell,
 		Command:    meta.Command,
+		Tmux:       meta.Tmux,
 		Cols:       meta.Cols,
 		Rows:       meta.Rows,
 		Alive:      true,
 		CreatedAt:  meta.CreatedAt,
 		LastActive: time.Now(),
 
-		rawOutput:  meta.Command != "",
+		rawOutput:  meta.Command != "" && !meta.Tmux,
 		pty:        ptmx,
 		pid:        pid,
 		scrollback: scrollback,
@@ -1023,6 +1027,7 @@ func (s *Session) Meta() SessionMeta {
 		CWD:        s.CWD,
 		Shell:      s.Shell,
 		Command:    s.Command,
+		Tmux:       s.Tmux,
 		Cols:       s.Cols,
 		Rows:       s.Rows,
 		ExitCode:   s.ExitCode,
