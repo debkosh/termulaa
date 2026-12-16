@@ -1,5 +1,6 @@
 package com.debkosh.termulaa.call
 
+import com.debkosh.termulaa.data.Agent
 import com.debkosh.termulaa.net.MachinesResult
 import com.debkosh.termulaa.net.MemdClient
 import com.debkosh.termulaa.net.MemdError
@@ -10,6 +11,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.IOException
+
+/** How saying it went: [problem] is why it did not, in words he can hear; [later] that it is kept until the agent asks again. */
+data class Sent(val problem: String? = null, val later: Boolean = false)
 
 /**
  * Says something to an agent: its machine is told (POST api/agents/<id>/reply,
@@ -23,39 +27,39 @@ class Replier(private val client: MemdClient) {
     private val sending = Mutex()
 
     /**
-     * Null when it was said, else why not, in words he can hear. One at a time, in
-     * the order of the calls: the next waits until this one has arrived.
+     * One at a time, in the order of the calls: the next waits until this one has
+     * arrived.
      */
-    suspend fun send(to: Address, text: suspend () -> String): String? =
+    suspend fun send(to: Address, text: suspend () -> String): Sent =
         sending.withLock { withContext(Dispatchers.IO) { deliver(to, text()) } }
 
-    private suspend fun deliver(to: Address, text: String): String? {
-        val url = urls[to.machine] ?: lookUp(to.machine) ?: return "${to.machine} is not connected"
-        val error = say(url, to, text) ?: return null
+    private suspend fun deliver(to: Address, text: String): Sent {
+        val url = urls[to.machine] ?: lookUp(to.machine) ?: return Sent("${to.machine} is not connected")
+        val sent = say(url, to, text)
+        if (sent.problem == null) return sent
         urls.remove(to.machine)
         // The machine may have reconnected under a new address: one more try.
         val again = lookUp(to.machine)
         if (again != null && again != url) return say(again, to, text)
-        return error
+        return sent
     }
 
-    private suspend fun say(url: String, to: Address, text: String): String? {
+    private suspend fun say(url: String, to: Address, text: String): Sent {
         var out = client.reply(url, to.id, text)
         if (out is Outcome.Err && (out.error as? MemdError.Http)?.code == 404) {
-            if (client.agents(url) is Outcome.Ok) return "it has ended"
+            if (client.agents(url) is Outcome.Ok) return Sent("it has ended")
             // A termulaa before 0.17 keeps no list, and types where it is told.
-            if (to.pane.isEmpty()) return "it can only be answered on ${to.machine}"
-            out = client.typeInto(url, to.pane, text)
+            if (to.pane.isEmpty()) return Sent("it can only be answered on ${to.machine}")
+            out = client.typeInto(url, to.pane, text).map { true }
         }
         return when (out) {
-            is Outcome.Ok -> null
-            is Outcome.Err -> (out.error as? MemdError.Said)?.reason ?: "could not reach it"
+            is Outcome.Ok -> Sent(later = !out.value)
+            is Outcome.Err -> Sent((out.error as? MemdError.Said)?.reason ?: "could not reach it")
         }
     }
 
-    /** Whether an agent's machine can give it an answer now. */
-    suspend fun canAnswer(to: Address): Boolean =
-        lookUp(to.machine)?.let { client.agent(it, to.id).valueOrNull()?.can_reply } == true
+    /** The agent as its machine lists it now; null when it cannot be asked, or keeps no list. */
+    suspend fun agent(to: Address): Agent? = lookUp(to.machine)?.let { client.agent(it, to.id).valueOrNull() }
 
     /** Has [machine] transcribe one recording with Whisper (POST api/transcribe). */
     suspend fun transcribe(machine: String, wav: ByteArray): Result<String> {

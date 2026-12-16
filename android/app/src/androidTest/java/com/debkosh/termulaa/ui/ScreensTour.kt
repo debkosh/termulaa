@@ -10,7 +10,6 @@ import com.debkosh.termulaa.AppGraph
 import com.debkosh.termulaa.data.Agent
 import com.debkosh.termulaa.data.AgentMessage
 import com.debkosh.termulaa.data.AgentRow
-import com.debkosh.termulaa.data.Ask
 import com.debkosh.termulaa.data.MachineAgents
 import com.debkosh.termulaa.data.MachineRow
 import com.debkosh.termulaa.data.TabInfo
@@ -52,13 +51,14 @@ class ScreensTour {
     private fun ago(minutes: Long) = now / 1000 - minutes * 60
 
     private val checkout = AgentRow(
-        Agent("1", "shop: checkout", "Claude Code", state = Agent.NEEDS, at = ago(2), can_reply = true, pane = "%1",
+        Agent("1", "shop: checkout", state = Agent.NEEDS, at = ago(2), can_reply = true, pane = "%1",
             link = "https://claude.ai/code/session_1",
-            ask = Ask("q", "Wants to run the database change", "npm run migrate -- add-coupon-column"),
+            last = "Shall I run the database change?",
             messages = listOf(
                 AgentMessage("1", ago(12), title = "The new checkout is ready and its tests pass. It needs one database change."),
                 AgentMessage("2", ago(9), "you", title = "Is it safe to undo?"),
                 AgentMessage("3", ago(8), title = "Yes. It only adds a column, and I have the command to remove it."),
+                AgentMessage("4", ago(2), level = "decision", title = "Shall I run the database change?"),
             )),
         laptop, "asha-laptop",
         calls = listOf(HistoryEntry("c", ago(10), "info", "shop: checkout", "Missed call", kind = HistoryEntry.CALL)),
@@ -67,7 +67,7 @@ class ScreensTour {
         checkout,
         AgentRow(Agent("2", "blog: new theme", state = Agent.NEEDS, at = ago(14), level = "blocker",
             last = "Dark or light header?", can_reply = true), laptop, "asha-laptop"),
-        AgentRow(Agent("3", "shop: slow search", "Codex", state = Agent.WORKING, at = ago(0)), laptop, "asha-laptop"),
+        AgentRow(Agent("3", "shop: slow search", state = Agent.FINISHED, at = ago(20), last = "Search answers in 40 ms now"), laptop, "asha-laptop"),
         AgentRow(Agent("4", "nightly backup", state = Agent.FINISHED, at = ago(180), last = "Backed up 41 GB"), mini, "asha-mini"),
     )
 

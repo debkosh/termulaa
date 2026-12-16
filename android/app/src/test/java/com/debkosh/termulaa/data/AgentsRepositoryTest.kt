@@ -34,9 +34,8 @@ class AgentsRepositoryTest {
         server.start()
         val secrets = InMemorySecretStore()
         client = MemdClient({ server.url("/").toString().trimEnd('/') }, secrets, MemdCookieJar(secrets) { _, _ -> })
-        say("/rc/t/m1/api/agents", """{"agents":[{"id":"s1","name":"checkout","state":"needs","at":5,"can_reply":true,
-            "ask":{"id":"q1","title":"Run it?","detail":"make"}}]}""")
-        say("/rc/t/m2/api/agents", """{"agents":[{"id":"s2","name":"search","state":"working","at":6}]}""")
+        say("/rc/t/m1/api/agents", """{"agents":[{"id":"s1","name":"checkout","state":"needs","at":5,"can_reply":true}]}""")
+        say("/rc/t/m2/api/agents", """{"agents":[{"id":"s2","name":"search","state":"finished","at":6}]}""")
     }
 
     @After fun tearDown() { server.shutdown() }
@@ -58,7 +57,7 @@ class AgentsRepositoryTest {
         assertNotNull(repo.named("m2")!!.url)
 
         val again = AgentsRepository(client, file)
-        assertEquals("Run it?", again.named("m1")!!.agents.single().ask!!.title)
+        assertEquals("checkout", again.named("m1")!!.agents.single().name)
         assertNull("not answerable until the server says it is connected", again.named("m2")!!.url)
     }
 
@@ -88,22 +87,16 @@ class AgentsRepositoryTest {
         assertTrue(repo.named("m1")!!.agents.single().messages.single().mine)
     }
 
-    @Test fun answeringSaysWhichAskAndWhenItIsOver() = runBlocking {
+    @Test fun aRemovedAgentGoesFromItsMachineAndFromHere() = runBlocking {
         val repo = AgentsRepository(client, file)
         repo.refresh(listOf(laptop))
         val row = agentRows(repo.machines.value, emptyList()).single()
         server.takeRequest()
-
-        answers["/rc/t/m1/api/agents/s1/answer"] = MockResponse().setResponseCode(409).setBody("that was answered already\n")
-        assertEquals("That was answered already.", repo.answer(row, row.agent.ask!!, true))
-        assertEquals("""{"ask":"q1","allow":true}""", server.takeRequest().body.readUtf8())
-
-        answers.remove("/rc/t/m1/api/agents/s1/answer")
-        assertEquals("This agent has ended.", repo.answer(row, row.agent.ask!!, true))
-
-        answers["/rc/t/m1/api/agents/s1/answer"] = MockResponse().setResponseCode(204)
-        assertNull(repo.answer(row, row.agent.ask!!, false))
-        assertNull(repo.named("m1")!!.agents.single().ask)
+        answers["/rc/t/m1/api/agents/s1"] = MockResponse().setResponseCode(204)
+        assertNull(repo.remove(row))
+        assertEquals("DELETE /rc/t/m1/api/agents/s1 HTTP/1.1", server.takeRequest().requestLine)
+        assertTrue(repo.named("m1")!!.agents.isEmpty())
+        assertEquals("laptop is not connected.", repo.remove(row.copy(machine = row.machine!!.copy(url = null))))
     }
 
     @Test fun openTerminalGivesTheAgentsOwnTabOrSaysWhyNot() = runBlocking {
@@ -120,12 +113,8 @@ class AgentsRepositoryTest {
         answers[path] = MockResponse().setResponseCode(409).setBody("its terminal is closed\n")
         assertEquals("Its terminal is closed.", repo.terminal(row) { opened += it })
 
-        // 404: the agent is gone, or its machine runs 0.17.0 and lists it still.
         answers.remove(path)
         assertEquals("This agent has ended.", repo.terminal(row) { opened += it })
         assertEquals(listOf("t7"), opened)
-        say("/rc/t/m1/api/agents/s1", """{"id":"s1","name":"checkout"}""")
-        assertNull(repo.terminal(row) { opened += it })
-        assertEquals(listOf("t7", ""), opened)
     }
 }

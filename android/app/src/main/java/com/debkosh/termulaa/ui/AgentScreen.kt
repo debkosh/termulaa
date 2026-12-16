@@ -5,7 +5,6 @@ import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +29,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -50,8 +51,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -65,7 +64,7 @@ import com.debkosh.termulaa.call.CallActivity
 import com.debkosh.termulaa.data.Agent
 import com.debkosh.termulaa.data.AgentMessage
 import com.debkosh.termulaa.data.AgentRow
-import com.debkosh.termulaa.data.Ask
+import com.debkosh.termulaa.data.Reply
 import com.debkosh.termulaa.data.agentRow
 import com.debkosh.termulaa.push.HistoryEntry
 import kotlinx.coroutines.delay
@@ -80,7 +79,7 @@ private const val READ_MILLIS = 3_000L
  * sender of a tapped notification.
  */
 @Composable
-fun AgentScreen(key: String, replying: Boolean, onBack: () -> Unit, onTerminal: (machineId: String, tab: String) -> Unit) {
+fun AgentScreen(key: String, onBack: () -> Unit, onTerminal: (machineId: String, tab: String) -> Unit) {
     val context = LocalContext.current
     val graph = AppGraph.get(context)
     val machines by graph.agents.machines.collectAsState()
@@ -130,18 +129,19 @@ fun AgentScreen(key: String, replying: Boolean, onBack: () -> Unit, onTerminal: 
 
     AgentThread(
         row = row, nowMillis = System.currentTimeMillis(), draft = draft, problem = problem, busy = busy,
-        sent = sent.takeIf { row.agent.lastFromHim == before }, replying = replying,
+        sent = sent.takeIf { row.agent.lastFromHim == before },
         onDraft = { draft = it; problem = null },
         onSend = {
             val text = draft.trim()
             busy = true
             scope.launch {
-                val error = graph.replier.send(row.address) { "[phone] $text" }
+                val out = graph.replier.send(row.address) { "[phone] $text" }
                 busy = false
-                if (error != null) {
-                    problem = "Not sent: $error."
+                if (out.problem != null) {
+                    problem = "Not sent: ${out.problem}."
                     return@launch
                 }
+                if (out.later) problem = "It gets this when it asks again."
                 draft = ""
                 val now = System.currentTimeMillis()
                 if (row.machine != null) {
@@ -153,13 +153,6 @@ fun AgentScreen(key: String, replying: Boolean, onBack: () -> Unit, onTerminal: 
                 }
             }
         },
-        onAnswer = { ask, allow ->
-            busy = true
-            scope.launch {
-                problem = graph.agents.answer(row, ask, allow)
-                busy = false
-            }
-        },
         onCall = { if (graph.calls.canListen()) call() else askMic.launch(Manifest.permission.RECORD_AUDIO) },
         onTerminal = {
             busy = true
@@ -169,7 +162,15 @@ fun AgentScreen(key: String, replying: Boolean, onBack: () -> Unit, onTerminal: 
             }
         },
         onLink = { openUrl(context, row.agent.link) },
-        onRemove = { graph.pushHistory.clear(row.agent.name); onBack() },
+        onRemove = {
+            scope.launch {
+                problem = graph.agents.remove(row)
+                if (problem == null) {
+                    graph.pushHistory.clear(row.agent.name)
+                    onBack()
+                }
+            }
+        },
         onBack = onBack,
     )
 }
@@ -184,10 +185,8 @@ fun AgentThread(
     problem: String? = null,
     busy: Boolean = false,
     sent: AgentMessage? = null,
-    replying: Boolean = false,
     onDraft: (String) -> Unit = {},
     onSend: () -> Unit = {},
-    onAnswer: (Ask, Boolean) -> Unit = { _, _ -> },
     onCall: () -> Unit = {},
     onTerminal: () -> Unit = {},
     onLink: () -> Unit = {},
@@ -202,7 +201,7 @@ fun AgentThread(
             Column(Modifier.weight(1f)) {
                 Text(agent.name, color = Palette.Text, style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                place(row).takeIf { it.isNotEmpty() }?.let {
+                row.on.takeIf { it.isNotEmpty() }?.let {
                     Text(it, color = Palette.Dim, style = MaterialTheme.typography.bodySmall)
                 }
             }
@@ -211,22 +210,22 @@ fun AgentThread(
                     Icon(Icons.Default.Call, "Call", tint = Palette.Green)
                 }
             }
-            if (row.machine == null) Remove(onRemove)
+            // A termulaa before 0.18 says no reply, and cannot remove.
+            if (!row.ended && (row.machine == null || agent.reply.isNotEmpty())) Remove(onRemove)
         }
-        val terminal = row.machine?.url != null && (agent.terminal || agent.pane.isNotEmpty())
+        val terminal = row.machine?.url != null && agent.terminal
         val link = agent.link.startsWith("https://")
-        if (terminal || link) {
+        val answerByLink = link && agent.reply == Reply.LINK
+        if (terminal || link && !answerByLink) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)) {
                 if (terminal) OutlinedButton(onClick = onTerminal, enabled = !busy) { Text("Open terminal", color = Palette.Text) }
-                if (link) OutlinedButton(onClick = onLink) {
-                    Text(if (agent.link.startsWith("https://claude.ai/")) "Open in Claude" else "Open link", color = Palette.Text)
-                }
+                if (link && !answerByLink) OutlinedButton(onClick = onLink) { Text(linkName(agent), color = Palette.Text) }
             }
         }
         HorizontalDivider(color = Palette.Border)
         val list = rememberLazyListState()
         // A new line keeps the old one in place, so follow it, unless he reads further up.
-        LaunchedEffect(lines.firstOrNull()?.id, agent.ask?.id) {
+        LaunchedEffect(lines.firstOrNull()?.id) {
             if (list.firstVisibleItemIndex <= 2) list.scrollToItem(0)
         }
         LazyColumn(
@@ -236,9 +235,6 @@ fun AgentThread(
             contentPadding = PaddingValues(16.dp),
             reverseLayout = true,
         ) {
-            agent.ask?.let { ask ->
-                item(key = "ask") { AskCard(ask, enabled = row.canAnswer && !busy) { onAnswer(ask, it) } }
-            }
             items(lines, key = { it.id }) { line ->
                 when (line) {
                     is ThreadLine.Said -> Bubble(line.message, nowMillis)
@@ -250,15 +246,17 @@ fun AgentThread(
             Text(it, color = Palette.Amber, style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).testTag("problem"))
         }
-        val whyNot = row.whyNot
-        if (whyNot != null) {
-            Text(whyNot, color = Palette.Dim, style = MaterialTheme.typography.bodyMedium,
+        when {
+            row.canAnswer -> ReplyBox("Reply to ${agent.name}", draft, busy, onDraft, onSend)
+            answerByLink -> Button(onClick = onLink, modifier = Modifier.fillMaxWidth().padding(16.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Palette.Green, contentColor = Palette.Bg)) { Text(linkName(agent)) }
+            else -> Text(row.whyNot, color = Palette.Dim, style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(16.dp).testTag("why-not"))
-        } else {
-            ReplyBox(if (agent.ask != null) "Or say what to do instead" else "Reply to ${agent.name}", draft, replying, busy, onDraft, onSend)
         }
     }
 }
+
+private fun linkName(agent: Agent) = if (agent.link.startsWith("https://claude.ai/")) "Open in Claude" else "Open link"
 
 @Composable
 private fun Remove(onRemove: () -> Unit) {
@@ -266,7 +264,7 @@ private fun Remove(onRemove: () -> Unit) {
     Box {
         IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "More", tint = Palette.Dim) }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            DropdownMenuItem(text = { Text("Remove from this phone") }, onClick = { menu = false; onRemove() })
+            DropdownMenuItem(text = { Text("Remove") }, onClick = { menu = false; onRemove() })
         }
     }
 }
@@ -275,13 +273,10 @@ private fun Remove(onRemove: () -> Unit) {
 private fun ReplyBox(
     hint: String,
     draft: String,
-    focused: Boolean,
     busy: Boolean,
     onDraft: (String) -> Unit,
     onSend: () -> Unit,
 ) {
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { if (focused) focus.requestFocus() }
     Row(verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 8.dp)) {
         OutlinedTextField(
@@ -290,27 +285,11 @@ private fun ReplyBox(
                 Text(hint, color = Palette.Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
             },
             shape = RoundedCornerShape(24.dp), maxLines = 4,
-            modifier = Modifier.weight(1f).focusRequester(focus).testTag("reply"),
+            modifier = Modifier.weight(1f).testTag("reply"),
         )
         val ready = draft.isNotBlank() && !busy
         IconButton(enabled = ready, onClick = onSend, modifier = Modifier.testTag("send")) {
             Icon(Icons.AutoMirrored.Filled.Send, "Send", tint = if (ready) Palette.Green else Palette.Dim)
-        }
-    }
-}
-
-/** What an agent waits to be allowed, with the command or the file it is about. */
-@Composable
-private fun AskCard(ask: Ask, enabled: Boolean, onAnswer: (Boolean) -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().border(2.dp, Palette.Amber, RoundedCornerShape(14.dp)).padding(14.dp).testTag("ask"),
-    ) {
-        Text(ask.title, color = Palette.Text, style = MaterialTheme.typography.titleSmall)
-        SelectionContainer { AskDetail(ask, Palette.Surface, Modifier.padding(top = 10.dp)) }
-        if (enabled) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 10.dp)) {
-                AllowDeny(onAnswer)
-            }
         }
     }
 }
@@ -366,14 +345,13 @@ internal sealed class ThreadLine(val id: String, val at: Long) {
 internal fun threadLines(agent: Agent, calls: List<HistoryEntry>, sent: AgentMessage? = null): List<ThreadLine> {
     val said = agent.messages
         .filterNot { it.mine && it.title.startsWith("[call") } // what a call tells it; the call shows itself
-        .filterNot { it.id == agent.ask?.id } // shown with its Allow and Deny
         .map { if (it.mine) it.copy(title = asSaid(it.title), body = asSaid(it.body)) else it }
     return (said.map { ThreadLine.Said(it) } + calls.map { ThreadLine.Call(it) })
         .sortedBy { it.at }.plus(listOfNotNull(sent).map { ThreadLine.Said(it) }).reversed()
 }
 
 /** His words without the mark that tells the agent how they came (docs/call.md). */
-private fun asSaid(text: String) = text.removePrefix("[phone] ").removePrefix("[voice] ")
+internal fun asSaid(text: String) = text.replace(Regex("^\\[(phone|voice|call|call ended)] "), "")
 
 internal fun whenText(at: Long, now: Long): String {
     val mins = (now - at) / 60_000

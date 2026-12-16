@@ -48,7 +48,7 @@ class Inbox(
         // Recorded first: the notification shows the sender's recent messages.
         record(HistoryEntry(id = ev.id, at = if (ev.time > 0) ev.time else now(), level = m.level!!,
             from = m.from ?: "", title = m.title!!, body = m.body ?: "", link = m.link ?: "",
-            key = m.key ?: "", machine = m.machine ?: "", pane = m.pane ?: ""))
+            key = m.key ?: "", machine = m.machine ?: "", pane = m.pane ?: "", reply = m.reply ?: ""))
         if (call(m, fresh)) return "call"
         val voiced = fresh && wanted && canSpeak(m)
         show(m, voiced)

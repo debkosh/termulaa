@@ -34,7 +34,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
-import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -51,11 +50,11 @@ import kotlinx.coroutines.launch
 object Routes {
     const val CONNECT = "connect"
     const val HOME = "home"
-    const val AGENT = "agent/{key}?reply={reply}"
+    const val AGENT = "agent/{key}"
     const val TERMINAL = "terminal/{machineId}?tab={tab}"
 
     /** [key] is an agent's row, or the sender of a notification. */
-    fun agent(key: String, reply: Boolean = false) = "agent/${Uri.encode(key)}?reply=$reply"
+    fun agent(key: String) = "agent/${Uri.encode(key)}"
 
     /** The terminal in [tab], or all of a machine's. */
     fun terminal(machineId: String, tab: String = "") = "terminal/$machineId?tab=${Uri.encode(tab)}"
@@ -156,10 +155,6 @@ fun TermulaaNav(
                         state = state,
                         onRefresh = vm::refresh,
                         onOpen = { nav.navigate(Routes.agent(it.key)) },
-                        onReply = { nav.navigate(Routes.agent(it.key, reply = true)) },
-                        onAnswer = { row, ask, allow ->
-                            scope.launch { graph.agents.answer(row, ask, allow)?.let { snackbar.showSnackbar(it) } }
-                        },
                         onGoConnect = goConnect,
                     )
                     HomeTab.TERMINALS -> TerminalsScreen(
@@ -193,13 +188,9 @@ fun TermulaaNav(
             }
         }
 
-        composable(
-            Routes.AGENT,
-            arguments = listOf(navArgument("reply") { type = NavType.BoolType; defaultValue = false }),
-        ) { entry ->
+        composable(Routes.AGENT) { entry ->
             AgentScreen(
                 key = entry.arguments?.getString("key").orEmpty(),
-                replying = entry.arguments?.getBoolean("reply") == true,
                 onBack = { nav.popBackStack(Routes.AGENT, inclusive = true) },
                 onTerminal = { machineId, tab -> nav.navigate(Routes.terminal(machineId, tab)) },
             )

@@ -3,9 +3,15 @@ package com.debkosh.termulaa.call
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.debkosh.termulaa.AppGraph
+import com.debkosh.termulaa.data.Reply
 import com.debkosh.termulaa.push.HistoryEntry
 import com.debkosh.termulaa.push.PushMessage
 import com.debkosh.termulaa.push.PushStore
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -37,6 +43,70 @@ class CallFlowTest {
         inst.runOnMainSync { graph.calls.hangUp() }
         graph.pushStore.availability = PushStore.Availability.OFF
         graph.pushStore.callAlways = false
+    }
+
+    /** A machine, "laptop", with one agent; what is posted to it, in order. The first reply is given, later ones are kept. */
+    private fun withLaptop(reply: String, canReply: Boolean = true, test: (posted: List<String>) -> Unit) {
+        val posted = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val server = MockWebServer()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                fun json(body: String) = MockResponse().setHeader("Content-Type", "application/json").setBody(body)
+                return when (request.path) {
+                    "/rc/api/agents" -> json("""{"agents":[{"id":"m1","label":"laptop","url":"/m1/"}]}""")
+                    "/api/session" -> json("""{"user":{"username":"asha"}}""")
+                    "/m1/api/agents/s1" -> json("""{"id":"s1","reply":"$reply","can_reply":$canReply}""")
+                    "/m1/api/agents/s1/reply" -> {
+                        posted += JSONObject(request.body.readUtf8()).getString("text")
+                        MockResponse().setResponseCode(if (posted.size == 1) 204 else 202)
+                    }
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+        server.start()
+        val before = graph.currentBase()
+        graph.setBase(server.url("/").toString().trimEnd('/'))
+        try {
+            test(posted)
+        } finally {
+            inst.runOnMainSync { graph.calls.hangUp() }
+            graph.setBase(before)
+            server.shutdown()
+        }
+    }
+
+    private fun say(vararg sentences: String) = inst.runOnMainSync { sentences.forEach(graph.calls::heard) }
+
+    private fun pickUp(m: PushMessage) {
+        assertTrue(graph.calls.offer(m, fresh = true))
+        waitFor("ringing") { graph.calls.state.value?.ringing == true }
+        inst.runOnMainSync { graph.calls.answer() }
+    }
+
+    @Test fun oneThatWaitsIsToldOnlyWhatHeSays() = withLaptop(Reply.WAIT) { posted ->
+        pickUp(m.copy(machine = "laptop", key = "s1", pane = null, reply = Reply.WAIT))
+        say("Tea, please.", "And a biscuit.")
+        waitFor("both sentences") { posted.size == 2 && graph.calls.state.value?.doing == "Kept" }
+        // The next question is said in the same call.
+        assertTrue(graph.calls.offer(m.copy(title = "Which biscuit?", machine = "laptop", key = "s1", pane = null, reply = Reply.WAIT), fresh = true))
+        waitFor("the next question") { graph.calls.state.value?.lines?.last()?.text?.contains("Which biscuit") == true }
+        inst.runOnMainSync { graph.calls.hangUp() }
+        Thread.sleep(1500)
+        assertEquals(listOf("[voice] Tea, please.", "[voice] And a biscuit."), posted)
+    }
+
+    @Test fun oneInATerminalIsToldOfTheCall() = withLaptop(Reply.TERMINAL) { posted ->
+        pickUp(m.copy(machine = "laptop", key = "s1", pane = "%1", reply = Reply.TERMINAL))
+        say("Go on.")
+        waitFor("the opening and the sentence") { posted.size == 2 }
+        inst.runOnMainSync { graph.calls.hangUp() }
+        waitFor("the closing") { posted.size == 3 }
+        assertEquals(listOf("[call]", "[voice]", "[call ended]"), posted.map { it.substringBefore("]") + "]" })
+    }
+
+    @Test fun oneThatStoppedWaitingDoesNotRing() = withLaptop(Reply.WAIT, canReply = false) {
+        assertFalse(graph.calls.offer(m.copy(machine = "laptop", key = "s1", pane = "%1", reply = Reply.WAIT), fresh = true))
     }
 
     private fun calls() = graph.pushHistory.entries.value.filter { it.from == m.from && it.kind == HistoryEntry.CALL }

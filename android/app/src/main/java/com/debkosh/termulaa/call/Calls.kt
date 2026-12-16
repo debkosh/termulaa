@@ -13,6 +13,7 @@ import android.telecom.CallAudioState
 import android.telecom.DisconnectCause
 import android.telecom.TelecomManager
 import androidx.core.content.ContextCompat
+import com.debkosh.termulaa.data.Reply
 import com.debkosh.termulaa.push.Address
 import com.debkosh.termulaa.push.Avatar
 import com.debkosh.termulaa.push.History
@@ -80,6 +81,9 @@ class Calls(
     private var address: Address? = null
     private var voice: CallVoice? = null
 
+    /** The session was told that he is on a call, and is to be told when he hangs up. */
+    private var told = false
+
     val inCall: Boolean get() = _state.value != null
 
     /**
@@ -98,9 +102,11 @@ class Calls(
         }
         if (!fresh || !wants(m)) return false
         val to = m.answerTo ?: return false
-        // With a terminal it can always be told; without one, its machine knows.
-        if (to.pane.isEmpty() && !runBlocking { replier.canAnswer(to) }) return false
-        main.post { ring(sender, m, to) }
+        // Its machine knows whether it can be answered, and whether it waits. One whose
+        // termulaa keeps no list is answered in its terminal.
+        val agent = runBlocking { replier.agent(to) }
+        if (!(agent?.can_reply ?: (to.reply.isEmpty() && to.pane.isNotEmpty()))) return false
+        main.post { ring(sender, m, to.copy(reply = agent?.reply ?: to.reply)) }
         return true
     }
 
@@ -246,11 +252,12 @@ class Calls(
         }
         voice = v
         v.start()
+        // One that waits takes the first thing it is told for the answer, so that is what he says.
+        told = address?.reply != Reply.WAIT
+        if (told) tell(if (s.outgoing) CallText::calling else CallText::answered)
         if (s.outgoing) {
-            tell(CallText::calling)
             if (store.callNarrate) v.say("Calling ${Avatar.name(s.sender)}.", app = true)
         } else {
-            tell(CallText::answered)
             message?.let { m -> say(Speaker.line(Avatar.name(s.sender), m.title ?: "", m.body, withBody = true)) }
         }
         note?.let { v.say(it, app = true) }
@@ -269,7 +276,8 @@ class Calls(
         voice?.say(text)
     }
 
-    private fun heard(text: String) {
+    /** What he said, as the ear made it out. */
+    internal fun heard(text: String) {
         val s = _state.value ?: return
         val to = address ?: return
         quiet()
@@ -282,18 +290,21 @@ class Calls(
         update { it.copy(lines = it.lines + CallLine(true, text), doing = "Sending") }
         record("mine", s.sender, text, HistoryEntry.MINE)
         scope.launch {
-            val err = replier.send(to) { "[voice] $text" }
-            update { it.copy(doing = if (err == null) "Sent" else "Not sent: $err") }
-            if (err != null) voice?.say("Not sent: $err.", app = true)
-            // What it understood, so a mishearing is caught while the session works.
-            else if (store.callNarrate) voice?.say("Sent: $text", app = true)
+            val sent = replier.send(to) { "[voice] $text" }
+            update { it.copy(doing = sent.problem?.let { why -> "Not sent: $why" } ?: if (sent.later) "Kept" else "Sent") }
+            when {
+                sent.problem != null -> voice?.say("Not sent: ${sent.problem}.", app = true)
+                sent.later -> voice?.say("It hears that when it asks again.", app = true)
+                // What it understood, so a mishearing is caught while the session works.
+                store.callNarrate -> voice?.say("Sent: $text", app = true)
+            }
         }
     }
 
     private fun tell(line: (who: String) -> String) {
         val to = address ?: return
         scope.launch {
-            val err = replier.send(to) { line(replier.caller()) }
+            val err = replier.send(to) { line(replier.caller()) }.problem
             if (err != null) {
                 update { it.copy(doing = "Not sent: $err") }
                 voice?.say("I could not reach the session: $err.", app = true)
@@ -321,7 +332,11 @@ class Calls(
         if (s.ringing && !s.outgoing) return decline()
         main.removeCallbacks(ringTimeout)
         if (!s.ringing) {
-            tell(CallText::ended)
+            val to = address
+            // Not when it waits by now: that would be its answer.
+            if (told && to != null) scope.launch {
+                if (replier.agent(to)?.reply != Reply.WAIT) replier.send(to) { CallText.ended(replier.caller()) }
+            }
             val mins = ((System.currentTimeMillis() - s.since) / 60_000).toInt()
             log(s.sender, (if (s.outgoing) "Outgoing call" else "Incoming call") +
                 if (mins < 1) ", under a minute" else ", $mins min")
@@ -348,7 +363,8 @@ class Calls(
     private fun record(id: String, sender: String, title: String, kind: String) {
         val now = System.currentTimeMillis()
         history.add(HistoryEntry(id = "$id-$now", at = now / 1000, level = "info", from = sender, title = title,
-            machine = address?.machine.orEmpty(), key = address?.id.orEmpty(), pane = address?.pane.orEmpty(), kind = kind))
+            machine = address?.machine.orEmpty(), key = address?.id.orEmpty(), pane = address?.pane.orEmpty(),
+            reply = address?.reply.orEmpty(), kind = kind))
     }
 
     // Two minutes with nothing said by either side: "are you still there?",

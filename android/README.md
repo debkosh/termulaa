@@ -11,11 +11,10 @@ a home screen with Agents, Terminals and Settings.)*
 
 ## What it does
 
-- **Agents** — every agent on every connected machine, grouped by *Needs you*,
-  *Working* and *Finished*. Allow or deny what one asks, reply, call it, or
-  open the terminal it runs in; one without a terminal is answered the same
-  way. What was read last is kept, so a machine that is off still shows its
-  agents, dimmed. Design: [docs/agents.md](../docs/agents.md).
+- **Agents** — every agent on every connected machine, those that need
+  you first. An agent's page offers the answer it asks for (a reply box and a
+  call, or its link) and the terminal it runs in. What was read last is kept, so
+  a machine that is off still shows its agents, dimmed. Design: [docs/agents.md](../docs/agents.md).
 - **Terminals** — each machine with the terminals open on it, *New terminal*,
   and how to add a machine. One that is off shows when it was last seen.
   Amber *new output* when a terminal printed something you haven't looked at.

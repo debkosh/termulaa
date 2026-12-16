@@ -27,10 +27,12 @@ data class PushMessage(
     /** Where to answer: the sender's machine (its rendezvous label) and tmux pane or termulaa session. */
     val machine: String? = null,
     val pane: String? = null,
+    /** How it wants its answer, a [com.debkosh.termulaa.data.Reply]; null from a termulaa before 0.18. */
+    val reply: String? = null,
 ) {
     /** Null when it does not say which machine it is on: it cannot be answered. */
     val answerTo: Address?
-        get() = if (machine.isNullOrEmpty()) null else Address(machine, key.orEmpty(), pane.orEmpty())
+        get() = if (machine.isNullOrEmpty()) null else Address(machine, key.orEmpty(), pane.orEmpty(), reply.orEmpty())
 }
 
 /** One line of ntfy's subscribe stream (WebSocket frame or JSON poll line). */

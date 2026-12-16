@@ -74,33 +74,21 @@ class AgentsRepository(
         }
     }
 
-    /** Allows or denies what an agent asks. Null when done, else why not. */
-    suspend fun answer(row: AgentRow, ask: Ask, allow: Boolean): String? {
-        val machine = row.machine ?: return null
-        val out = client.answer(machine.url ?: return "${row.on} is not connected.", row.agent.id, ask.id, allow)
-        if (out is Outcome.Err) {
-            return why(out.error, row)
-        }
-        // It goes on from here; the next read says how.
-        set(machine.id, row.agent.copy(ask = null, state = Agent.WORKING))
-        return null
-    }
-
-    /**
-     * Gives [open] the tab that shows an agent's terminal, or "" for all of its
-     * machine's when that runs termulaa 0.17.0. Null when it did, else why not.
-     */
+    /** Gives [open] the tab that shows an agent's terminal. Null when it did, else why not. */
     suspend fun terminal(row: AgentRow, open: (tab: String) -> Unit): String? {
         val url = row.machine?.url ?: return "${row.on} is not connected."
-        val tab = when (val out = client.terminal(url, row.agent.id)) {
-            is Outcome.Ok -> out.value
-            is Outcome.Err -> {
-                val old = (out.error as? MemdError.Http)?.code == 404 && client.agent(url, row.agent.id) is Outcome.Ok
-                if (!old) return why(out.error, row)
-                ""
-            }
+        return when (val out = client.terminal(url, row.agent.id)) {
+            is Outcome.Ok -> null.also { open(out.value) }
+            is Outcome.Err -> why(out.error, row)
         }
-        open(tab)
+    }
+
+    /** Takes an agent off its machine's list. Null when it did, else why not. */
+    suspend fun remove(row: AgentRow): String? {
+        val machine = row.machine ?: return null
+        val out = client.remove(machine.url ?: return "${row.on} is not connected.", row.agent.id)
+        if (out is Outcome.Err) return why(out.error, row)
+        change { kept -> kept.map { m -> if (m.id != machine.id) m else m.copy(agents = m.agents.filter { it.id != row.agent.id }) } }
         return null
     }
 

@@ -3,42 +3,47 @@ package com.debkosh.termulaa.data
 import kotlinx.serialization.Serializable
 
 /**
- * One agent session, as its machine tells it (docs/agents.md, "The machine's
+ * One agent, or script, as its machine tells it (docs/agents.md, "The machine's
  * API"). The website reads the same list.
  */
 @Serializable
 data class Agent(
     val id: String,
     val name: String = "",
-    /** "Claude Code", or "" for a program that only notifies. */
-    val agent: String = "",
-    val folder: String = "",
     val state: String = FINISHED,
     /** Unix seconds of its newest message. */
     val at: Long = 0,
     val last: String = "",
     val level: String = "",
     val link: String = "",
+    /** How it wants its answer, a [Reply]; "" from a termulaa before 0.18. */
+    val reply: String = "",
     /** Whether an answer can reach it now. */
     val can_reply: Boolean = false,
-    /** Whether it has a terminal to open. termulaa 0.17.0 does not say, but gives its [pane]. */
+    /** Whether it has a terminal to open. */
     val terminal: Boolean = false,
     /** Where a termulaa before 0.17 types an answer. */
     val pane: String = "",
-    val ask: Ask? = null,
     /** Oldest first. Only a single agent is read with them. */
     val messages: List<AgentMessage> = emptyList(),
 ) {
     companion object {
         const val NEEDS = "needs"
-        const val WORKING = "working"
         const val FINISHED = "finished"
     }
 }
 
-/** A permission the agent waits for; [detail] is the command or the file. */
-@Serializable
-data class Ask(val id: String, val title: String = "", val detail: String = "")
+/** How an agent wants its answer (docs/agents.md): it asks for one with `termulaa notify -reply`. */
+object Reply {
+    /** Its command waits for the answer, and ends with it. */
+    const val WAIT = "wait"
+    /** Typed into its terminal. */
+    const val TERMINAL = "terminal"
+    /** Given on the page its link opens. */
+    const val LINK = "link"
+    /** It wants none. */
+    const val NONE = "none"
+}
 
 @Serializable
 data class AgentMessage(

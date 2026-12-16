@@ -8,7 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AgentRowsTest {
-    private val checkout = Agent("s1", "shop: checkout", "Claude Code", state = Agent.NEEDS, at = 50, can_reply = true)
+    private val checkout = Agent("s1", "shop: checkout", state = Agent.NEEDS, at = 50, can_reply = true)
     private val laptop = MachineAgents("m1", "laptop", readAt = 100_000, agents = listOf(checkout), url = "/rc/t/x/")
 
     private fun sent(id: String, at: Long, from: String, title: String, level: String = "decision", machine: String = "",
@@ -54,6 +54,16 @@ class AgentRowsTest {
         assertEquals(Agent.FINISHED, agentRows(emptyList(), listOf(ask.copy(taken = true))).single().agent.state)
     }
 
+    @Test fun aNotificationSaysHowItIsAnsweredBeforeItsMachineIsRead() {
+        val n = sent("n1", 60, "ops", "Merge?", machine = "old-mac", pane = "%4")
+        fun canAnswer(e: HistoryEntry) = agentRows(emptyList(), listOf(e)).single().canAnswer
+        assertTrue(canAnswer(n.copy(reply = Reply.WAIT, pane = "")))
+        assertFalse(canAnswer(n.copy(reply = Reply.WAIT, taken = true)))
+        assertTrue(canAnswer(n.copy(reply = Reply.TERMINAL)))
+        assertFalse(canAnswer(n.copy(reply = Reply.NONE)))
+        assertFalse(canAnswer(n.copy(reply = Reply.LINK)))
+    }
+
     @Test fun anAgentItsMachineNoLongerListsHasEnded() {
         val n = sent("n1", 60, "shop: emails", "Done?", machine = "laptop", key = "s9", pane = "%9")
         assertEquals(listOf("m1/s1"), agentRows(listOf(laptop), listOf(n)).map { it.key })
@@ -77,10 +87,15 @@ class AgentRowsTest {
     }
 
     @Test fun whyThereIsNothingToAnswerWith() {
-        assertNull(AgentRow(checkout, laptop, "laptop").whyNot)
-        assertEquals("laptop is offline. Answer when it is back.", AgentRow(checkout, laptop.copy(url = null), "laptop").whyNot)
-        assertEquals("It is working. You can reply when it stops.",
-            AgentRow(checkout.copy(can_reply = false, state = Agent.WORKING), laptop, "laptop").whyNot)
-        assertEquals("Answer this one on laptop.", AgentRow(checkout.copy(can_reply = false), laptop, "laptop").whyNot)
+        fun why(reply: String, state: String = Agent.NEEDS, on: MachineAgents = laptop) =
+            AgentRow(checkout.copy(can_reply = false, reply = reply, state = state), on, "laptop").whyNot
+        assertEquals("laptop is offline. Answer when it is back.", why(Reply.WAIT, on = laptop.copy(url = null)))
+        assertEquals("It stopped waiting.", why(Reply.WAIT))
+        assertEquals("It has your answer.", why(Reply.WAIT, Agent.FINISHED))
+        assertEquals("Its terminal is closed.", why(Reply.TERMINAL))
+        assertEquals("It does not ask for an answer.", why(Reply.NONE, Agent.FINISHED))
+        // A permission, which is answered where it runs; and any agent of termulaa 0.17.
+        assertEquals("Answer this one on laptop.", why(Reply.NONE))
+        assertEquals("Answer this one on laptop.", why(""))
     }
 }
