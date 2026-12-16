@@ -72,15 +72,19 @@ GET  /api/agents/{id}
 POST /api/agents/{id}/reply    {"text":"..."}  204; types it and enters it
 POST /api/agents/{id}/answer   {"ask":"<ask id>","allow":true}
      204; 409 when that ask is over
+POST /api/agents/{id}/terminal {}             200 {"tab":"<tab id>"}
+     the tab that shows the agent's own terminal, opened if need be;
+     404 when the agent is gone, 409 when its terminal is
 
 Agent   {"id","name","agent","folder","state","at","last","level","link","can_reply","ask"}
         agent: "Claude Code", or "" for a program that only notifies
         state: "needs" | "working" | "finished"
         last:  the newest message's title
         can_reply: whether a reply can reach it now ("Without a terminal", below)
+        terminal: true when it has a terminal to open; else there is no "Open terminal"
         pane:  the tmux pane or termulaa terminal it runs in; absent without one, and
-               then there is no "Open terminal". Absent too for a pane of a tmux
-               server other than the default one ("With a terminal", below)
+               for a pane of a tmux server other than the default one ("With a
+               terminal", below)
         ask:   absent, or {"id","title","detail"}   detail is the command or file
 Message {"id","at","who":"agent"|"you","level","title","body"}
 ```
@@ -117,6 +121,20 @@ other. It was missed because typing into a pane was taken over as it was from
 the notifications, which had only ever met the default server; that ids are per
 server was written down as how it works, not seen as a fault; and every test ran
 one tmux server. `TestReplyFindsItsTmuxServer` runs two with the same pane id.
+
+**Open terminal** asks the machine for the tab (`POST .../terminal`) and opens
+`/rc/t/<machine>/tab/<tab>`. Clients never look through the tabs themselves.
+
+- In a termulaa terminal, it is the tab that shows it.
+- In tmux, it is a termulaa tab attached to that tmux session, with the agent's
+  window and pane selected. Each tmux session has one such tab: while it is open
+  it is used again, and only the window and pane change. Two would mirror each
+  other, and a grouped session would put a pane in two sessions, so that a script
+  asking tmux for `#S` there could be given the wrong name.
+- Closing the tab only detaches; the tmux session and the agent go on. Detaching
+  in tmux closes the tab.
+- A machine on 0.17.0 has neither `terminal` nor the call. Where it gives a
+  `pane`, Open terminal leads to the Terminals page, as it did.
 
 ## Without a terminal
 
