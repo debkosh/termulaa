@@ -157,8 +157,7 @@ function message(m, a) {
 
 function whyNot(a) {
   if (a.state === "needs") return `Answer this one on ${a.machine.label}.`;
-  if (!a.agent) return "";
-  return a.state === "working" ? "It is working. You can reply when it stops." : `It can only be reached on ${a.machine.label} now.`;
+  return a.agent ? `It can only be reached on ${a.machine.label} now.` : "";
 }
 
 let read;

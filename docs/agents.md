@@ -115,6 +115,11 @@ is no terminal to type into. Those sessions run the same hooks from
   (`asyncRewake`) waits for it, and wakes the session with the words. With a
   terminal the reply is typed there instead, where it is the person's own
   prompt.
+- **A reply while it works**, without a terminal, is kept, and handed over when
+  the session next stops, with any others given meanwhile, in order. A prompt at
+  the computer does not lose them. If that turn is stopped there with Escape,
+  `can_reply` is false until the next prompt, and what was kept waits for the
+  next stop.
 - **What cannot be answered from here** (a session whose hook has timed out, or
   an agent with no way in) says so: `can_reply` is false, and the page says
   "Answer this one on <machine>", with the `link` when there is one. It never

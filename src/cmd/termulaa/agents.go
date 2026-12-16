@@ -71,10 +71,12 @@ type agentFile struct {
 	Dialog *agentDialog `json:"dialog,omitempty"`
 	// Transcript is where Claude Code writes the session down.
 	Transcript string `json:"transcript,omitempty"`
-	// Listener is the hook waiting for a reply to a session that stopped, and
-	// Reply the words for it.
-	Listener int    `json:"listener,omitempty"`
+	// Reply is what was said to a session without a terminal and not handed over
+	// yet. Listener is the hook that waits for it since the session stopped, and
+	// Listens says that the session works and its next stop starts one.
 	Reply    string `json:"reply,omitempty"`
+	Listener int    `json:"listener,omitempty"`
+	Listens  bool   `json:"listens,omitempty"`
 }
 
 // agentDialog is a question the agent has open on its own screen. Nothing may be
@@ -219,9 +221,18 @@ func (d *agentDialog) answerable() bool {
 	return d != nil && d.Answer == nil && d.Hook != 0 && alive(d.Hook)
 }
 
-// listening says whether a hook waits for a reply.
+// listening says whether a reply is handed over: by the hook that waits for one,
+// or by the next to start. A turn stopped with Escape starts none.
 func (a *agentFile) listening() bool {
-	return a.Listener != 0 && a.Reply == "" && alive(a.Listener)
+	return a.Listener != 0 && alive(a.Listener) || a.Listens && !interrupted(a.Transcript)
+}
+
+// keep holds words for the hook that hands them over.
+func (a *agentFile) keep(words string) {
+	if a.Reply != "" {
+		words = a.Reply + "\n\n" + words
+	}
+	a.Reply = words
 }
 
 // alive says whether a process is there. One that is not known, 0, may be.

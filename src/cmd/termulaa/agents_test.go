@@ -285,33 +285,69 @@ func TestNobodyIsKeptWaiting(t *testing.T) {
 
 func TestReplyWakesASessionWithoutATerminal(t *testing.T) {
 	r := newAgentRig(t)
+	if err := os.MkdirAll(filepath.Dir(claudeSettingsPath()), 0o700); err != nil {
+		t.Fatal(err)
+	}
 	reply := func(text string) int { return r.call("POST", "/api/agents/s-1/reply", `{"text":"`+text+`"}`, nil) }
-	r.hook("Stop", `,"last_assistant_message":"Done."`)
-	for _, words := range []string{"now the docs", "and the tests"} {
-		done := r.listen()
-		r.until("way to reply", func(a agentView) bool { return a.CanReply })
-		if c := reply(words); c != http.StatusNoContent {
-			t.Fatalf("reply: %d", c)
-		}
-		r.want(done, words)
-		if a := r.agent(); a.State != working || a.Last != words || a.CanReply {
-			t.Fatalf("replied: %+v", a)
-		}
-		r.hook("Stop", `,"last_assistant_message":"Done again."`)
+	canReply := func(a agentView) bool { return a.CanReply }
+
+	// The hooks of an older termulaa never hand anything over.
+	r.hook("UserPromptSubmit", `,"prompt":"go"`)
+	if c := reply("lost"); c != http.StatusConflict {
+		t.Fatalf("reply with no hook to hand it over: %d", c)
+	}
+	if err := setHooks(true); err != nil {
+		t.Fatal(err)
 	}
 
-	// A prompt at the computer ends the wait, and nothing comes later.
+	// Once it stopped, a reply goes at once; the wake-up is a prompt too.
+	r.hook("Stop", `,"last_assistant_message":"Done."`)
 	done := r.listen()
-	r.until("way to reply", func(a agentView) bool { return a.CanReply })
+	r.until("way to reply", canReply)
+	if c := reply("now the docs"); c != http.StatusNoContent {
+		t.Fatalf("reply: %d", c)
+	}
+	r.want(done, "now the docs")
+	if a := r.agent(); a.State != working || a.Last != "now the docs" || !a.CanReply {
+		t.Fatalf("replied: %+v", a)
+	}
+
+	// While it works replies are kept, through the wake-up and a prompt at the
+	// computer, and go together at the next stop.
+	reply("one")
+	r.hook("UserPromptSubmit", `,"prompt":"<task-notification>"`)
+	reply("two")
+	r.hook("UserPromptSubmit", `,"prompt":"typed there"`)
+	if c := reply("three"); c != http.StatusNoContent {
+		t.Fatalf("reply while it works: %d", c)
+	}
+	r.hook("Stop", `,"last_assistant_message":"Done."`)
+	r.want(r.listen(), "one\n\ntwo\n\nthree\n")
+	r.hook("UserPromptSubmit", `,"prompt":"<task-notification>"`)
+
+	// Not into a dialog only the computer can answer.
+	r.hook("Notification", `,"message":"Pick one"`)
+	if c := reply("yes"); c != http.StatusConflict || r.agent().CanReply {
+		t.Fatalf("reply to a dialog: %d", c)
+	}
+
+	// A prompt at the computer ends the wait, with nothing handed over.
+	r.hook("Stop", `,"last_assistant_message":"Done."`)
+	done = r.listen()
+	r.until("listener", func(agentView) bool { a, _ := loadAgent(agentPath("s-1")); return a.Listener != 0 })
 	r.hook("UserPromptSubmit", `,"prompt":"never mind"`)
 	r.want(done, "0 ")
-	if c := reply("too late"); c != http.StatusConflict {
-		t.Fatalf("reply to a working session: %d", c)
-	}
 
-	// Its time is over.
+	// Stopped there with Escape, no hook will hand anything over.
+	r.write(`{"type":"user","message":{"content":[{"type":"text","text":"[Request interrupted by user]"}]}}`)
+	if r.agent().CanReply {
+		t.Fatal("interrupted, and it says one can reply")
+	}
+	r.write(`{"type":"user","message":{"content":"on"}}`)
+
+	// The wait's time is over.
 	done = r.listen()
-	r.until("way to reply", func(a agentView) bool { return a.CanReply })
+	r.until("listener", func(agentView) bool { a, _ := loadAgent(agentPath("s-1")); return a.Listener != 0 })
 	_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
 	r.want(done, "0 ")
 	if r.agent().CanReply {

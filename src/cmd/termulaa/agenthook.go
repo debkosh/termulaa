@@ -36,7 +36,9 @@ func (in hookInput) tellAgents() (askID string, err error) {
 		a.settle()
 		switch in.Event {
 		case "UserPromptSubmit":
-			a.State, a.Dialog, a.Ask, a.Listener, a.Reply = working, nil, nil, 0, ""
+			a.State, a.Dialog, a.Ask, a.Listener = working, nil, nil, 0
+			_, current := hooksInstalled()
+			a.Listens = current && attended() && a.Pane == ""
 			// Claude Code's own: background work that is done, or a reply that
 			// `termulaa notify listen` handed over.
 			if !strings.HasPrefix(in.Prompt, "<task-notification>") {
@@ -246,7 +248,7 @@ func runNotifyListen(stdin io.Reader, stderr io.Writer) int {
 	me := os.Getpid()
 	if err := changeAgent(in.SessionID, func(a *agentFile) bool {
 		in.describe(a)
-		a.Listener, a.Reply = me, ""
+		a.Listener, a.Listens = me, false
 		return true
 	}); err != nil {
 		return 1
@@ -270,11 +272,12 @@ func runNotifyListen(stdin io.Reader, stderr io.Writer) int {
 				return false
 			}
 			words, a.Listener, a.Reply = a.Reply, 0, ""
+			a.Listens = words != "" // it works again
 			return true
 		}); err != nil || words == "" {
 			return 0
 		}
-		fmt.Fprintf(stderr, "The user read your last message from another device and replied:\n%s\n", words)
+		fmt.Fprintf(stderr, "The user replied from another device:\n%s\n", words)
 		return wakeSession
 	}
 }

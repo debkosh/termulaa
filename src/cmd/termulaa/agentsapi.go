@@ -15,7 +15,7 @@ const (
 	byNone   agentReach = iota
 	byAsk               // its permission hook waits: a no, with the words
 	byPane              // typed where it runs
-	byListen            // its Stop hook waits
+	byListen            // handed over by its Stop hook, now or at its next stop
 )
 
 // paneOpen says whether a tmux pane or a termulaa session is there to type into.
@@ -111,7 +111,7 @@ func registerAgentRoutes(mux *http.ServeMux, mgr *SessionManager) {
 				a.Dialog.Answer = &agentAnswer{Words: text}
 				a.say(working, yours(text))
 			case byListen:
-				a.Reply = text
+				a.keep(text)
 				a.say(working, yours(text))
 			case byPane:
 				pane = a.Pane
