@@ -339,14 +339,16 @@ class MemdClient(
     suspend fun agent(machineUrl: String, id: String): Outcome<Agent> =
         getJson(agentPath(machineUrl, id), serializer<Agent>())
 
-    /** Says [text] to an agent; the machine knows how to reach it. */
-    suspend fun reply(machineUrl: String, id: String, text: String): Outcome<Unit> =
-        post(agentPath(machineUrl, id) + "/reply", json("text" to JsonPrimitive(text))).map { }
+    /**
+     * Says [text] to an agent; the machine knows how to reach it. Ok is whether
+     * it was given now: else it is kept for when the agent asks again.
+     */
+    suspend fun reply(machineUrl: String, id: String, text: String): Outcome<Boolean> =
+        send("POST", agentPath(machineUrl, id) + "/reply", json("text" to JsonPrimitive(text))).map { it.code != 202 }
 
     /**
      * The tab that shows an agent's own terminal, in tmux too. A 409 says its
-     * terminal is gone; a 404 that the agent is, or that the machine's termulaa
-     * is 0.17.0, which cannot do this.
+     * terminal is gone; a 404 that the agent is.
      */
     suspend fun terminal(machineUrl: String, id: String): Outcome<String> =
         tab(post(agentPath(machineUrl, id) + "/terminal", json()), "tab")
@@ -437,13 +439,17 @@ class MemdClient(
         null
     }
 
+    private class Answer(val code: Int, val text: String)
+
+    private suspend fun post(path: String, body: RequestBody): Outcome<String> = send("POST", path, body).map { it.text }
+
     /**
-     * POSTs to a machine and gives its answer's text, with one re-auth on a
-     * 401, as for reads. A 409, 500 or 503 says why in words fit to repeat.
+     * Has a machine do something, with one re-auth on a 401, as for reads. A
+     * 409, 500 or 503 says why in words fit to repeat.
      */
-    private suspend fun post(path: String, body: RequestBody): Outcome<String> {
+    private suspend fun send(method: String, path: String, body: RequestBody?): Outcome<Answer> {
         val base = baseProvider() ?: return Outcome.Err(MemdError.NoServer)
-        val request = Request.Builder().url(Urls.join(base, path)).post(body).build()
+        val request = Request.Builder().url(Urls.join(base, path)).method(method, body).build()
         repeat(2) { attempt ->
             val (code, text) = try {
                 execute(request).use { it.code to it.body?.string().orEmpty() }
@@ -451,7 +457,7 @@ class MemdClient(
                 return Outcome.Err(MemdError.Network(e))
             }
             when {
-                code in 200..299 -> return Outcome.Ok(text)
+                code in 200..299 -> return Outcome.Ok(Answer(code, text))
                 code == 401 && attempt == 0 && hasAnyAuth() && reAuthOnce() -> {}
                 code == 401 -> return Outcome.Err(MemdError.SignedOut(authNotice))
                 code == 409 || code == 500 || code == 503 -> return Outcome.Err(MemdError.Said(text.trim().take(200)))

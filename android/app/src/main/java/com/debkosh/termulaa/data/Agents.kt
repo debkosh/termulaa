@@ -16,9 +16,11 @@ data class Agent(
     val last: String = "",
     val level: String = "",
     val link: String = "",
+    /** How it wants its answer, a [Reply]; "" from a termulaa before 0.18. */
+    val reply: String = "",
     /** Whether an answer can reach it now. */
     val can_reply: Boolean = false,
-    /** Whether it has a terminal to open. termulaa 0.17.0 does not say, but gives its [pane]. */
+    /** Whether it has a terminal to open. */
     val terminal: Boolean = false,
     /** Where a termulaa before 0.17 types an answer. */
     val pane: String = "",
@@ -29,6 +31,18 @@ data class Agent(
         const val NEEDS = "needs"
         const val FINISHED = "finished"
     }
+}
+
+/** How an agent wants its answer (docs/agents.md): it asks for one with `termulaa notify -reply`. */
+object Reply {
+    /** Its command waits for the answer, and ends with it. */
+    const val WAIT = "wait"
+    /** Typed into its terminal. */
+    const val TERMINAL = "terminal"
+    /** Given on the page its link opens. */
+    const val LINK = "link"
+    /** It wants none. */
+    const val NONE = "none"
 }
 
 @Serializable

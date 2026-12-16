@@ -29,6 +29,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -64,6 +66,7 @@ import com.debkosh.termulaa.call.CallActivity
 import com.debkosh.termulaa.data.Agent
 import com.debkosh.termulaa.data.AgentMessage
 import com.debkosh.termulaa.data.AgentRow
+import com.debkosh.termulaa.data.Reply
 import com.debkosh.termulaa.data.agentRow
 import com.debkosh.termulaa.push.HistoryEntry
 import kotlinx.coroutines.delay
@@ -134,12 +137,13 @@ fun AgentScreen(key: String, replying: Boolean, onBack: () -> Unit, onTerminal: 
             val text = draft.trim()
             busy = true
             scope.launch {
-                val error = graph.replier.send(row.address) { "[phone] $text" }
+                val out = graph.replier.send(row.address) { "[phone] $text" }
                 busy = false
-                if (error != null) {
-                    problem = "Not sent: $error."
+                if (out.problem != null) {
+                    problem = "Not sent: ${out.problem}."
                     return@launch
                 }
+                if (out.later) problem = "It gets this when it asks again."
                 draft = ""
                 val now = System.currentTimeMillis()
                 if (row.machine != null) {
@@ -203,14 +207,13 @@ fun AgentThread(
             }
             if (row.machine == null) Remove(onRemove)
         }
-        val terminal = row.machine?.url != null && (agent.terminal || agent.pane.isNotEmpty())
+        val terminal = row.machine?.url != null && agent.terminal
         val link = agent.link.startsWith("https://")
-        if (terminal || link) {
+        val answerByLink = link && agent.reply == Reply.LINK
+        if (terminal || link && !answerByLink) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)) {
                 if (terminal) OutlinedButton(onClick = onTerminal, enabled = !busy) { Text("Open terminal", color = Palette.Text) }
-                if (link) OutlinedButton(onClick = onLink) {
-                    Text(if (agent.link.startsWith("https://claude.ai/")) "Open in Claude" else "Open link", color = Palette.Text)
-                }
+                if (link && !answerByLink) OutlinedButton(onClick = onLink) { Text(linkName(agent), color = Palette.Text) }
             }
         }
         HorizontalDivider(color = Palette.Border)
@@ -237,15 +240,17 @@ fun AgentThread(
             Text(it, color = Palette.Amber, style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).testTag("problem"))
         }
-        val whyNot = row.whyNot
-        if (whyNot != null) {
-            Text(whyNot, color = Palette.Dim, style = MaterialTheme.typography.bodyMedium,
+        when {
+            row.canAnswer -> ReplyBox("Reply to ${agent.name}", draft, replying, busy, onDraft, onSend)
+            answerByLink -> Button(onClick = onLink, modifier = Modifier.fillMaxWidth().padding(16.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Palette.Green, contentColor = Palette.Bg)) { Text(linkName(agent)) }
+            else -> Text(row.whyNot, color = Palette.Dim, style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(16.dp).testTag("why-not"))
-        } else {
-            ReplyBox("Reply to ${agent.name}", draft, replying, busy, onDraft, onSend)
         }
     }
 }
+
+private fun linkName(agent: Agent) = if (agent.link.startsWith("https://claude.ai/")) "Open in Claude" else "Open link"
 
 @Composable
 private fun Remove(onRemove: () -> Unit) {

@@ -27,12 +27,14 @@ data class AgentRow(
 
     val address: Address get() = Address(on, agent.id, agent.pane)
 
-    /** Why there is nothing to answer with, or null when there is. */
-    val whyNot: String?
+    /** Why there is nothing to answer with, when not [canAnswer]. */
+    val whyNot: String
         get() = when {
-            canAnswer -> null
             ended -> "This agent has ended."
+            agent.reply == Reply.NONE && agent.state != Agent.NEEDS -> "It does not ask for an answer."
             offline -> "$on is offline. Answer when it is back."
+            agent.reply == Reply.WAIT -> if (agent.state == Agent.NEEDS) "It stopped waiting." else "It has your answer."
+            agent.reply == Reply.TERMINAL -> "Its terminal is closed."
             on.isNotEmpty() -> "Answer this one on $on."
             else -> "This one only sends notifications."
         }

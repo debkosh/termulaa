@@ -11,6 +11,7 @@ import com.debkosh.termulaa.data.Agent
 import com.debkosh.termulaa.data.AgentMessage
 import com.debkosh.termulaa.data.AgentRow
 import com.debkosh.termulaa.data.MachineAgents
+import com.debkosh.termulaa.data.Reply
 import com.debkosh.termulaa.data.WireJson
 import com.debkosh.termulaa.push.HistoryEntry
 import org.junit.Assert.assertEquals
@@ -62,7 +63,7 @@ class AgentsScreenTest {
 
     @Test
     fun aThreadShowsWhatWasSaidAndWaysToAnswer() {
-        thread(row(checkout.copy(pane = "%3", link = "https://claude.ai/code/session_1",
+        thread(row(checkout.copy(terminal = true, link = "https://claude.ai/code/session_1",
             messages = listOf(AgentMessage("1", 1, title = "The new checkout is ready.")))))
         compose.onNodeWithText("The new checkout is ready.").assertIsDisplayed()
         listOf("Open terminal", "Open in Claude").forEach { compose.onNodeWithText(it).assertIsDisplayed() }
@@ -82,6 +83,13 @@ class AgentsScreenTest {
         thread(row(checkout.copy(can_reply = false)))
         compose.onNodeWithText("Answer this one on asha-laptop.").assertIsDisplayed()
         listOf("reply", "call").forEach { compose.onAllNodesWithTag(it).assertCountEquals(0) }
+    }
+
+    @Test
+    fun oneAnsweredByItsLinkHasThatButtonAlone() {
+        thread(row(checkout.copy(can_reply = false, reply = Reply.LINK, link = "https://claude.ai/code/session_1")))
+        compose.onNodeWithText("Open in Claude").assertIsDisplayed()
+        listOf("reply", "why-not").forEach { compose.onAllNodesWithTag(it).assertCountEquals(0) }
     }
 
     @Test

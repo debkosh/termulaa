@@ -282,7 +282,7 @@ class Calls(
         update { it.copy(lines = it.lines + CallLine(true, text), doing = "Sending") }
         record("mine", s.sender, text, HistoryEntry.MINE)
         scope.launch {
-            val err = replier.send(to) { "[voice] $text" }
+            val err = replier.send(to) { "[voice] $text" }.problem
             update { it.copy(doing = if (err == null) "Sent" else "Not sent: $err") }
             if (err != null) voice?.say("Not sent: $err.", app = true)
             // What it understood, so a mishearing is caught while the session works.
@@ -293,7 +293,7 @@ class Calls(
     private fun tell(line: (who: String) -> String) {
         val to = address ?: return
         scope.launch {
-            val err = replier.send(to) { line(replier.caller()) }
+            val err = replier.send(to) { line(replier.caller()) }.problem
             if (err != null) {
                 update { it.copy(doing = "Not sent: $err") }
                 voice?.say("I could not reach the session: $err.", app = true)

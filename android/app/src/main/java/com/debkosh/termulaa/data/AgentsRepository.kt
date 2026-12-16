@@ -74,22 +74,13 @@ class AgentsRepository(
         }
     }
 
-    /**
-     * Gives [open] the tab that shows an agent's terminal, or "" for all of its
-     * machine's when that runs termulaa 0.17.0. Null when it did, else why not.
-     */
+    /** Gives [open] the tab that shows an agent's terminal. Null when it did, else why not. */
     suspend fun terminal(row: AgentRow, open: (tab: String) -> Unit): String? {
         val url = row.machine?.url ?: return "${row.on} is not connected."
-        val tab = when (val out = client.terminal(url, row.agent.id)) {
-            is Outcome.Ok -> out.value
-            is Outcome.Err -> {
-                val old = (out.error as? MemdError.Http)?.code == 404 && client.agent(url, row.agent.id) is Outcome.Ok
-                if (!old) return why(out.error, row)
-                ""
-            }
+        return when (val out = client.terminal(url, row.agent.id)) {
+            is Outcome.Ok -> null.also { open(out.value) }
+            is Outcome.Err -> why(out.error, row)
         }
-        open(tab)
-        return null
     }
 
     /** Why a machine did not do it, as a sentence. */
