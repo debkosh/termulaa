@@ -75,7 +75,7 @@ fun ConnectScreen(
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "remote terminals on your phone",
+                text = "Your coding agents and terminals, from anywhere.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = Palette.Dim,
             )

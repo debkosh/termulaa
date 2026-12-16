@@ -1,10 +1,10 @@
 # Termulaa for Android
 
-A phone client for a memd server's termulaa reverse-tunnel rendezvous
-(default: `https://memd.debkosh.com`). You run long-lived agents in terminal
-sessions on remote machines; the phone is for checking on them, getting
-notified when a session produces output or a machine drops offline, and
-opening the full termulaa web terminal when you need to interact.
+Your coding agents and terminals, from anywhere.
+
+The phone app of a termulaa server (default: `https://termulaa.debkosh.com`).
+It shows the agents on all your computers, tells you when one needs you, lets
+you answer by text or by voice, and opens the terminals they run in.
 
 *(Screenshots later — the app is a dark terminal-styled UI: Connect, then
 a home screen with Chats, Calls and Machines tabs, plus Settings and the
