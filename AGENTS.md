@@ -222,12 +222,13 @@ xterm.js the reconnected screen is wrong.
 | `src/cmd/termulaa/client.go` | Terminal client subcommands (`pair`, `machines`, `shell`, `exec`); `help.go` their guides; `tty_*.go` local raw mode |
 | `src/cmd/termulaa/speech.go` | `POST /api/transcribe` (whisper.cpp with `~/.termulaa/vocabulary.txt`) and `termulaa speech setup`; the phone's "Whisper on the Mac" in calls (docs/call.md) |
 | `src/cmd/termulaa/notify.go` | `termulaa notify`, to the phones the server names or `notify.env`'s; `notifyhook.go` the Claude Code hooks and `notify install` (docs/notify.md) |
-| `relay/` | The server machines and phones meet at: its own Go module, so its database stays out of the binary people install. `internal/tunnel` the rendezvous, `internal/notify` the channels, `internal/store` the database, `web.go` the pages, `api.go` what the app and `termulaa pair` call (docs/hosting.md) |
+| `src/cmd/termulaa/agents.go` | The list of agents, a file each in `~/.termulaa/agents/`; `agenthook.go` what the hooks write and how they wait for an answer; `agentsapi.go` `/api/agents` (docs/agents.md) |
+| `relay/` | The server machines and phones meet at: its own Go module, so its database stays out of the binary people install. `internal/tunnel` the rendezvous, `internal/notify` the channels, `internal/store` the database, `web.go` and `web/` the website, `api.go` what the app and `termulaa pair` call (docs/hosting.md) |
 | `relay/from-memd/` | The move from memd, which served all this first: `move.py`, `nginx.conf` for the old address, `check.sh` proving nothing pairs again |
 | `src/internal/termclient/` | Client protocol logic (pair, sign-in, tab + session sockets, exec and shell loops with reconnect); no local-terminal code, reusable by other front ends |
 | `docs/rc-protocol.md` | Normative remote-access protocol spec |
 | `docs/terminal-protocol.md` | Normative tab + session WebSocket spec for non-browser clients |
-| `src/cmd/termulaa/ui/app.js` | Frontend — tabs, panes, xterm.js |
+| `src/cmd/termulaa/ui/` | The terminal's pages, a package that both termulaa and the relay embed; `app.js` is tabs, panes, xterm.js |
 | `build/build.sh` | Cross-compile to `dist/<os>/` |
 | `install.sh` | Release installer; `--service` sets up user services with `--auto-update`, or amarit units where an amarit daemon runs for the user; `--rc-code`/`--rc-token` pair; re-runs are idempotent |
 | `resources/service/` | systemd user unit + launchd plist templates |

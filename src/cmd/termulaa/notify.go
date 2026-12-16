@@ -126,7 +126,7 @@ func sendNotify(m notifyMessage) error {
 func loadNotifyConfig(path string) (notifyConfig, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return notifyConfig{}, fmt.Errorf("%w, and this machine is not paired with a server: add it from your server's Machines page, or run `termulaa notify setup <line>` with the line the phone app shows", err)
+		return notifyConfig{}, fmt.Errorf("%w, and this machine is not paired with a server: add it from your server's Terminals page, or run `termulaa notify setup <line>` with the line the phone app shows", err)
 	}
 	defer f.Close()
 	var c notifyConfig
