@@ -1,5 +1,6 @@
 // Package store is the relay's database: its users (signin's), their paired
-// phones and computers, and their notification channels.
+// phones and computers, their notification channels, and the machines that have
+// connected.
 package store
 
 import (
@@ -51,6 +52,14 @@ var schema = []string{
 	)`,
 	`CREATE INDEX IF NOT EXISTS idx_notify_channels_user_id ON notify_channels(user_id)`,
 	`CREATE UNIQUE INDEX IF NOT EXISTS idx_notify_channels_app_token ON notify_channels(app_token_id)`,
+	// The machines that have connected; a machine's id is its tunnel's.
+	`CREATE TABLE IF NOT EXISTS machines (
+		id TEXT PRIMARY KEY,
+		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		label TEXT NOT NULL,
+		last_seen TEXT NOT NULL
+	)`,
+	`CREATE INDEX IF NOT EXISTS idx_machines_user_id ON machines(user_id)`,
 	// Messages are kept as they came (senders seal them) for a day.
 	`CREATE TABLE IF NOT EXISTS notify_messages (
 		seq INTEGER PRIMARY KEY AUTOINCREMENT,
