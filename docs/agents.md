@@ -78,6 +78,24 @@ Message {"id","at","who":"agent"|"you","level","title","body"}
 An answer is typed into the dialog the agent has open, as it would be at the
 keyboard, and only while that ask still stands.
 
+## The terminal page is the server's
+
+Until now the server passed on the page that the machine's own termulaa serves,
+so a terminal opened from the website was a different site inside it. Now the
+server serves the terminal page itself, and a machine gives only data: its
+`/api/` and its WebSockets (`/ws/`), as in `terminal-protocol.md`.
+
+- The page stays at `/rc/t/<machine>/`, so links and the phone app's WebView
+  keep working. Under it, only `api/` and `ws/` go to the machine. The agent
+  (`termulaa -rc`) refuses any other path too.
+- There is one copy of the page's files, which both the local termulaa and the
+  server embed. Opened on the machine itself, termulaa works as it did, without
+  a server.
+- A machine can no longer put a page of its own on the server's address, so the
+  server's content policy covers the terminal too.
+- The page has the website's header: Agents, Terminals, Settings, and which
+  machine it is.
+
 ## The server
 
 - `/` is Agents, `/terminals` and `/settings` the others; `/` signed out says
