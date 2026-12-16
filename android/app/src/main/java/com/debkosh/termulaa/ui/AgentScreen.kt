@@ -164,7 +164,15 @@ fun AgentScreen(key: String, replying: Boolean, onBack: () -> Unit, onTerminal: 
             }
         },
         onLink = { openUrl(context, row.agent.link) },
-        onRemove = { graph.pushHistory.clear(row.agent.name); onBack() },
+        onRemove = {
+            scope.launch {
+                problem = graph.agents.remove(row)
+                if (problem == null) {
+                    graph.pushHistory.clear(row.agent.name)
+                    onBack()
+                }
+            }
+        },
         onBack = onBack,
     )
 }
@@ -205,7 +213,7 @@ fun AgentThread(
                     Icon(Icons.Default.Call, "Call", tint = Palette.Green)
                 }
             }
-            if (row.machine == null) Remove(onRemove)
+            if (!row.ended) Remove(onRemove)
         }
         val terminal = row.machine?.url != null && agent.terminal
         val link = agent.link.startsWith("https://")
@@ -258,7 +266,7 @@ private fun Remove(onRemove: () -> Unit) {
     Box {
         IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "More", tint = Palette.Dim) }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            DropdownMenuItem(text = { Text("Remove from this phone") }, onClick = { menu = false; onRemove() })
+            DropdownMenuItem(text = { Text("Remove") }, onClick = { menu = false; onRemove() })
         }
     }
 }

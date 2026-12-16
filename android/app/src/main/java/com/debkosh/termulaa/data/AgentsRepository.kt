@@ -83,6 +83,15 @@ class AgentsRepository(
         }
     }
 
+    /** Takes an agent off its machine's list. Null when it did, else why not. */
+    suspend fun remove(row: AgentRow): String? {
+        val machine = row.machine ?: return null
+        val out = client.remove(machine.url ?: return "${row.on} is not connected.", row.agent.id)
+        if (out is Outcome.Err) return why(out.error, row)
+        change { kept -> kept.map { m -> if (m.id != machine.id) m else m.copy(agents = m.agents.filter { it.id != row.agent.id }) } }
+        return null
+    }
+
     /** Why a machine did not do it, as a sentence. */
     private fun why(error: MemdError, row: AgentRow): String = when {
         error is MemdError.Said -> error.reason.replaceFirstChar(Char::uppercase) + "."

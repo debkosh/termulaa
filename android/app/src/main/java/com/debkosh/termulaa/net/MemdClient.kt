@@ -353,6 +353,10 @@ class MemdClient(
     suspend fun terminal(machineUrl: String, id: String): Outcome<String> =
         tab(post(agentPath(machineUrl, id) + "/terminal", json()), "tab")
 
+    /** Takes an agent off its machine's list. */
+    suspend fun remove(machineUrl: String, id: String): Outcome<Unit> =
+        send("DELETE", agentPath(machineUrl, id), null).map { }
+
     /** Opens a terminal on a machine; Ok is its tab's id. */
     suspend fun newTerminal(machineUrl: String): Outcome<String> =
         tab(post(under(machineUrl, "api/tabs"), json()), "id")

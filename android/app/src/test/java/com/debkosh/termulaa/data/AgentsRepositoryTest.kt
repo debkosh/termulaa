@@ -87,6 +87,18 @@ class AgentsRepositoryTest {
         assertTrue(repo.named("m1")!!.agents.single().messages.single().mine)
     }
 
+    @Test fun aRemovedAgentGoesFromItsMachineAndFromHere() = runBlocking {
+        val repo = AgentsRepository(client, file)
+        repo.refresh(listOf(laptop))
+        val row = agentRows(repo.machines.value, emptyList()).single()
+        server.takeRequest()
+        answers["/rc/t/m1/api/agents/s1"] = MockResponse().setResponseCode(204)
+        assertNull(repo.remove(row))
+        assertEquals("DELETE /rc/t/m1/api/agents/s1 HTTP/1.1", server.takeRequest().requestLine)
+        assertTrue(repo.named("m1")!!.agents.isEmpty())
+        assertEquals("laptop is not connected.", repo.remove(row.copy(machine = row.machine!!.copy(url = null))))
+    }
+
     @Test fun openTerminalGivesTheAgentsOwnTabOrSaysWhyNot() = runBlocking {
         val repo = AgentsRepository(client, file)
         repo.refresh(listOf(laptop))
