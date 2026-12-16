@@ -2,6 +2,23 @@
 {{define "places"}}<nav><a href="/"{{if eq .Page "agents"}} aria-current="page"{{end}}>Agents</a><a href="/terminals"{{if eq .Page "terminals"}} aria-current="page"{{end}}>Terminals</a><a href="/settings"{{if eq .Page "settings"}} aria-current="page"{{end}}>Settings</a></nav>{{end}}
 {{define "terminal"}}<link rel="stylesheet" href="/header.css"><script type="module" src="/machines.js"></script>
 <header class="site over">{{template "nav"}}{{template "places" .}}<b class="where">{{.Machine}}</b></header>{{end}}
+{{define "reach"}}
+<h3>From an agent that speaks MCP</h3>
+<p class="dim">It gets one tool, with which it tells you something and waits for your answer. Once on each computer, for Claude Code:</p>
+<div class="addr"><code>claude mcp add -s user termulaa -- termulaa mcp</code><button type="button" class="btn" data-copy="claude mcp add -s user termulaa -- termulaa mcp">Copy</button></div>
+<p class="dim">For Codex, in <code>~/.codex/config.toml</code>, so that it waits longer than its usual limit:</p>
+<div class="addr"><code class="lines">[mcp_servers.termulaa]
+command = "termulaa"
+args = ["mcp"]
+tool_timeout_sec = 86400</code><button type="button" class="btn" data-copy='[mcp_servers.termulaa]
+command = "termulaa"
+args = ["mcp"]
+tool_timeout_sec = 86400
+'>Copy</button></div>
+<h3>From any other agent</h3>
+<p class="dim">A line for its instructions, such as <code>AGENTS.md</code> or <code>CLAUDE.md</code>:</p>
+<div class="addr"><code>When you need an answer from me, run: termulaa notify decision "&lt;one spoken question&gt;" -reply wait. It prints my answer, however long that takes. When long work is done, run: termulaa notify info "&lt;one sentence&gt;" -reply none.</code><button type="button" class="btn" data-copy='When you need an answer from me, run: termulaa notify decision "&lt;one spoken question&gt;" -reply wait. It prints my answer, however long that takes. When long work is done, run: termulaa notify info "&lt;one sentence&gt;" -reply none.'>Copy</button></div>
+{{end}}
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
@@ -30,7 +47,7 @@
 <h2>Two places</h2>
 <div class="two">
   <section><h3>Agents</h3>
-    <p>Every Claude Code session on your machines: the ones that need you first, then those working, then those that finished. Read one, reply to it, and allow or deny what it asks.</p></section>
+    <p>Whoever has something to tell you: those waiting for you come first. Read one, and answer it. Any coding agent or script can, with one command.</p></section>
   <section><h3>Terminals</h3>
     <p>Your machines, and the terminals open on each. They keep running when you close the page, and are as you left them when you come back.</p></section>
 </div>
@@ -50,6 +67,7 @@
 {{else if eq .Page "agents"}}
 <div id="list"></div>
 <div id="agent"></div>
+<template id="setup"><p class="blank">No agent has told you anything yet. They do it like this:</p><div class="reach">{{template "reach"}}</div></template>
 
 {{else if eq .Page "terminals"}}
 <div class="top"><h1>Your machines</h1>{{if not .MachineCode}}<form method="post" action="/terminals/code"><button class="btn main">Add a machine</button></form>{{end}}</div>
@@ -88,6 +106,8 @@
 <div class="card"><b>{{or .Label "No name"}}</b><span class="dim">{{if .Notifies}}gets notifications · {{end}}{{if .LastUsedAt}}last used {{ago .LastUsedAt}}{{else}}paired {{ago .CreatedAt}}{{end}}</span>
   <form method="post" action="/settings/devices/{{.ID}}/unpair" data-ask="Un-pair {{or .Label "this device"}}? It can't reach your machines until you pair it again."><button class="btn bad">Un-pair</button></form></div>
 {{else}}<p class="empty">No phone yet.</p>{{end}}
+<h2>How an agent reaches you</h2>
+{{template "reach"}}
 <h2>Notifications</h2>
 <div class="card way"><b>In this browser</b><span class="dim" id="browser-says">Tells you when an agent starts to need you, while a page of this site is open.</span><button type="button" class="btn" id="browser-notify">Turn on</button></div>
 <div class="card way"><b>On your phone</b><span class="dim">Turn them on in the app, under Settings. Your machines find the phone by themselves.</span></div>

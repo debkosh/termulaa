@@ -1,7 +1,7 @@
 import { agents, call, el, every, machines, notifies, since, tell } from "/machines.js";
 
 const list = document.getElementById("list"), pane = document.getElementById("agent");
-const groups = [["needs", "Needs you"], ["working", "Working"], ["finished", "Finished"]];
+const groups = [["needs", "Needs you"], ["earlier", "Earlier"]], group = (a) => a.state === "needs" ? "needs" : "earlier";
 const wide = matchMedia("(min-width: 701px)");
 
 let all = [], open = null, drafts = new Map();
@@ -13,7 +13,8 @@ function ago(at) {
   return min < 24 * 60 ? Math.floor(min / 60) + " h" : since(at);
 }
 
-const where = (a) => a.agent ? `${a.agent} on ${a.machine.label}` : `on ${a.machine.label}`;
+// How it is answered. termulaa 0.17 does not say, and gives no way to allow here.
+const replyBy = (a) => a.reply ?? (a.can_reply && !a.ask ? "terminal" : "none");
 
 // --- answering ---
 
@@ -28,71 +29,30 @@ async function send(a, what, body) {
   return !problem && (given || true);
 }
 
-function asking(a) {
-  const answer = (allow) => (e) => {
-    e.target.parentNode.querySelectorAll("button").forEach((b) => { b.disabled = true; });
-    send(a, "answer", { ask: a.ask.id, allow });
-  };
-  return [el("button", { className: "btn main", onclick: answer(true) }, "Allow"), el("button", { className: "btn", onclick: answer(false) }, "Deny")];
-}
-
 // --- the list ---
 
-function row(a) {
-  const r = el("div", { className: "agent" + (a.key === open ? " on" : "") },
-    el("a", { href: "#" + a.key },
-      el("div", { className: "name" }, el("i", { className: "dot" }), el("span", {}, a.name), el("time", {}, ago(a.at))),
-      el("div", { className: "last" }, a.state === "working" ? where(a) : a.last)));
-  if (a.ask) {
-    r.append(el("div", { className: "quick" }, a.ask.detail && el("pre", {}, a.ask.detail),
-      el("div", { className: "acts" }, ...asking(a), el("a", { className: "btn", href: "#" + a.key }, "Reply"))));
-  }
-  return r;
-}
+const row = (a) => el("div", { className: "agent" + (a.key === open ? " on" : "") },
+  el("a", { href: "#" + a.key },
+    el("div", { className: "name" }, el("i", { className: "dot" }), el("span", {}, a.name), el("time", {}, ago(a.at))),
+    el("div", { className: "last" }, a.last)));
 
-// What a machine has to do before its agents are here.
-const hooks = new Map();
-
-function notes(known) {
-  const out = [];
-  for (const m of known) {
-    if (m.old) out.push(el("p", { className: "say" }, `Update termulaa on ${m.label} to see its agents here.`));
-    else if (m.silent) out.push(el("p", { className: "say" }, `${m.label} does not answer.`));
-    else if (hooks.get(m.id)) {
-      out.push(el("p", { className: "say" }, `Claude Code on ${m.label} is not set up to show its sessions here.`, el("button", {
-        className: "btn",
-        onclick: async (e) => {
-          e.target.disabled = true;
-          try { await call(m.url + "api/notify/hooks", {}); hooks.set(m.id, false); } catch { e.target.disabled = false; }
-          refresh();
-        },
-      }, "Set it up")));
-    }
-  }
-  return out;
-}
-
-async function askHooks(known) {
-  await Promise.all(known.filter((m) => m.online && !m.old && !m.silent && !hooks.has(m.id)).map(async (m) => {
-    const h = await call(m.url + "api/notify/hooks").catch(() => null);
-    if (h) hooks.set(m.id, h.claude && !h.installed);
-  }));
-}
+const notes = (known) => known.filter((m) => m.old || m.silent).map((m) => el("p", { className: "say" },
+  m.old ? `Update termulaa on ${m.label} to see its agents here.` : `${m.label} does not answer.`));
 
 let listed;
 function showList(known) {
-  const now = JSON.stringify([open, all.map((a) => [a.key, a.name, a.state, a.last, ago(a.at), a.ask?.id]), known.map((m) => [m.id, m.label, m.old, m.silent, hooks.get(m.id)])]);
+  const now = JSON.stringify([open, all.map((a) => [a.key, a.name, a.state, a.last, ago(a.at)]), known.map((m) => [m.id, m.label, m.old, m.silent])]);
   if (now === listed) return;
   listed = now;
   const focused = list.contains(document.activeElement) && document.activeElement.getAttribute("href");
   list.replaceChildren(...notes(known));
   for (const [state, title] of groups) {
-    const some = all.filter((a) => a.state === state);
+    const some = all.filter((a) => group(a) === state);
     if (some.length) list.append(el("section", { className: state }, el("h2", {}, title), ...some.map(row)));
   }
   if (!all.length) {
     list.append(known.length
-      ? el("p", { className: "blank" }, "No agents yet. Start Claude Code on one of your machines, and its sessions are here.")
+      ? document.getElementById("setup").content.cloneNode(true)
       : el("p", { className: "blank" }, "No machine yet. ", el("a", { href: "/terminals" }, "Add one"), " to see its agents here."));
   }
   if (focused) list.querySelector(`a[href="${CSS.escape(focused)}"]`)?.focus();
@@ -102,11 +62,11 @@ function showList(known) {
 
 // The page's own parts stay while messages come, so that what is being typed
 // does too.
-const name = el("h1"), on = el("small"), terminal = el("button", { className: "btn" }, "Open terminal");
+const name = el("h1"), on = el("small"), terminal = el("button", { className: "btn" }, "Open terminal"), remove = el("button", { className: "btn" }, "Remove");
 const said = el("div", { className: "said", tabIndex: 0 }), problem = el("p", { className: "problem", role: "alert", hidden: true });
 const cannot = el("p", { className: "cannot" }), words = el("textarea", { rows: 1, maxLength: 4000 });
 const form = el("form", { className: "reply" }, words, el("button", { className: "btn main" }, "Send"));
-const parts = [el("div", { className: "who" }, el("a", { className: "btn back", href: "#" }, "Back"), el("div", {}, name, on), terminal), said, problem, cannot, form];
+const parts = [el("div", { className: "who" }, el("a", { className: "btn back", href: "#" }, "Back"), el("div", {}, name, on), terminal, remove), said, problem, cannot, form];
 
 const say = (text) => { problem.textContent = text; problem.hidden = !text; };
 const current = () => all.find((a) => a.key === open);
@@ -138,22 +98,34 @@ terminal.addEventListener("click", async () => {
   terminal.disabled = false;
 });
 
+remove.addEventListener("click", async () => {
+  const a = current();
+  try { await call(a.machine.url + "api/agents/" + encodeURIComponent(a.id), null, "DELETE"); } catch (e) {
+    if (e.status !== 404) return say("That did not get through. Try again.");
+  }
+  if (open === a.key) location.hash = "";
+});
+
 // A title can be the message's first sentence, or its question, without its
 // markup; it is said once then.
 const plain = (s) => s.replace(/[*_`#\s]+/g, "");
 
-function message(m, a) {
-  if (a.ask?.id === m.id) {
-    return el("div", { className: "msg ask" }, el("b", {}, a.ask.title), a.ask.detail && el("pre", {}, a.ask.detail), el("div", { className: "acts" }, ...asking(a)));
-  }
+function message(m) {
   if (!m.body) return el("div", { className: "msg " + m.who }, m.title);
   if (plain(m.body).includes(plain(m.title))) return el("div", { className: "msg " + m.who }, m.body);
   return el("div", { className: "msg " + m.who }, el("b", {}, m.title), el("span", {}, m.body));
 }
 
-function whyNot(a) {
-  if (a.state === "needs") return `Answer this one on ${a.machine.label}.`;
-  return a.agent ? `It can only be reached on ${a.machine.label} now.` : "";
+// why says why there is no reply box.
+function why(a) {
+  const needs = group(a) === "needs";
+  switch (replyBy(a)) {
+    case "wait": return needs ? "It stopped waiting." : "";
+    case "terminal": return "Its terminal is gone.";
+    case "link": return "";
+  }
+  if (!needs) return "It needs no answer.";
+  return a.terminal ? "Answer it in its terminal." : `Answer it on ${a.machine.label}.`;
 }
 
 let read;
@@ -162,7 +134,7 @@ async function showAgent() {
   document.body.classList.toggle("open", !!a);
   if (!a) {
     read = null;
-    pane.replaceChildren(el("p", { className: "blank" }, open ? "This session has ended." : ""));
+    pane.replaceChildren(el("p", { className: "blank" }, open ? "This agent is not on the list any more." : ""));
     return;
   }
   if (pane.firstChild !== parts[0] || read?.key !== a.key) {
@@ -173,21 +145,22 @@ async function showAgent() {
     read = { key: a.key };
   }
   name.textContent = a.name;
-  on.textContent = where(a);
+  on.textContent = "on " + a.machine.label;
   terminal.hidden = !(a.terminal ?? a.pane);
+  remove.hidden = a.reply === undefined; // termulaa 0.17 cannot
   words.placeholder = "Reply to " + a.name;
   words.setAttribute("aria-label", words.placeholder);
-  form.hidden = !a.can_reply;
-  const why = a.can_reply ? "" : whyNot(a), link = /^https?:\/\//.test(a.link || "") && a.link;
-  cannot.replaceChildren(why + " ", link ? el("a", { href: link, target: "_blank", rel: "noopener noreferrer" }, "Open its page") : "");
-  cannot.hidden = !why && !link;
+  form.hidden = !a.can_reply || replyBy(a) === "none";
+  const reason = form.hidden ? why(a) : "", link = /^https?:\/\//.test(a.link || "") && a.link;
+  cannot.replaceChildren(reason + " ", link ? el("a", { className: replyBy(a) === "link" ? "btn main" : "", href: link, target: "_blank", rel: "noopener noreferrer" }, "Open its page") : "");
+  cannot.hidden = !reason && !link;
   const { messages } = await call(a.machine.url + "api/agents/" + encodeURIComponent(a.id));
   if (open !== a.key) return;
-  const now = JSON.stringify([messages, a.ask?.id]);
+  const now = JSON.stringify(messages);
   if (now === read.messages) return;
   const atEnd = !read.messages || said.scrollHeight - said.scrollTop - said.clientHeight < 60;
   read.messages = now;
-  said.replaceChildren(...messages.map((m) => message(m, a)));
+  said.replaceChildren(...messages.map((m) => message(m)));
   if (atEnd) said.scrollTop = said.scrollHeight;
 }
 
@@ -201,9 +174,8 @@ const refresh = every(3000, async () => {
   }
   all = await agents(known);
   tell(all);
-  if (open === null && wide.matches && all.length) open = groups.flatMap(([state]) => all.filter((a) => a.state === state))[0].key;
+  if (open === null && wide.matches && all.length) open = groups.flatMap(([state]) => all.filter((a) => group(a) === state))[0].key;
   showList(known);
-  askHooks(known);
   await showAgent();
 }, notifies);
 
