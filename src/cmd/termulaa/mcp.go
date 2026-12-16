@@ -21,7 +21,7 @@ import (
 // call that is silent for half an hour.
 const mcpProgress = time.Minute
 
-const mcpNotify = `Tell the person who runs you something on their phone and on the web, and get their answer. They are often away from this computer, and do not see what you write here.
+const mcpNotify = `Tell the person who runs you something on their phone and on the web, and get their answer. They are often away from this computer, and do not see what you write here, nor a question dialog you open here.
 
 Use it when:
 - you need a decision, a permission or a fact from them to go on: reply "wait". The call returns their answer, which may take minutes or hours. If you can run calls in the background, go on with other work meanwhile.
@@ -30,6 +30,10 @@ Use it when:
 Do not use it for progress, or for what you can decide yourself.
 
 The title is read aloud, so write one plain sentence that makes sense heard once: no code, paths or symbols, at most 200 characters. When you ask, name the choices in it ("Deploy now, or wait for the tests?"). Details go in the body. The answer is the person's own words, typed or spoken: if it is unclear, ask again the same way.`
+
+// mcpWhen is what an agent is told before it has looked at the tool: some read
+// a tool's description only once they want it.
+const mcpWhen = `The person who runs you is often away from this computer. The notify tool reaches them on their phone and on the web, and returns their answer. When you need something from them and they said they are leaving, or may be away, ask with notify and reply "wait", not with a question dialog or at the end of your turn, which they would not see. Tell them with it when long work they asked for is finished.`
 
 var mcpTool = map[string]any{
 	"name":        "notify",
@@ -112,6 +116,7 @@ func (s *mcpServer) handle(r mcpRequest) {
 			"protocolVersion": cmp.Or(r.Params.Version, "2025-06-18"),
 			"capabilities":    map[string]any{"tools": struct{}{}},
 			"serverInfo":      map[string]string{"name": "termulaa", "version": Version},
+			"instructions":    mcpWhen,
 		})
 	case r.Method == "ping":
 		s.gives(r.ID, struct{}{})

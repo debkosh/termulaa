@@ -35,7 +35,11 @@ Without `-reply` it is `terminal` where there is one, else `link` if there is
 one, else `none`.
 
 `termulaa mcp` is the same as an MCP server, with one tool, `notify`, for agents
-that speak MCP: they find it by themselves.
+that speak MCP: they find it by themselves. Its `instructions` say when to use
+it: Claude Code shows a tool's description only once the tool is looked for, and
+without them asked in a dialog that nobody saw (tested 2026-12-16). While a call
+waits it sends progress each minute, if the agent gave a token, as Claude Code
+ends a call that is silent for half an hour.
 
 **Why these two, and no more.** In 0.17 termulaa followed Claude Code by its
 hooks, its session files and an undocumented setting, to show what a session is

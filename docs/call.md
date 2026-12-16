@@ -98,8 +98,9 @@ session: replies in speech ──notify (call key)──> phone speaks it, liste
 ## As built (0.9.0)
 
 - **Wire.** `termulaa notify` adds `machine` (the agent's label on the
-  rendezvous) and `pane` (`$TMUX_PANE`, or `$TERMULAA_SESSION`, the session's
-  id, in a termulaa tab) to each message; a pane of another tmux server than
+  rendezvous) to each message, and `pane` (`$TMUX_PANE`, or
+  `$TERMULAA_SESSION`, the session's id, in a termulaa tab) to one whose answer
+  is typed there; a pane of another tmux server than
   the default one is left out, as its id would name a stranger's. `key` is the
   agent's id on that machine. A message without a machine cannot be answered,
   so it never rings and has no reply box.
