@@ -280,7 +280,7 @@ class MemdClientTest {
         val err = (out as Outcome.Err).error
         assertEquals(401, (err as MemdError.Http).code)
         assertEquals(
-            "That pairing code is invalid or expired — get a fresh one from the server's Phone page",
+            "That pairing code is invalid or expired — get a fresh one from the server's Settings page",
             describePairError(err),
         )
         assertTrue(!client.hasAppToken())
