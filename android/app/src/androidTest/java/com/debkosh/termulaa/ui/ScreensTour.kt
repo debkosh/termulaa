@@ -124,7 +124,7 @@ class ScreensTour {
         graph.pushStore.enabled = true
         rule.setContent {
             TermulaaTheme {
-                SettingsScreen { if (it == SettingsSection.CALLS) CallSettings() else PushSettings() }
+                HomeScreen { SettingsScreen { if (it == SettingsSection.CALLS) CallSettings() else PushSettings() } }
             }
         }
         rule.onNodeWithTag("settings-NOTIFICATIONS").performClick()
