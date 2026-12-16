@@ -1,226 +1,157 @@
 # Agents and Terminals
 
-**Date:** 2026-12-16 · **Status:** built, in 0.17.0
-
-## Problem
-
-People could not tell what termulaa is. The phone app had Chats, Calls and
-Machines; the website had Machines and Phone. The same thing had two names, and
-the website could not show or answer an agent at all.
+**Date:** 2026-12-16 · **Status:** built in 0.17, made simpler for 0.18 (being built, approved by Sudipta 2026-12-16)
 
 ## The model
 
 termulaa is your coding agents and terminals, from anywhere. It has two places
 and a settings page, the same on the website and the phone:
 
-- **Agents**: every agent session on your machines. Those that need you come
-  first, then those working, then those that finished. Open one to read it,
-  reply, or allow or deny what it asks.
+- **Agents**: whoever has something to tell you. Those waiting for you come
+  first.
 - **Terminals**: your machines, and the terminals open on each.
-- **Settings**: phones and other paired devices, notifications, and on the phone
-  calls and voice.
+- **Settings**: phones and other paired devices, notifications, calls and voice.
 
-A notification is only a ping about something in Agents. It opens that agent.
-Calls are a way to answer one, so they have no place of their own.
+A notification is a ping about something in Agents, and opens it. A call is a
+way to answer one.
+
+## An agent is whoever uses `termulaa notify`
+
+termulaa knows nothing of any one coding agent. An agent, or any script, tells
+you something and says how it wants your answer:
+
+```
+termulaa notify decision "Tea or coffee?" -reply wait
+```
+
+| `-reply` | Your answer | For |
+|---|---|---|
+| `wait` | the command waits for it and prints it | any agent that can run a command, with a terminal or without |
+| `terminal` | is typed into the agent's terminal, and entered | an agent in tmux or a termulaa terminal |
+| `link` | you open the message's `-link` and answer there | a session with a page of its own |
+| `none` | there is none | an update |
+
+Without `-reply` it is `terminal` where there is one, else `link` if there is
+one, else `none`.
+
+`termulaa mcp` is the same as an MCP server, with one tool, `notify`, for agents
+that speak MCP: they find it by themselves. Its `instructions` say when to use
+it: Claude Code shows a tool's description only once the tool is looked for, and
+without them asked in a dialog that nobody saw (tested 2026-12-16). While a call
+waits it sends progress each minute, if the agent gave a token, as Claude Code
+ends a call that is silent for half an hour.
+
+**Why these two, and no more.** In 0.17 termulaa followed Claude Code by its
+hooks, its session files and an undocumented setting, to show what a session is
+doing and to answer its permission dialogs. Every other agent would have needed
+the same again, and each new version could break it. So what is here now is only
+what termulaa itself offers. Tested on 2026-12-16 with Claude Code 2.1.348: a
+reply to a waiting command or tool wakes the session minutes later. A message
+pushed over MCP into a session at work was not followed, as it did not look like
+the person's; words typed into its terminal were. So answers go through `wait`,
+and what you say unasked is typed.
+
+### `wait`
+
+- The question goes to your phones and the website. The command holds on until
+  it is answered, prints the answer on stdout and ends with 0. It has no time
+  limit of its own: the agent ends it by stopping the command.
+- When the command is gone unanswered, the message says the agent stopped
+  waiting, and there is no reply box. A newer question with the same key takes
+  the older one's place, and the older command ends with an error saying so.
+- What you say after the answer, as in a call, is kept, and given at once to the
+  next `wait` with that key. An agent that stopped waiting unanswered keeps
+  nothing: a reply is refused.
+- Any other message with the same key while a question stands leaves it
+  standing: the agent still wants the answer, and a reply goes to it.
+- `notify -cancel <key>` and taking the agent off the list end the command too,
+  with an error that says so.
+- An answered question is taken back from every phone's notifications.
+- It needs a machine that is paired with a server, as the answer comes through
+  it, and says so otherwise. With no phone to tell it still waits: the website
+  can answer.
+
+### `terminal`
+
+Typed blind, as one line and then Enter, as if at the keyboard. termulaa does not
+read the screen: a menu that is open would take the words as a choice, and an
+agent that has ended leaves a shell that would run them. Use `wait` to ask.
+
+### Claude Code's own questions
+
+`termulaa notify install` adds hooks that tell you when a session stops or asks
+for permission and nobody answers at the computer in three minutes
+(`docs/notify.md`). They use only what Claude Code documents for hooks. A
+permission is not answered from here: its message has Open terminal, or the
+link, and no reply box, as typed words would pick one of the dialog's choices.
 
 ## Who keeps the list
 
 The machine the agent runs on. The website and the phone read the same list from
-it, through the tunnel their terminals use, so they cannot differ. Nothing about
-an agent is stored on the server. What is read passes through it unencrypted,
-as terminals do; notifications stay sealed to the phone.
+it, through the tunnel their terminals use. Nothing about an agent is stored on
+the server. What is read passes through it unencrypted, as terminals do;
+notifications stay sealed to the phone.
 
-Each session is one file, `~/.termulaa/agents/<id>.json` (0600), under a lock
-while it changes. Its writers are short processes:
-
-| What happens | Who tells | State |
-|---|---|---|
-| a prompt is given | hook `UserPromptSubmit` | `working`, and the prompt is a message from `you` |
-| it asks for permission | hook `PermissionRequest` | `needs`, with the ask |
-| it asks a question in a dialog | hook `Notification`, `elicitation_dialog` | `needs` |
-| it stops with a question | hook `Stop` | `needs` |
-| it stops | hook `Stop` | `finished`; stays `working` if background work goes on |
-| it ends | hook `SessionEnd` | the file goes |
-| any program runs `termulaa notify` | that command | `info` is `finished`; `decision` and `blocker` are `needs` |
-
-A permission answered at the computer fires no hook; the result of that very
-tool in the transcript says so, which the waiting hook and the list both check.
-So does an Escape, which leaves its own line there. A file untouched for 7 days
-goes, and so does one whose session is dead. A session keeps its last 50
-messages.
-
-The id is the session's, which is also the key of its notifications. `termulaa
-notify` run inside a Claude Code session adds to that session; elsewhere its
-`-key`, or else its `-from`, is the id, so ids can hold spaces and slashes:
-escape them in a URL.
-
-`termulaa notify install` adds the hooks, and brings an older set up to date
-without asking again; `GET /api/notify/hooks` says `installed` only for the
-current set. The three minutes before a notification goes do not apply to the list, which is
-always current.
+Each sender is one file, `~/.termulaa/agents/<id>.json` (0600), under a lock
+while it changes, by its key: `-key`, else the session Claude Code says it is,
+else the name. It keeps its last 50 messages and goes after 7 days untouched.
 
 ## The machine's API
 
-Served on loopback with the rest of termulaa, and reached at
-`/rc/t/<machine>/api/agents` through the server. Times are unix seconds.
+Served on loopback, and reached at `/rc/t/<machine>/api/agents` through the
+server. Times are unix seconds.
 
 ```
-GET  /api/agents
-     {"agents":[Agent...]}                     newest first
-GET  /api/agents/{id}
-     Agent with "messages":[Message...]        oldest first
-POST /api/agents/{id}/reply    {"text":"..."}  204; types it and enters it
-POST /api/agents/{id}/answer   {"ask":"<ask id>","allow":true}
-     204; 409 when that ask is over
-POST /api/agents/{id}/terminal {}             200 {"tab":"<tab id>"}
-     the tab that shows the agent's own terminal, opened if need be;
-     404 when the agent is gone, 409 when its terminal is
+GET  /api/agents                {"agents":[Agent...]}          newest first
+GET  /api/agents/{id}           Agent with "messages":[...]    oldest first
+POST /api/agents/{id}/reply     {"text":"..."}
+       204 given or typed; 202 kept for when it asks again;
+       409 with the reason as text; 404 the agent is gone
+POST /api/agents/{id}/terminal  {}   200 {"tab":"<tab id>"}; 409, 404 as above
+DELETE /api/agents/{id}         204; takes it off the list
 
-Agent   {"id","name","agent","folder","state","at","last","level","link","can_reply","ask"}
-        agent: "Claude Code", or "" for a program that only notifies
-        state: "needs" | "working" | "finished"
-        last:  the newest message's title
-        can_reply: whether a reply can reach it now ("Without a terminal", below)
-        terminal: true when it has a terminal to open; else there is no "Open terminal"
-        pane:  the tmux pane or termulaa terminal it runs in; absent without one, and
-               for a pane of a tmux server other than the default one ("With a
-               terminal", below)
-        ask:   absent, or {"id","title","detail"}   detail is the command or file
+Agent   {"id","name","folder","state","at","last","level","link","reply","can_reply","terminal","pane"}
+        state: "needs" (a decision or blocker nobody has answered) | "finished"
+        reply: "wait" | "terminal" | "link" | "none", as the newest message said,
+               but "wait" for as long as a question stands
+        can_reply: whether a reply can reach it now: for "wait" while the command
+               waits, for "terminal" while the terminal is there, else false. "wait",
+               "needs" and not can_reply: it stopped waiting
+        terminal: whether Open terminal has something to open
+        pane: its tmux pane on the default server, or termulaa terminal, else absent
 Message {"id","at","who":"agent"|"you","level","title","body"}
 ```
 
-- `name` is the session's own title if it has one (`claude --name`, `/rename`),
-  and else as `termulaa notify -from` defaults. Claude Code gives its hooks the
-  title only with a prompt (`session_title`); a rename after that is read from
-  the session's transcript, whose `custom-title` lines are not documented, so
-  without them a rename shows from the next prompt on. A name that Claude Code
-  made up itself is not a title. Notifications carry the same name; the phone
-  knows an agent by its `id`, so a rename does not split it in two.
-- An ask is also a message, with the same `id`. Once it is over the agent has no
-  `ask`, and that message stays as what was asked.
-- A message's `body` is there when there is more to it than `title`. A stopped
-  agent's `body` is all it said, the title's sentence included; any other
-  message's `body` goes on from its title.
-- A prompt that the person did not give is not listed as theirs: background work
-  that is done, or a message from another session. The agent works, and what it
-  says after is listed. Around pasted text Claude Code puts lines of its own,
-  which are left out; a skill arrives as it was typed, `/deploy staging`.
-- A reply while an ask stands is a no with a reason: the tool is denied and the
-  agent reads the words.
-- A dialog that cannot be answered from here leaves `state` at `needs` with no
-  `ask` and `can_reply` false, with a terminal too: words typed into a dialog
-  would pick one of its choices.
-- A reply that came too late is a 409 with the reason as text; 404 means the
-  agent is gone.
+0.17 phones and websites read this too: `agent`, `ask` and the state `working`
+are no longer sent. A 0.17 machine sends no `reply`: there is a reply box where
+it says `can_reply`.
 
-An ask is answered only while it still stands. Clients always reply and answer
-through these two, never by typing into a pane themselves: the machine knows how
-to reach its agent.
+## Open terminal
 
-## With a terminal
-
-The words are typed there. A tmux pane's id, such as `%0`, is unique only within
-one tmux server, and a machine can run several (`tmux -L work`). So the machine
-keeps the pane together with its server's socket, the first part of `$TMUX`, and
-gives both to tmux (`tmux -S <socket>`) whenever it looks for the pane or types
-into it. The API and the notifications have no place for the socket, so there
-`pane` is given only for the default server, where `POST /api/type` types.
-
-0.17.0 kept the pane alone and asked the default server. Two agents in the first
-pane of two servers were then both "%0", and a reply to one was typed into the
-other. It was missed because typing into a pane was taken over as it was from
-the notifications, which had only ever met the default server; that ids are per
-server was written down as how it works, not seen as a fault; and every test ran
-one tmux server. `TestReplyFindsItsTmuxServer` runs two with the same pane id.
-
-**Open terminal** asks the machine for the tab (`POST .../terminal`) and opens
-`/rc/t/<machine>/tab/<tab>`. Clients never look through the tabs themselves.
-
-- In a termulaa terminal, it is the tab that shows it.
-- In tmux, it is a termulaa tab attached to that tmux session, with the agent's
-  window and pane selected. Each tmux session has one such tab: while it is open
-  it is used again, and only the window and pane change. Two would mirror each
-  other, and a grouped session would put a pane in two sessions, so that a script
-  asking tmux for `#S` there could be given the wrong name.
-- Closing the tab only detaches; the tmux session and the agent go on. Detaching
-  in tmux closes the tab.
-- A machine on 0.17.0 has neither `terminal` nor the call. Where it gives a
-  `pane`, Open terminal leads to the Terminals page, as it did.
-
-## Without a terminal
-
-Many people run Claude Code in the Claude desktop app or an editor, where there
-is no terminal to type into. Those sessions run the same hooks from
-`~/.claude/settings.json`, so the hooks carry the answers back:
-
-- **Allow or deny**: the `PermissionRequest` hook waits for an answer from here
-  and returns it as its decision. The person at the computer can still answer in
-  the dialog; whichever comes first counts. This is the same with a terminal and
-  without one.
-- **A reply to a session that stopped**: a background `Stop` hook
-  (`asyncRewake`) waits for it, and wakes the session with the words. With a
-  terminal the reply is typed there instead, where it is the person's own
-  prompt.
-- **A reply while it works**, without a terminal, is kept, and handed over when
-  the session next stops, with any others given meanwhile, in order. A prompt at
-  the computer does not lose them. If that turn is stopped there with Escape,
-  `can_reply` is false until the next prompt, and what was kept waits for the
-  next stop.
-- **What cannot be answered from here** (a session whose hook has timed out, or
-  an agent with no way in) says so: `can_reply` is false, and the page says
-  "Answer this one on <machine>", with the `link` when there is one. It never
-  offers a box that goes nowhere.
-
-As built, and tested with Claude Code 2.1.348:
-
-- **Nobody is kept waiting.** In the main conversation Claude Code shows its
-  dialog at once and runs the hook beside it. Keys typed into the dialog were
-  tried first and dropped: its choices vary, Escape stops the whole turn, and a
-  key that arrives late goes to whatever is there by then.
-- **A subagent's permission is only listed**, not answerable from here: for those
-  Claude Code opens its dialog after the hooks are done, so the hook returns at
-  once. The same goes for a question with choices (`AskUserQuestion`).
-- **Scripts are left alone.** `claude -p` and Agent SDK programs would wait for
-  our hooks, so the hooks wait only where `CLAUDE_CODE_SESSION_ATTENDED` is `1`.
-  Claude Code sets that and does not document it; without it, sessions are
-  listed and cannot be answered from here.
-- A waiting hook ends when the ask is over, the session ends, a prompt is given
-  at the computer, or after a day.
-- The Claude desktop app itself has not been tried, only a program that runs
-  Claude Code the way it does.
+For a termulaa terminal, the tab that shows it. For tmux, a tab with a tmux
+client in it, with the agent's window and pane selected: one tab for each tmux
+session, as two would mirror each other. Closing the tab only detaches, and when
+the client ends the tab goes. A tmux pane's id means something only together with
+its server's socket, which is kept with the agent.
 
 ## The terminal page is the server's
 
-Until now the server passed on the page that the machine's own termulaa serves,
-so a terminal opened from the website was a different site inside it. Now the
-server serves the terminal page itself, and a machine gives only data: its
+The server serves the terminal page itself, and a machine gives only data: its
 `/api/` and its WebSockets (`/ws/`), as in `terminal-protocol.md`.
 
-- The page stays at `/rc/t/<machine>/`, so links and the phone app's WebView
-  keep working. Under it, only `api/` and `ws/` go to the machine.
-- There is one copy of the page's files, which both the local termulaa and the
-  server embed. Opened on the machine itself, termulaa works as it did, without
-  a server.
-- A machine can no longer put a page of its own on the server's address, so the
-  server's content policy covers the terminal too.
-- The page has the website's header: Agents, Terminals, Settings, and which
-  machine it is. The phone app's WebView, which has a device's session, gets the
-  page without it.
-- The files are the Go package `src/cmd/termulaa/ui`. What a machine sends back
-  under `api/` is marked so that a browser never runs it as a page.
+- The page stays at `/rc/t/<machine>/`. Under it, only `api/` and `ws/` go to the
+  machine, and what it sends back is marked so that a browser never runs it as a
+  page.
+- There is one copy of the page's files, the Go package `src/cmd/termulaa/ui`,
+  which both the local termulaa and the server embed.
+- The page has the website's header. The phone app's WebView, which has a
+  device's session, gets it without.
 
 ## The server
 
 - `/` is Agents, `/terminals` and `/settings` the others; `/` signed out says
-  what termulaa is. `/phone` and `/machines` are gone.
+  what termulaa is.
 - It remembers a machine's name and when it was last connected, so one that is
   off shows as offline, until its owner forgets it.
 - With the page open, the browser can notify when an agent starts to need you.
-
-- `GET /api/machines` is its list of them, the offline ones included. The agents
-  are read by the browser, from each machine. One whose termulaa is too old to
-  have them says "Update termulaa on <machine>".
-
-## Later
-
-Starting a session from here; notifying a browser with no page open.
+- Un-pairing a phone closes the terminals open on it.

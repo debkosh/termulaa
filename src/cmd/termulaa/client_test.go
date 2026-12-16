@@ -19,7 +19,7 @@ func TestHelpTextsExistAndNameTheExitCodes(t *testing.T) {
 		if strings.Contains(text, "%!") || strings.Contains(text, "%d") {
 			t.Fatalf("help for %q has an unfilled placeholder:\n%s", topic, text)
 		}
-		if !strings.Contains(text, strconv.Itoa(exitTransport)) {
+		if topic != "mcp" && !strings.Contains(text, strconv.Itoa(exitTransport)) {
 			t.Fatalf("help for %q does not name the transport exit code %d", topic, exitTransport)
 		}
 	}

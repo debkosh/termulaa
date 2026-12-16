@@ -44,7 +44,7 @@ machine ──age-encrypted──> each channel ──> its phone
   `notify.env` still wins, so a machine set up by hand sends as it did.
 - `termulaa notify install` adds Claude Code's hooks after asking; the
   installer offers it when it pairs a machine, and the app offers it for each
-  connected machine. `Stop` and permission requests start a waiter that tells
+  connected machine. A `Stop` or a permission prompt starts a waiter that tells
   the phone three minutes later unless the session was answered here first;
   the next prompt takes back one that went. It knows that from the hooks, and
   from the transcript for a permission given at the computer, which fires none.
@@ -52,17 +52,14 @@ machine ──age-encrypted──> each channel ──> its phone
   to end (`src/cmd/termulaa/pairing.go`). The machine sends it, not the server,
   as it can seal to every phone it knows, a `notify.env` one included; the
   server tells it the date, and looks no further into what is sent.
-- Only Claude Code has hooks here. Any other agent or script can run
-  `termulaa notify` itself.
+- Only Claude Code has hooks here. Any agent or script can run
+  `termulaa notify` itself, or `termulaa mcp`.
 
-**The list of agents** ([agents.md](agents.md)) has no three minutes: the same
-hooks keep it current, and a permission can be answered from it. A notification
-is a ping about something in that list, under the same id.
-
-For someone whose own scripts already notify the phone, `termulaa notify install
--no-phone` adds the same hooks for the list alone: they start no waiter.
-`termulaa notify` still sends, and `install` without the flag turns the waiter
-back on. It is `noPhone` in `~/.termulaa/config.json`, read at every hook.
+What is sent is also in the list of agents ([agents.md](agents.md)), under the
+same key, and is settled there when it is taken back. While a question of the
+session's own stands (`-reply wait`), its hooks add nothing: the person has been
+told. The hooks that 0.17 added, for answering permissions and waking a session,
+end at once now, and `termulaa notify install` takes them out.
 
 ## How ntfy works (read from its source, 2026-11-26)
 
@@ -146,24 +143,32 @@ Plain JSON, age-encrypted, then base64, posted as the body (well under ntfy's
 - `machine`, `pane`: where to answer it, filled in by `termulaa notify`
   (the agent's label, and `$TMUX_PANE` or the termulaa session's id). Replies go to the
   agent through its machine; see docs/call.md.
+- `pane` is there only when the answer is typed there.
+- `reply`: how it is answered, `wait`, `terminal`, `link` or `none`
+  ([agents.md](agents.md)). It is left out when the rest says it: without it, it
+  is `terminal` with a `pane`, else `link` with a `link`, else `none`. A 0.17
+  phone does not read it, and asks the machine whether there is a way to answer.
 - Cancel: `{"v":1,"cancel":"<key>"}` removes that notification.
 
 ## The sender: `termulaa notify`
 
 ```
-termulaa notify <info|decision|blocker> "<title>" [-body ..] [-from ..] [-link ..] [-key ..]
+termulaa notify <info|decision|blocker> "<title>" [-reply ..] [-body ..] [-from ..] [-link ..] [-key ..]
 termulaa notify -cancel <key>
 termulaa notify setup "<endpoint> <age1…>"
 ```
 
-- `-from` defaults to the title of the Claude Code session, as in the list of
-  agents ([agents.md](agents.md)), else the tmux window's name if it was given
-  one, else a Claude Code session's folder, else the host name. A caller that knows better passes
+- `-reply` says how it is answered: [agents.md](agents.md).
+- `-from` defaults to the title of the Claude Code session it is run in, else
+  the tmux window's name if it was given one, else the session's folder, else
+  the host name. Claude Code gives its hooks the title with each prompt
+  (`session_title`), so it needs them, and a rename shows from the next prompt
+  on. A caller that knows better passes
   the name, link and key itself (`bin/notify` and `bin/sessmark` in my-claude-setup fill them in
   from the session's own record, with the session id as the key).
 - `setup` writes `notify.env` (`NOTIFY_ENDPOINT`, `NOTIFY_RECIPIENT`, mode
   0600) to `$KEYKOSH_ROOT/termulaa/`, else `~/.termulaa/`.
-- Encrypts, POSTs, exits. No state, no daemon. It is already installed and
+- Encrypts, POSTs, and exits, or with `-reply wait` waits. No daemon. It is already installed and
   auto-updated on this Mac and the laptop.
 
 ## When sessions send
