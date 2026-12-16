@@ -50,6 +50,7 @@ import com.debkosh.termulaa.speech.Vocabulary
 fun CallSettings() {
     val context = LocalContext.current
     val graph = AppGraph.get(context)
+    val entries by graph.pushHistory.entries.collectAsState()
     var tick by remember { mutableIntStateOf(0) }
     val refresh: () -> Unit = { tick++ }
     val mic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh() }
@@ -59,7 +60,7 @@ fun CallSettings() {
             Missing(context, graph.calls.canListen(), onMic = { mic.launch(Manifest.permission.RECORD_AUDIO) })
         }
     }
-    RecognitionChoice(graph.pushHistory.entries.value.firstNotNullOfOrNull { it.address }?.machine)
+    RecognitionChoice(entries.firstNotNullOfOrNull { it.address }?.machine)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
