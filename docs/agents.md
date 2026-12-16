@@ -69,14 +69,35 @@ Agent   {"id","name","agent","folder","state","at","last","level","link","can_re
         agent: "Claude Code", or "" for a program that only notifies
         state: "needs" | "working" | "finished"
         last:  the newest message's title
-        can_reply: whether it said where it runs (a tmux pane or a termulaa terminal)
-        pane:  that place, for calls and "Open terminal"; absent without one
+        can_reply: whether a reply can reach it now ("Without a terminal", below)
+        pane:  the tmux pane or termulaa terminal it runs in; absent without one, and
+               then there is no "Open terminal"
         ask:   absent, or {"id","title","detail"}   detail is the command or file
 Message {"id","at","who":"agent"|"you","level","title","body"}
 ```
 
-An answer is typed into the dialog the agent has open, as it would be at the
-keyboard, and only while that ask still stands.
+An ask is answered only while it still stands. Clients always reply and answer
+through these two, never by typing into a pane themselves: the machine knows how
+to reach its agent.
+
+## Without a terminal
+
+Many people run Claude Code in the Claude desktop app or an editor, where there
+is no terminal to type into. Those sessions run the same hooks from
+`~/.claude/settings.json`, so the hooks carry the answers back:
+
+- **Allow or deny**: the `PermissionRequest` hook waits for an answer from here
+  and returns it as its decision. The person at the computer can still answer in
+  the dialog; whichever comes first counts. This is the same with a terminal and
+  without one.
+- **A reply to a session that stopped**: a background `Stop` hook
+  (`asyncRewake`) waits for it, and wakes the session with the words. With a
+  terminal the reply is typed there instead, where it is the person's own
+  prompt.
+- **What cannot be answered from here** (a session whose hook has timed out, or
+  an agent with no way in) says so: `can_reply` is false, and the page says
+  "Answer this one on <machine>", with the `link` when there is one. It never
+  offers a box that goes nowhere.
 
 ## The terminal page is the server's
 
