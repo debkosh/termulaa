@@ -3,7 +3,7 @@ module github.com/debkosh/termulaa/relay
 go 1.26.0
 
 require (
-	github.com/debkosh/signin v0.1.0
+	github.com/debkosh/signin v0.2.0
 	github.com/gorilla/websocket v1.5.3
 	github.com/xtaci/smux v1.5.34
 	modernc.org/sqlite v1.64.0

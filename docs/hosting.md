@@ -52,6 +52,10 @@ in the proxy if the server faces the internet.
 `termulaa-relay user add|passwd|disable|enable NAME` and `termulaa-relay user
 list`. There is no sign-up page.
 
+Someone who signs in a new way, such as Google after a password, gets the account that already has
+their verified email or phone number. For an account with a password, say what its email is with
+`termulaa-relay user email NAME EMAIL`.
+
 To let people sign in with an OpenID Connect provider (Google, Keycloak, Okta,
 Logto or any other), set `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID` and
 `OIDC_CLIENT_SECRET`, and register `https://termulaa.example.com/auth/callback`
