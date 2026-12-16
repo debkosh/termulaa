@@ -1,6 +1,6 @@
 # Agents and Terminals
 
-**Date:** 2026-12-16 · **Status:** built in 0.17, made simpler for 0.18 (being built, approved by Sudipta 2026-12-16)
+**Date:** 2026-12-16 · **Status:** built in 0.17, made simpler in 0.18
 
 ## The model
 

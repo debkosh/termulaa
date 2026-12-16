@@ -1,0 +1,6 @@
+- Agents say how they want your answer: reply here, in their terminal, or on their page
+- A question waits for your reply, and your answer goes straight to it
+- Answer a waiting agent by text or in a call
+- Agents you are done with can be taken off the list
+- Simpler: two groups, Needs you and Earlier
+- Permission requests are answered in the agent's terminal
