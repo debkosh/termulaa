@@ -1084,15 +1084,21 @@
     document.getElementById('conflict-modal').style.display = 'none';
   }
 
-  window._resolveConflict = function(choice) {
-    hideConflictModal();
-    if (conflictResolver) {
-      conflictResolver(choice);
-      conflictResolver = null;
-    }
-  };
+  document.querySelectorAll('[data-resolve]').forEach(function(button) {
+    button.addEventListener('click', function() {
+      hideConflictModal();
+      if (conflictResolver) {
+        conflictResolver(button.dataset.resolve);
+        conflictResolver = null;
+      }
+    });
+  });
 
   // ── Takeover Banner ─────────────────────────────────────────────────────────
+
+  document.getElementById('takeover-reconnect').addEventListener('click', function() {
+    location.reload();
+  });
 
   function showTakeoverBanner() {
     // Dispose all panes and show the takeover message.

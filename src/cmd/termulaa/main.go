@@ -22,7 +22,6 @@ package main
 
 import (
 	"context"
-	"embed"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -41,9 +40,6 @@ import (
 )
 
 var Version = "dev"
-
-//go:embed ui
-var uiFS embed.FS
 
 // FullConfig holds all termulaa settings.
 // Persisted to ~/.termulaa/config.json.

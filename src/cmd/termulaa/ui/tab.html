@@ -19,8 +19,8 @@
         <h2>Tab Active Elsewhere</h2>
         <p>This tab is open in another window.</p>
         <div class="modal-buttons">
-          <button onclick="window._resolveConflict('takeover')">Take Over</button>
-          <button onclick="window._resolveConflict('new')">Start Fresh</button>
+          <button data-resolve="takeover">Take Over</button>
+          <button data-resolve="new">Start Fresh</button>
         </div>
       </div>
     </div>
@@ -43,7 +43,7 @@
   <div id="takeover-banner" style="display:none">
     <div class="takeover-content">
       Session taken over in another window.
-      <button onclick="location.reload()">Reconnect</button>
+      <button id="takeover-reconnect">Reconnect</button>
     </div>
   </div>
 
