@@ -56,10 +56,16 @@ and what you say unasked is typed.
   waiting, and there is no reply box. A newer question with the same key takes
   the older one's place, and the older command ends with an error saying so.
 - What you say after the answer, as in a call, is kept, and given at once to the
-  next `wait` with that key.
+  next `wait` with that key. An agent that stopped waiting unanswered keeps
+  nothing: a reply is refused.
+- An update (`info`) with the same key while a question stands leaves it
+  standing: the agent goes on with its work and still wants the answer.
+- `notify -cancel <key>` and taking the agent off the list end the command too,
+  with an error that says so.
 - An answered question is taken back from every phone's notifications.
-- With no phone to tell, it still waits if the machine is paired with a server,
-  where the website can answer.
+- It needs a machine that is paired with a server, as the answer comes through
+  it, and says so otherwise. With no phone to tell it still waits: the website
+  can answer.
 
 ### `terminal`
 
@@ -102,15 +108,19 @@ DELETE /api/agents/{id}         204; takes it off the list
 
 Agent   {"id","name","folder","state","at","last","level","link","reply","can_reply","terminal","pane"}
         state: "needs" (a decision or blocker nobody has answered) | "finished"
-        reply: "wait" | "terminal" | "link" | "none", as the newest message said
-        can_reply: whether a reply can reach it now
+        reply: "wait" | "terminal" | "link" | "none", as the newest message said,
+               but "wait" for as long as a question stands
+        can_reply: whether a reply can reach it now: for "wait" while the command
+               waits, for "terminal" while the terminal is there, else false. "wait",
+               "needs" and not can_reply: it stopped waiting
         terminal: whether Open terminal has something to open
         pane: its tmux pane on the default server, or termulaa terminal, else absent
 Message {"id","at","who":"agent"|"you","level","title","body"}
 ```
 
 0.17 phones and websites read this too: `agent`, `ask` and the state `working`
-are no longer sent.
+are no longer sent. A 0.17 machine sends no `reply`: there is a reply box where
+it says `can_reply`.
 
 ## Open terminal
 
