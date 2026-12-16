@@ -146,6 +146,11 @@ Plain JSON, age-encrypted, then base64, posted as the body (well under ntfy's
 - `machine`, `pane`: where to answer it, filled in by `termulaa notify`
   (the agent's label, and `$TMUX_PANE` or the termulaa session's id). Replies go to the
   agent through its machine; see docs/call.md.
+- `pane` is there only when the answer is typed there.
+- `reply`: how it is answered, `wait`, `terminal`, `link` or `none`
+  ([agents.md](agents.md)). It is left out when the rest says it: without it, it
+  is `terminal` with a `pane`, else `link` with a `link`, else `none`. A 0.17
+  phone does not read it, and asks the machine whether there is a way to answer.
 - Cancel: `{"v":1,"cancel":"<key>"}` removes that notification.
 
 ## The sender: `termulaa notify`
