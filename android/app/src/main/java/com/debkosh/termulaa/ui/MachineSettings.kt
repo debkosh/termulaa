@@ -89,8 +89,8 @@ private fun ClaudeCode() {
                 Text(
                     when {
                         hooks == null -> "Update termulaa there to set it up from here"
-                        hooks.installed -> "Its sessions show under Agents"
-                        hooks.claude -> "Its sessions do not show under Agents yet"
+                        hooks.installed -> "Its sessions tell you when they need you"
+                        hooks.claude -> "Its sessions do not tell you yet"
                         else -> "No Claude Code there"
                     },
                     color = Palette.Dim, style = MaterialTheme.typography.bodySmall,
@@ -107,9 +107,9 @@ private fun ClaudeCode() {
             onDismissRequest = { asking = null },
             title = { Text("Set up ${machine.label}?") },
             text = {
-                Text("This adds hooks to Claude Code's settings there. Its sessions then show under Agents, where you " +
-                    "can answer them. When one needs you and nobody answers at the computer for three minutes, this " +
-                    "phone is told. To undo it, run termulaa notify uninstall there.")
+                Text("This adds hooks to Claude Code's settings there. When a session stops or asks for permission " +
+                    "and nobody answers at the computer for three minutes, it shows under Agents and this phone is " +
+                    "told. To undo it, run termulaa notify uninstall there.")
             },
             confirmButton = {
                 TextButton(onClick = {

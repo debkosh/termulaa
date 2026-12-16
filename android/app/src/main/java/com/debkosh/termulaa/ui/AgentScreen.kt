@@ -51,8 +51,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -81,7 +79,7 @@ private const val READ_MILLIS = 3_000L
  * sender of a tapped notification.
  */
 @Composable
-fun AgentScreen(key: String, replying: Boolean, onBack: () -> Unit, onTerminal: (machineId: String, tab: String) -> Unit) {
+fun AgentScreen(key: String, onBack: () -> Unit, onTerminal: (machineId: String, tab: String) -> Unit) {
     val context = LocalContext.current
     val graph = AppGraph.get(context)
     val machines by graph.agents.machines.collectAsState()
@@ -131,7 +129,7 @@ fun AgentScreen(key: String, replying: Boolean, onBack: () -> Unit, onTerminal: 
 
     AgentThread(
         row = row, nowMillis = System.currentTimeMillis(), draft = draft, problem = problem, busy = busy,
-        sent = sent.takeIf { row.agent.lastFromHim == before }, replying = replying,
+        sent = sent.takeIf { row.agent.lastFromHim == before },
         onDraft = { draft = it; problem = null },
         onSend = {
             val text = draft.trim()
@@ -187,7 +185,6 @@ fun AgentThread(
     problem: String? = null,
     busy: Boolean = false,
     sent: AgentMessage? = null,
-    replying: Boolean = false,
     onDraft: (String) -> Unit = {},
     onSend: () -> Unit = {},
     onCall: () -> Unit = {},
@@ -249,7 +246,7 @@ fun AgentThread(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).testTag("problem"))
         }
         when {
-            row.canAnswer -> ReplyBox("Reply to ${agent.name}", draft, replying, busy, onDraft, onSend)
+            row.canAnswer -> ReplyBox("Reply to ${agent.name}", draft, busy, onDraft, onSend)
             answerByLink -> Button(onClick = onLink, modifier = Modifier.fillMaxWidth().padding(16.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Palette.Green, contentColor = Palette.Bg)) { Text(linkName(agent)) }
             else -> Text(row.whyNot, color = Palette.Dim, style = MaterialTheme.typography.bodyMedium,
@@ -275,13 +272,10 @@ private fun Remove(onRemove: () -> Unit) {
 private fun ReplyBox(
     hint: String,
     draft: String,
-    focused: Boolean,
     busy: Boolean,
     onDraft: (String) -> Unit,
     onSend: () -> Unit,
 ) {
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { if (focused) focus.requestFocus() }
     Row(verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 8.dp)) {
         OutlinedTextField(
@@ -290,7 +284,7 @@ private fun ReplyBox(
                 Text(hint, color = Palette.Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
             },
             shape = RoundedCornerShape(24.dp), maxLines = 4,
-            modifier = Modifier.weight(1f).focusRequester(focus).testTag("reply"),
+            modifier = Modifier.weight(1f).testTag("reply"),
         )
         val ready = draft.isNotBlank() && !busy
         IconButton(enabled = ready, onClick = onSend, modifier = Modifier.testTag("send")) {
