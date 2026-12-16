@@ -86,8 +86,7 @@ server serves the terminal page itself, and a machine gives only data: its
 `/api/` and its WebSockets (`/ws/`), as in `terminal-protocol.md`.
 
 - The page stays at `/rc/t/<machine>/`, so links and the phone app's WebView
-  keep working. Under it, only `api/` and `ws/` go to the machine. The agent
-  (`termulaa -rc`) refuses any other path too.
+  keep working. Under it, only `api/` and `ws/` go to the machine.
 - There is one copy of the page's files, which both the local termulaa and the
   server embed. Opened on the machine itself, termulaa works as it did, without
   a server.
