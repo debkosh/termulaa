@@ -106,10 +106,14 @@ session: replies in speech ──notify (call key)──> phone speaks it, liste
 - **Answering goes through the agent's machine** ([agents.md](agents.md)):
   everything he says, `[phone]` and `[voice]` and the `[call]` lines, is
   `POST api/agents/{key}/reply` there, and the machine knows how to reach it.
-  So a session without a terminal (the Claude desktop app) rings and is
-  answered like any other. Its message carries no `pane`; the phone then asks
-  the machine whether it `can_reply` before it rings. `api/type`, below, is
-  only for a machine whose termulaa is older and keeps no list of agents.
+  So an agent without a terminal rings and is answered like any other. It
+  rings only when the machine says it `can_reply`. `api/type`, below, is only
+  for a machine whose termulaa is older and keeps no list of agents.
+- **One that waits** (`notify -reply wait`) would take the first thing it is told
+  for the answer. So neither `[call]` line is sent to it: his first sentence is
+  the answer, marked `[voice]`. What he says after that is kept on the machine,
+  and the app says "It hears that when it asks again". The agent's next question
+  is said in the same call.
 - **Agent.** `POST /api/type {"pane":"%12","text":"..."}` types one line into
   that pane of the default tmux server, or the termulaa session with that id, and presses Enter (`src/cmd/termulaa/typein.go`). The phone
   reaches it through memd like the terminal API (`MemdClient.typeInto`),
@@ -125,7 +129,7 @@ session: replies in speech ──notify (call key)──> phone speaks it, liste
   below); the pause that ends a sentence is a setting, 1.5 to 4 seconds,
   2.5 by default.
   `CallService` holds the microphone in the background.
-- **Lines typed into the session:** `[call] <name> answered your
+- **Lines typed into a session in a terminal:** `[call] <name> answered your
   notification by phone. ...` or `[call] <name> is calling you ...`, then
   `[voice] <their words>`, then `[call ended] <name> hung up; ...`. A typed
   reply from the agent's page is `[phone] <text>`. The name is the account's. The opening
