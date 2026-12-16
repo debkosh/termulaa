@@ -79,16 +79,36 @@ class AgentsRepository(
         val machine = row.machine ?: return null
         val out = client.answer(machine.url ?: return "${row.on} is not connected.", row.agent.id, ask.id, allow)
         if (out is Outcome.Err) {
-            val error = out.error
-            return when {
-                error is MemdError.Said -> error.reason.replaceFirstChar(Char::uppercase) + "."
-                error is MemdError.Http && error.code == 404 -> "This agent has ended."
-                else -> "Could not reach ${row.on}."
-            }
+            return why(out.error, row)
         }
         // It goes on from here; the next read says how.
         set(machine.id, row.agent.copy(ask = null, state = Agent.WORKING))
         return null
+    }
+
+    /**
+     * Gives [open] the tab that shows an agent's terminal, or "" for all of its
+     * machine's when that runs termulaa 0.17.0. Null when it did, else why not.
+     */
+    suspend fun terminal(row: AgentRow, open: (tab: String) -> Unit): String? {
+        val url = row.machine?.url ?: return "${row.on} is not connected."
+        val tab = when (val out = client.terminal(url, row.agent.id)) {
+            is Outcome.Ok -> out.value
+            is Outcome.Err -> {
+                val old = (out.error as? MemdError.Http)?.code == 404 && client.agent(url, row.agent.id) is Outcome.Ok
+                if (!old) return why(out.error, row)
+                ""
+            }
+        }
+        open(tab)
+        return null
+    }
+
+    /** Why a machine did not do it, as a sentence. */
+    private fun why(error: MemdError, row: AgentRow): String = when {
+        error is MemdError.Said -> error.reason.replaceFirstChar(Char::uppercase) + "."
+        error is MemdError.Http && error.code == 404 -> "This agent has ended."
+        else -> "Could not reach ${row.on}."
     }
 
     fun forget(machineId: String) = change { kept -> kept.filter { it.id != machineId } }

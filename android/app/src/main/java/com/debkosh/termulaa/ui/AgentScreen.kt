@@ -80,7 +80,7 @@ private const val READ_MILLIS = 3_000L
  * sender of a tapped notification.
  */
 @Composable
-fun AgentScreen(key: String, replying: Boolean, onBack: () -> Unit, onTerminal: (machineId: String, pane: String) -> Unit) {
+fun AgentScreen(key: String, replying: Boolean, onBack: () -> Unit, onTerminal: (machineId: String, tab: String) -> Unit) {
     val context = LocalContext.current
     val graph = AppGraph.get(context)
     val machines by graph.agents.machines.collectAsState()
@@ -161,7 +161,13 @@ fun AgentScreen(key: String, replying: Boolean, onBack: () -> Unit, onTerminal: 
             }
         },
         onCall = { if (graph.calls.canListen()) call() else askMic.launch(Manifest.permission.RECORD_AUDIO) },
-        onTerminal = { row.machine?.let { onTerminal(it.id, row.agent.pane) } },
+        onTerminal = {
+            busy = true
+            scope.launch {
+                problem = graph.agents.terminal(row) { tab -> onTerminal(row.machine!!.id, tab) }
+                busy = false
+            }
+        },
         onLink = { openUrl(context, row.agent.link) },
         onRemove = { graph.pushHistory.clear(row.agent.name); onBack() },
         onBack = onBack,
@@ -207,11 +213,11 @@ fun AgentThread(
             }
             if (row.machine == null) Remove(onRemove)
         }
-        val terminal = row.machine?.url != null && agent.pane.isNotEmpty()
+        val terminal = row.machine?.url != null && (agent.terminal || agent.pane.isNotEmpty())
         val link = agent.link.startsWith("https://")
         if (terminal || link) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)) {
-                if (terminal) OutlinedButton(onClick = onTerminal) { Text("Open terminal", color = Palette.Text) }
+                if (terminal) OutlinedButton(onClick = onTerminal, enabled = !busy) { Text("Open terminal", color = Palette.Text) }
                 if (link) OutlinedButton(onClick = onLink) {
                     Text(if (agent.link.startsWith("https://claude.ai/")) "Open in Claude" else "Open link", color = Palette.Text)
                 }

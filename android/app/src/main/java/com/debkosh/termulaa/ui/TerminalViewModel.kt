@@ -26,10 +26,9 @@ class TerminalViewModel(private val graph: AppGraph) : ViewModel() {
     /**
      * Resolve machineId → live machine URL. Done fresh on every entry (nav args
      * survive process death as just the id string, so everything else must be
-     * re-derivable). Opens on [tab], or on the one that shows terminal session
-     * [pane]; a tmux pane is in none, so that opens the machine's terminals.
+     * re-derivable). Opens on [tab], or on the machine's terminals without one.
      */
-    fun load(machineId: String, tab: String, pane: String) {
+    fun load(machineId: String, tab: String) {
         viewModelScope.launch {
             val base = graph.currentBase()
             if (base == null) {
@@ -50,12 +49,7 @@ class TerminalViewModel(private val graph: AppGraph) : ViewModel() {
                             // Cookie must be in the WebView jar before loadUrl.
                             graph.syncCookieToWebView()
                             markSeen(machineId)
-                            val shown = when {
-                                tab.isNotEmpty() -> tab
-                                pane.isNotEmpty() && !pane.startsWith("%") -> graph.client.tabOf(url, pane)
-                                else -> null
-                            }
-                            val page = if (shown != null) "${url}tab/$shown" else url
+                            val page = if (tab.isNotEmpty()) "${url}tab/$tab" else url
                             _state.value = TerminalState.Ready(machine.label, Urls.join(base, page))
                         }
                     }

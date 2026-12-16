@@ -105,4 +105,27 @@ class AgentsRepositoryTest {
         assertNull(repo.answer(row, row.agent.ask!!, false))
         assertNull(repo.named("m1")!!.agents.single().ask)
     }
+
+    @Test fun openTerminalGivesTheAgentsOwnTabOrSaysWhyNot() = runBlocking {
+        val repo = AgentsRepository(client, file)
+        repo.refresh(listOf(laptop))
+        val row = agentRows(repo.machines.value, emptyList()).single()
+        val opened = mutableListOf<String>()
+        val path = "/rc/t/m1/api/agents/s1/terminal"
+
+        say(path, """{"tab":"t7"}""")
+        assertNull(repo.terminal(row) { opened += it })
+        assertEquals(listOf("t7"), opened)
+
+        answers[path] = MockResponse().setResponseCode(409).setBody("its terminal is closed\n")
+        assertEquals("Its terminal is closed.", repo.terminal(row) { opened += it })
+
+        // 404: the agent is gone, or its machine runs 0.17.0 and lists it still.
+        answers.remove(path)
+        assertEquals("This agent has ended.", repo.terminal(row) { opened += it })
+        assertEquals(listOf("t7"), opened)
+        say("/rc/t/m1/api/agents/s1", """{"id":"s1","name":"checkout"}""")
+        assertNull(repo.terminal(row) { opened += it })
+        assertEquals(listOf("t7", ""), opened)
+    }
 }

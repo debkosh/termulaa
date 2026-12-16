@@ -84,13 +84,3 @@ data class TabInfo(
     val last_active: String = "",
     val last_output: String? = null,
 )
-
-/** One tab from <machine.url>api/tabs/<id>: its panes, as a tree of splits. */
-@Serializable
-data class TabDetail(val id: String, val layout: LayoutNode? = null)
-
-@Serializable
-data class LayoutNode(val session_id: String = "", val first: LayoutNode? = null, val second: LayoutNode? = null) {
-    fun shows(session: String): Boolean =
-        session_id == session || first?.shows(session) == true || second?.shows(session) == true
-}

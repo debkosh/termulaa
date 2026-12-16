@@ -52,14 +52,13 @@ object Routes {
     const val CONNECT = "connect"
     const val HOME = "home"
     const val AGENT = "agent/{key}?reply={reply}"
-    const val TERMINAL = "terminal/{machineId}?tab={tab}&pane={pane}"
+    const val TERMINAL = "terminal/{machineId}?tab={tab}"
 
     /** [key] is an agent's row, or the sender of a notification. */
     fun agent(key: String, reply: Boolean = false) = "agent/${Uri.encode(key)}?reply=$reply"
 
-    /** A machine's terminals; the one in [tab], or the one that shows terminal session [pane]. */
-    fun terminal(machineId: String, tab: String = "", pane: String = "") =
-        "terminal/$machineId?tab=${Uri.encode(tab)}&pane=${Uri.encode(pane)}"
+    /** The terminal in [tab], or all of a machine's. */
+    fun terminal(machineId: String, tab: String = "") = "terminal/$machineId?tab=${Uri.encode(tab)}"
 }
 
 @Composable
@@ -202,13 +201,13 @@ fun TermulaaNav(
                 key = entry.arguments?.getString("key").orEmpty(),
                 replying = entry.arguments?.getBoolean("reply") == true,
                 onBack = { nav.popBackStack(Routes.AGENT, inclusive = true) },
-                onTerminal = { machineId, pane -> nav.navigate(Routes.terminal(machineId, pane = pane)) },
+                onTerminal = { machineId, tab -> nav.navigate(Routes.terminal(machineId, tab)) },
             )
         }
 
         composable(
             Routes.TERMINAL,
-            arguments = listOf("tab", "pane").map { navArgument(it) { defaultValue = "" } },
+            arguments = listOf(navArgument("tab") { defaultValue = "" }),
         ) { entry ->
             val machineId = entry.arguments?.getString("machineId").orEmpty()
             val vm: TerminalViewModel =
@@ -220,7 +219,7 @@ fun TermulaaNav(
             BackHandler(onBack = back)
 
             LaunchedEffect(machineId) {
-                vm.load(machineId, entry.arguments?.getString("tab").orEmpty(), entry.arguments?.getString("pane").orEmpty())
+                vm.load(machineId, entry.arguments?.getString("tab").orEmpty())
             }
             // Leaving the terminal also bumps the seen watermark.
             DisposableEffect(machineId) {

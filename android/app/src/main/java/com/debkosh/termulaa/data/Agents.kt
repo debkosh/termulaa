@@ -21,7 +21,9 @@ data class Agent(
     val link: String = "",
     /** Whether an answer can reach it now. */
     val can_reply: Boolean = false,
-    /** The terminal it runs in; "" without one. */
+    /** Whether it has a terminal to open. termulaa 0.17.0 does not say, but gives its [pane]. */
+    val terminal: Boolean = false,
+    /** Where a termulaa before 0.17 types an answer. */
     val pane: String = "",
     val ask: Ask? = null,
     /** Oldest first. Only a single agent is read with them. */

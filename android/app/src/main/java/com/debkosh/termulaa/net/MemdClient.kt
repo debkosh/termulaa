@@ -10,7 +10,6 @@ import com.debkosh.termulaa.data.LoginRequest
 import com.debkosh.termulaa.data.RedeemRequest
 import com.debkosh.termulaa.data.RedeemResponse
 import com.debkosh.termulaa.data.SessionInfo
-import com.debkosh.termulaa.data.TabDetail
 import com.debkosh.termulaa.data.TabInfo
 import com.debkosh.termulaa.data.WireJson
 import kotlinx.coroutines.Dispatchers
@@ -349,19 +348,22 @@ class MemdClient(
         post(agentPath(machineUrl, id) + "/answer",
             json("ask" to JsonPrimitive(ask), "allow" to JsonPrimitive(allow))).map { }
 
-    /** The tab that shows terminal session [session], or null when none does. */
-    suspend fun tabOf(machineUrl: String, session: String): String? =
-        tabs(machineUrl).valueOrNull()?.firstOrNull { tab ->
-            getJson(under(machineUrl, "api/tabs/${tab.id}"), serializer<TabDetail>())
-                .valueOrNull()?.layout?.shows(session) == true
-        }?.id
+    /**
+     * The tab that shows an agent's own terminal, in tmux too. A 409 says its
+     * terminal is gone; a 404 that the agent is, or that the machine's termulaa
+     * is 0.17.0, which cannot do this.
+     */
+    suspend fun terminal(machineUrl: String, id: String): Outcome<String> =
+        tab(post(agentPath(machineUrl, id) + "/terminal", json()), "tab")
 
     /** Opens a terminal on a machine; Ok is its tab's id. */
     suspend fun newTerminal(machineUrl: String): Outcome<String> =
-        when (val out = post(under(machineUrl, "api/tabs"), json())) {
-            is Outcome.Ok -> field(out.value, "id")?.let { Outcome.Ok(it) } ?: Outcome.Err(MemdError.NotJson)
-            is Outcome.Err -> out
-        }
+        tab(post(under(machineUrl, "api/tabs"), json()), "id")
+
+    private fun tab(out: Outcome<String>, name: String): Outcome<String> = when (out) {
+        is Outcome.Ok -> field(out.value, name)?.let { Outcome.Ok(it) } ?: Outcome.Err(MemdError.NotJson)
+        is Outcome.Err -> out
+    }
 
     /**
      * Types [text] into the tmux [pane] (or termulaa session) on a machine and

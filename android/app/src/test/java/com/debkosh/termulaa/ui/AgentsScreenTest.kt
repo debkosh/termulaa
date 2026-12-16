@@ -93,7 +93,7 @@ class AgentsScreenTest {
 
     @Test
     fun aDialogOnlyTheComputerCanAnswerStillOpensItsTerminal() {
-        thread(row(checkout.copy(ask = null, can_reply = false, pane = "%3")))
+        thread(row(checkout.copy(ask = null, can_reply = false, terminal = true)))
         compose.onNodeWithText("Answer this one on asha-laptop.").assertIsDisplayed()
         compose.onNodeWithText("Open terminal").assertIsDisplayed()
     }
