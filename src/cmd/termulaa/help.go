@@ -21,7 +21,8 @@ Client (reach a machine running the agent, from any terminal or script):
   termulaa machines [--json]           list the machines connected right now
   termulaa shell <machine>             interactive terminal on a machine
   termulaa exec <machine> -- <cmd>     run a command there, stream its output, exit with its code
-  termulaa notify <level> "<title>"    send a notification to the phone app (end to end encrypted)
+  termulaa notify <level> "<title>"    tell the person on their phone and the web, or ask and wait
+  termulaa mcp                         the same for coding agents, as an MCP server
   termulaa speech setup                set up Whisper here for phone calls (model, vocabulary)
   termulaa pkg install <name>...       on a phone paired through the app: install Termux packages
   termulaa phone logs <package> [name] on a phone paired through the app: another app's shared logs
@@ -117,49 +118,76 @@ Exit codes:
        fresh one), could not be reached, or the file could not be written
 `
 
-const helpNotify = `usage: termulaa notify <info|decision|blocker> "<title>" [-body <text>] [-from <name>] [-link <url>] [-key <key>]
+const helpNotify = `usage: termulaa notify <info|decision|blocker> "<title>" [-reply wait|terminal|link|none]
+                       [-body <text>] [-from <name>] [-link <url>] [-key <key>]
        termulaa notify -cancel <key>
-       termulaa notify install [-yes] [-no-phone] | uninstall
+       termulaa notify install [-yes] | uninstall
        termulaa notify setup "<line>"
 
-Sends a notification to the termulaa phone app, and shows it on this machine's
-list of agents (docs/agents.md). To the phone it is encrypted
-to the app's own age key and posted to its channel, so the server sees only
-ciphertext. It goes to every phone of this machine's owner that has
-notifications on: the server this machine is paired with knows them, so there
-is nothing to set up. The app shows it on the level's channel and,
-with earphones in, speaks "<from>: <title>".
+For coding agents and scripts: tells the person who runs them something, on
+their phone and under Agents on their termulaa server, and gets their answer.
 
   info      something finished
-  decision  waiting on you
-  blocker   stopped, nothing else to do
+  decision  you need an answer
+  blocker   you are stopped, with nothing else to do
 
-The title is one line of at most 200 characters, written to be heard; a
-longer one is refused (exit 2), never cut, since it is spoken whole. -from
-defaults to the tmux window's name if it was given one, else the folder a
-Claude Code session works in, else the host name; -key defaults to the
-Claude Code session it is run in, else to -from, and a newer notification with
-the same key replaces the older one.
--cancel removes the notification with that key. -link opens on a tap.
+-reply says how they answer:
+  wait      this command waits for the answer, however long, prints it and
+            exits 0. Run it in the background if you can, and go on working:
+              termulaa notify decision "Deploy now, or wait for the tests?" -reply wait
+            Stop the command to stop waiting. A newer question with the same
+            key ends it too, with an error.
+  terminal  the answer is typed into your terminal, as one line and Enter. Only
+            in tmux or a termulaa terminal, and only where a prompt is ready
+            for it: it may come much later.
+  link      they open -link and answer there
+  none      there is no answer
+Without it: terminal where there is one, else link if there is one, else none.
 
-install makes Claude Code do this by itself. It asks, then adds hooks to
-~/.claude/settings.json, or brings older ones up to date. Its sessions then show
-under Agents on your server and phone, where you can reply to them, and allow or
-deny what they ask. When one finishes, asks something or needs a permission, and
-is not answered here within three minutes, the phone is told, and the next
-prompt takes that back. With -no-phone sessions are only listed, for when
-your own scripts notify the phone; install without it turns that back on.
-"termulaa notify" always sends. uninstall takes the hooks out.
+The title is one line of at most 200 characters, written to be heard, since the
+phone speaks it; a longer one is refused (exit 2). Details go in -body. -from is
+who tells it: by default the title of the Claude Code session it is run in, else
+the tmux window's name if it was given one, else the session's folder, else the
+host name. -key says which messages belong together, by default the Claude Code
+session, else -from: on the phone a newer one replaces the older. -cancel takes
+back what was said with a key.
 
-setup is for a phone that listens on another address, such as an ntfy topic:
-the app shows the line "<endpoint> <age1…>". Once set up, this machine sends
-only there. It writes notify.env to
-$KEYKOSH_ROOT/termulaa/ when KEYKOSH_ROOT is set, else ~/.termulaa/.
+termulaa mcp is the same for agents that speak MCP.
+
+install has Claude Code tell you by itself when a session stops or asks for
+permission and nobody answers at the computer within three minutes; the next
+prompt there takes it back. It asks, then adds hooks to ~/.claude/settings.json,
+or brings older ones up to date. uninstall takes them out.
+
+Notifications are encrypted to a key only the phone holds, and go to every phone
+of this machine's owner that has them on: the server this machine is paired with
+knows them, so there is nothing to set up. setup is for a phone that listens on
+another address, such as an ntfy topic: the app shows the line
+"<endpoint> <age1…>", and this machine then sends only there. It writes
+notify.env to $KEYKOSH_ROOT/termulaa/ when KEYKOSH_ROOT is set, else ~/.termulaa/.
 
 Exit codes:
-  0    sent
+  0    sent, or answered
   2    bad arguments
-  255  no phone to send to, or the server refused or could not be reached
+  255  no phone to send to, the server refused or could not be reached, or the
+       question ended without an answer
+`
+
+const helpMCP = `usage: termulaa mcp
+
+"termulaa notify" as an MCP server on stdin and stdout, for a coding agent to
+start. It has one tool, notify, with which the agent tells you something and
+waits for your answer. Add it once:
+
+  claude mcp add -s user termulaa -- termulaa mcp
+  codex mcp add termulaa -- termulaa mcp
+
+Codex limits how long a call may take. To let it wait, in ~/.codex/config.toml:
+
+  [mcp_servers.termulaa]
+  command = "termulaa"
+  args = ["mcp"]
+  tool_timeout_sec = 86400
 `
 
 const helpMachines = `usage: termulaa machines [--json]
@@ -305,6 +333,8 @@ func helpFor(name string) string {
 		return fmt.Sprintf(helpShell, exitTransport)
 	case "notify":
 		return helpNotify
+	case "mcp":
+		return helpMCP
 	case "speech":
 		return helpSpeech
 	case "pkg":
@@ -318,7 +348,7 @@ func helpFor(name string) string {
 }
 
 // helpTopics lists what `termulaa help <x>` accepts.
-var helpTopics = []string{"pair", "machines", "shell", "exec", "notify", "speech", "pkg", "phone", "agents"}
+var helpTopics = []string{"pair", "machines", "shell", "exec", "notify", "mcp", "speech", "pkg", "phone", "agents"}
 
 func runHelp(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {

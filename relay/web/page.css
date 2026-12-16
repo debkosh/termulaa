@@ -45,19 +45,17 @@ body.agents main{flex:1;width:100%;max-width:none;min-height:0;display:grid;grid
 .agent a{display:block;color:inherit;text-decoration:none}
 .agent .name{display:flex;align-items:center;gap:7px;font-weight:700}.agent .name span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.agent time{margin-left:auto;font-weight:400;font-size:13px;color:var(--dim);white-space:nowrap}
 .agent .last{color:var(--dim);font-size:14px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
-.dot{flex:none;width:9px;height:9px;border-radius:9px;background:var(--dim)}.needs .dot{background:var(--need)}.working .dot{background:var(--accent)}
-.agent .quick{display:none}
-.say{margin:10px;padding:10px 12px;border-left:3px solid var(--line);color:var(--dim);font-size:14px}.say .btn{display:block;margin-top:8px}
+.dot{flex:none;width:9px;height:9px;border-radius:9px;background:var(--dim)}.needs .dot{background:var(--need)}
+.say{margin:10px;padding:10px 12px;border-left:3px solid var(--line);color:var(--dim);font-size:14px}
 #agent{min-width:0;min-height:0;display:flex;flex-direction:column;padding:18px 0 18px 24px}
 .who{display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--line);padding-bottom:14px}.who div{min-width:0;margin-right:auto}.in .who h1{font-size:18px;letter-spacing:0;margin:0;overflow-wrap:anywhere}.who small{color:var(--dim);font-size:14px}.who .back{display:none}
 .said{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;align-items:flex-start;gap:14px;padding:16px 2px}
 .msg{max-width:78%;background:var(--card);border-radius:12px;padding:11px 15px;white-space:pre-wrap;overflow-wrap:anywhere}.msg.you{align-self:flex-end;background:var(--ink);color:var(--bg)}
 .msg b{display:block}.msg b+span{display:block;margin-top:4px}
-.msg.ask{width:78%;background:transparent;border:2px solid var(--need)}
-pre{margin:8px 0 0;padding:8px 10px;background:var(--card);border-radius:7px;font:13px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:40vh;overflow-y:auto}.msg pre{background:var(--bg)}.msg.ask pre{background:var(--card)}
 .reply{display:flex;align-items:flex-end;gap:8px}
 textarea{flex:1;min-width:0;resize:none;field-sizing:content;min-height:44px;max-height:30vh;font:inherit;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:9px;padding:9px 13px}
 #agent .problem,#agent .cannot{margin:0 0 10px}#agent .cannot{color:var(--dim)}
+.reach{padding:0 12px}.reach code{font-size:13px}.dim code{font-size:.93em}.lines{white-space:pre-wrap}
 .blank{margin:auto;color:var(--dim);text-align:center;padding:20px;max-width:30em}
 @media(max-width:700px){
   body.in{padding-bottom:84px}
@@ -65,7 +63,6 @@ textarea{flex:1;min-width:0;resize:none;field-sizing:content;min-height:44px;max
   body.agents{padding-bottom:calc(58px + env(safe-area-inset-bottom))}
   body.agents main{display:block;width:auto;overflow-y:auto;margin:0 -12px}
   #list{border:0;padding:4px 0 20px}#agent{display:none}
-  .agent .quick{display:block}.agent .quick pre{max-height:9.5em}.agent .quick .acts{margin-top:10px}.needs .agent:has(.quick){background:var(--on)}
   body.open main{display:flex;overflow:hidden;margin:0}body.open #list{display:none}body.open #agent{display:flex;flex:1;padding:12px 0}
-  .who .back{display:inline-block}.msg{max-width:88%}.msg.ask{width:100%;max-width:100%}
+  .who .back{display:inline-block}.msg{max-width:88%}
 }

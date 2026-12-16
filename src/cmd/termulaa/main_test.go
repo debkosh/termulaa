@@ -13,7 +13,7 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	os.Setenv("HOME", home)
-	for _, k := range []string{"KEYKOSH_ROOT", "TMUX_PANE", sessionEnv, "CLAUDE_PID", "CLAUDE_CODE_SESSION_ID"} {
+	for _, k := range []string{"KEYKOSH_ROOT", "TMUX_PANE", sessionEnv, "CLAUDE_CODE_SESSION_ID"} {
 		os.Unsetenv(k)
 	}
 	code := m.Run()

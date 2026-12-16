@@ -9,7 +9,9 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"filippo.io/age"
@@ -19,7 +21,14 @@ import (
 type relay struct {
 	url    string
 	phones []notifyConfig
+	mu     sync.Mutex
 	got    map[string][]string
+}
+
+func (r *relay) sent(path string) []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.got[path])
 }
 
 func newRelay(t *testing.T) *relay {
@@ -38,6 +47,8 @@ func newRelay(t *testing.T) *relay {
 			return
 		}
 		b, _ := io.ReadAll(req.Body)
+		r.mu.Lock()
+		defer r.mu.Unlock()
 		r.got[req.URL.Path] = append(r.got[req.URL.Path], string(b))
 	}))
 	t.Cleanup(srv.Close)
@@ -106,9 +117,9 @@ func TestStopMessage(t *testing.T) {
 func TestHookTellsThePhoneUnlessAnsweredHere(t *testing.T) {
 	r := newRelay(t)
 	id := r.phone("/phone")
-	t.Setenv("CLAUDECODE", "1")
 	t.Setenv("CLAUDE_PROJECT_DIR", "/src/shop")
 	t.Setenv(sessionEnv, "abc123")
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "s-1")
 	var started waiting
 	old := startWaiter
 	startWaiter = func(w waiting) error { started = w; return nil }
@@ -125,7 +136,7 @@ func TestHookTellsThePhoneUnlessAnsweredHere(t *testing.T) {
 		t.Helper()
 		started = waiting{}
 		in := fmt.Sprintf(`{"hook_event_name":%q,"session_id":"s-1","transcript_path":%q%s}`, event, transcript, rest)
-		if code := runNotifyHook(strings.NewReader(in), io.Discard, &errb); code != 0 {
+		if code := runNotifyHook(strings.NewReader(in), &errb); code != 0 {
 			t.Fatalf("%s: exit %d: %s", event, code, errb.String())
 		}
 	}
@@ -148,9 +159,15 @@ func TestHookTellsThePhoneUnlessAnsweredHere(t *testing.T) {
 	if m := open(t, id, r.got["/phone"][0]); m.Level != "decision" || m.Title != "Shall I push it?" || m.From != "shop" || m.Key != "s-1" || m.Pane != "abc123" || m.Body != "Done. Shall I push it?" {
 		t.Errorf("message: %+v", m)
 	}
-	hook("UserPromptSubmit", "")
+	if a, _ := findAgent("s-1"); a.State != needsYou || a.Reply != byTerminal || a.Last != "Shall I push it?" {
+		t.Errorf("listed: %+v", a)
+	}
+	hook("UserPromptSubmit", `,"session_title":"The basket"`)
 	if sent() != 2 || open(t, id, r.got["/phone"][1]).Cancel != "s-1" {
 		t.Fatalf("not taken back: %d", sent())
+	}
+	if a, _ := findAgent("s-1"); a.State != finished || a.Name != "The basket" || defaultFrom("") != "The basket" {
+		t.Errorf("taken back: %+v", a)
 	}
 
 	// Answered, ended or stopped again before its time: nothing.
@@ -168,12 +185,32 @@ func TestHookTellsThePhoneUnlessAnsweredHere(t *testing.T) {
 	hook("Notification", `,"message":"Claude needs your permission to use Bash"`)
 	write(`{"type":"user","message":{"content":[{"type":"tool_result"}]}}`)
 	wait(started)
+	// Nobody gives it: there is no answer to type.
+	hook("Notification", `,"message":"Claude needs your permission to use Bash"`)
+	wait(started)
+	if m := open(t, id, r.got["/phone"][2]); m.Pane != "" || m.replyBy() != byNone || m.From != "The basket" {
+		t.Errorf("a permission: %+v", m)
+	}
+	hook("SessionEnd", "")
+	// A question that waits stands, whatever its session does meanwhile.
+	if err := changeAgent("s-1", func(a *agentFile) bool {
+		a.Reply, a.State, a.Question, a.Waiter = byWait, needsYou, "q", os.Getpid()
+		return true
+	}); err != nil {
+		t.Fatal(err)
+	}
+	hook("Stop", `,"last_assistant_message":"I asked. What is next?"`)
+	wait(started)
+	hook("UserPromptSubmit", "")
+	if a, _ := findAgent("s-1"); !a.waits() {
+		t.Errorf("the question fell: %+v", a)
+	}
 	// It will go on by itself.
 	hook("Stop", `,"last_assistant_message":"Tests are running.","background_tasks":[{}]`)
 	if started.Waiter != "" {
 		t.Error("told of a session that is still at work")
 	}
-	if sent() != 2 {
+	if sent() != 4 {
 		t.Fatalf("sent %d, want nothing more", sent())
 	}
 }
@@ -216,7 +253,7 @@ func TestHooksLeaveTheRestOfTheSettings(t *testing.T) {
 	if err := json.Unmarshal(on, &s); err != nil {
 		t.Fatal(err)
 	}
-	if len(s.Hooks) != 5 || len(s.Hooks["Stop"]) != 3 || s.Hooks["Stop"][1].Hooks[0].Command != command+" notify hook" || s.Hooks["Notification"][0].Matcher == "" ||
+	if len(s.Hooks) != 4 || len(s.Hooks["Stop"]) != 2 || s.Hooks["Stop"][1].Hooks[0].Command != command+" notify hook" || s.Hooks["Notification"][0].Matcher == "" ||
 		len(s.Permissions.Allow) != 1 || len(s.Permissions.Deny) != 1 {
 		t.Fatalf("settings:\n%s", on)
 	}
@@ -255,67 +292,48 @@ func TestInstallAsksFirst(t *testing.T) {
 	}
 }
 
-// TestInstallBringsOlderHooksUpToDate: the hooks of 0.16 stay whole until
-// install is run again, which does not ask again.
-func TestInstallBringsOlderHooksUpToDate(t *testing.T) {
+// TestHooksOf017: they run on computers until install is run again, and must end
+// at once and quietly; asyncRewake woke the session for anything else.
+func TestHooksOf017(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	if err := os.Mkdir(filepath.Dir(claudeSettingsPath()), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	const older = `{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"/opt/termulaa notify hook","timeout":20}]}]}}`
+	const older = `{"hooks":{
+		"Stop":[{"hooks":[{"type":"command","command":"/opt/termulaa notify hook","timeout":20}]},
+			{"hooks":[{"type":"command","command":"/opt/termulaa notify listen","timeout":86400,"asyncRewake":true}]}],
+		"PermissionRequest":[{"hooks":[{"type":"command","command":"/opt/termulaa notify hook","timeout":86400}]},
+			{"hooks":[{"type":"command","command":"mine"}]}]}}`
 	if err := os.WriteFile(claudeSettingsPath(), []byte(older), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	var out, errb bytes.Buffer
+	if code := runNotify([]string{"listen"}, &out, &errb); code != 0 || out.Len()+errb.Len() > 0 {
+		t.Fatalf("listen: exit %d: %s%s", code, &out, &errb)
+	}
+	in := `{"hook_event_name":"PermissionRequest","session_id":"s-1","tool_name":"Bash"}`
+	if code := runNotifyHook(strings.NewReader(in), &errb); code != 0 || errb.Len() > 0 {
+		t.Fatalf("permission: exit %d: %s", code, &errb)
+	}
+	if _, ok := loadAgent(agentPath("s-1")); ok {
+		t.Fatal("a permission was listed at once")
+	}
+
 	if had, current := hooksInstalled(); !had || current {
 		t.Fatalf("older hooks: installed %v, current %v", had, current)
 	}
-	var out, errb bytes.Buffer
 	if code := runNotifyInstall(nil, strings.NewReader(""), &out, &errb); code != 0 || !strings.Contains(out.String(), "up to date") {
-		t.Fatalf("exit %d: %s%s", code, out.String(), errb.String())
+		t.Fatalf("exit %d: %s%s", code, &out, &errb)
 	}
-	if _, current := hooksInstalled(); !current {
-		t.Fatal("still the older hooks")
+	data, _ := os.ReadFile(claudeSettingsPath())
+	if _, current := hooksInstalled(); !current || strings.Contains(string(data), "/opt/termulaa") || !strings.Contains(string(data), `"mine"`) {
+		t.Fatalf("after install:\n%s", data)
 	}
-	if data, _ := os.ReadFile(claudeSettingsPath()); strings.Contains(string(data), "/opt/termulaa") {
-		t.Fatalf("the older one is still there:\n%s", data)
-	}
-}
-
-// TestInstallWithoutThePhone: the list is kept and nothing waits to notify,
-// until install is run again without the flag.
-func TestInstallWithoutThePhone(t *testing.T) {
-	r := newAgentRig(t)
-	started := 0
-	startWaiter = func(waiting) error { started++; return nil }
-	if err := os.MkdirAll(filepath.Dir(claudeSettingsPath()), 0o700); err != nil {
+	if err := os.WriteFile(claudeSettingsPath(), []byte(older), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	install := func(args ...string) {
-		t.Helper()
-		var out, errb bytes.Buffer
-		if code := runNotifyInstall(args, strings.NewReader(""), &out, &errb); code != 0 {
-			t.Fatalf("exit %d: %s", code, errb.String())
-		}
-		if _, current := hooksInstalled(); !current {
-			t.Fatal("the hooks are not there")
-		}
-	}
-	mux := http.NewServeMux()
-	registerRoutes(mux, NewSessionManager(&Config{}), loadFullConfig())
-	install("-yes", "-no-phone")
-	r.hook("Stop", `,"last_assistant_message":"Done."`)
-	if a := r.agent(); started != 0 || a.Last != "Done." {
-		t.Fatalf("%d waiters, agent %+v", started, a)
-	}
-	// Settings saved by a server that started before are not the end of it.
-	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, httptest.NewRequest("PUT", "/api/settings", strings.NewReader(`{"theme":"nord"}`)))
-	if cfg := loadFullConfig(); rec.Code != http.StatusOK || !cfg.NoPhone || cfg.Theme != "nord" {
-		t.Fatalf("after saving settings: %d %+v", rec.Code, cfg)
-	}
-	install()
-	r.hook("Stop", `,"last_assistant_message":"Done."`)
-	if cfg := loadFullConfig(); started != 1 || cfg.NoPhone || cfg.Theme != "nord" {
-		t.Fatalf("turned back on: %d waiters, %+v", started, cfg)
+	runNotifyUninstall(&out, &errb)
+	if data, _ = os.ReadFile(claudeSettingsPath()); strings.Contains(string(data), "termulaa") || !strings.Contains(string(data), `"mine"`) {
+		t.Fatalf("after uninstall:\n%s", data)
 	}
 }
