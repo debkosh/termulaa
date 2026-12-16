@@ -44,7 +44,7 @@ func TestOpenTerminalInTmux(t *testing.T) {
 	one, two := tmuxServer(t, "one"), tmuxServer(t, "two")
 	for id, at := range map[string][2]string{"a": {"%0", one}, "b": {"%1", one}, "c": {"%0", two}} {
 		if err := changeAgent(id, func(a *agentFile) bool {
-			a.PID, a.Pane, a.Socket = os.Getpid(), at[0], at[1]
+			a.Reply, a.Pane, a.Socket = byTerminal, at[0], at[1]
 			return true
 		}); err != nil {
 			t.Fatal(err)

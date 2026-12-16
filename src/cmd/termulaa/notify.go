@@ -8,6 +8,8 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"cmp"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -17,8 +19,10 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 	"unicode/utf8"
 
@@ -36,11 +40,65 @@ type notifyMessage struct {
 	Link   string `json:"link,omitempty"`
 	Key    string `json:"key,omitempty"`
 	Cancel string `json:"cancel,omitempty"`
-	// Machine and Pane say where to answer: the termulaa agent's label and the
-	// sender's tmux pane or termulaa session, which the app types a reply into
-	// (docs/call.md).
+	// Machine is where to answer, by the termulaa agent's label, and Pane the tmux
+	// pane or termulaa session there that the answer is typed into.
 	Machine string `json:"machine,omitempty"`
 	Pane    string `json:"pane,omitempty"`
+	// Reply is how it is answered, left out when the rest says it: see replyBy.
+	Reply string `json:"reply,omitempty"`
+}
+
+func (m notifyMessage) replyBy() string {
+	switch {
+	case m.Reply != "":
+		return m.Reply
+	case m.Pane != "":
+		return byTerminal
+	case m.Link != "":
+		return byLink
+	}
+	return byNone
+}
+
+// answerBy says how a message is answered, "" for what there is, and where.
+func (m *notifyMessage) answerBy(reply string) error {
+	pane, socket := replyPane()
+	switch reply {
+	case "":
+		if reply = byNone; pane != "" {
+			reply = byTerminal
+		} else if m.Link != "" {
+			reply = byLink
+		}
+	case byTerminal:
+		if pane == "" {
+			return errors.New("a reply by terminal is typed into tmux or a termulaa terminal, and this runs in neither: use wait")
+		}
+	case byLink:
+		if m.Link == "" {
+			return errors.New("a reply by link needs the link (-link) to the page it is given on: add it, or use wait")
+		}
+	case byWait, byNone:
+	default:
+		return fmt.Errorf("a reply is by wait, terminal, link or none, not %q", reply)
+	}
+	m.Machine = machineLabel()
+	if reply == byTerminal {
+		m.Pane = plainPane(pane, socket)
+	}
+	if m.replyBy() != reply {
+		m.Reply = reply
+	}
+	return nil
+}
+
+// titleFits refuses a title that is too long to be spoken. Cutting it would drop
+// the end of a question ("…Yes?" heard as "Y").
+func titleFits(title string) error {
+	if n := len([]rune(title)); n > notifyTitleMax {
+		return fmt.Errorf("the title is %d characters; the limit is %d, because it is spoken. Shorten it and put the details in the body", n, notifyTitleMax)
+	}
+	return nil
 }
 
 // The limits keep the base64 ciphertext well under ntfy's 4096-byte message
@@ -203,35 +261,29 @@ func postNotify(endpoint, body string) error {
 	return nil
 }
 
-// defaultFrom names the sender: the tmux window, if someone named it, else the
-// folder a Claude Code session works in, else the host.
-func defaultFrom() string {
+// defaultFrom names the sender: the title of the Claude Code session that runs
+// it, else the tmux window, if someone named it, else folder, else the host.
+func defaultFrom(folder string) string {
+	if a, _ := loadAgent(agentPath(claudeSession())); a.Title != "" {
+		return a.Title
+	}
 	if pane := os.Getenv("TMUX_PANE"); pane != "" {
 		out, err := exec.Command("tmux", "display", "-p", "-t", pane, "#{?automatic-rename,,#W}").Output()
 		if s := strings.TrimSpace(string(out)); err == nil && s != "" {
 			return s
 		}
 	}
-	if os.Getenv("CLAUDECODE") != "" {
-		dir := os.Getenv("CLAUDE_PROJECT_DIR")
-		if dir == "" {
-			dir, _ = os.Getwd()
-		}
-		return filepath.Base(dir)
+	if folder != "" {
+		return filepath.Base(folder)
 	}
 	h, _ := os.Hostname()
 	return h
 }
 
-// senderName names a notification as the list of agents does: by its session's
-// title, if it has one.
-func senderName(session string) string {
-	a, _ := loadAgent(agentPath(session))
-	if a.retitle(); a.Title != "" {
-		return a.Title
-	}
-	return defaultFrom()
-}
+// claudeSession is the Claude Code session this runs in, which is one agent
+// whoever tells of it, and claudeFolder the project it works in.
+func claudeSession() string { return os.Getenv("CLAUDE_CODE_SESSION_ID") }
+func claudeFolder() string  { return os.Getenv("CLAUDE_PROJECT_DIR") }
 
 // machineLabel is this machine's name on the rendezvous, as the tunnel
 // gives it: the saved label, else the host name.
@@ -267,9 +319,9 @@ func runNotify(args []string, stdout, stderr io.Writer) int {
 		case "uninstall":
 			return runNotifyUninstall(stdout, stderr)
 		case "hook":
-			return runNotifyHook(os.Stdin, stdout, stderr)
-		case "listen":
-			return runNotifyListen(os.Stdin, stderr)
+			return runNotifyHook(os.Stdin, stderr)
+		case "listen": // a hook of 0.17, which must end at once and quietly
+			return 0
 		case "wait":
 			if len(args) == 3 {
 				return runNotifyWait(args[1], args[2], hookDelay, stderr)
@@ -282,6 +334,7 @@ func runNotify(args []string, stdout, stderr io.Writer) int {
 	link := fs.String("link", "", "")
 	key := fs.String("key", "", "")
 	cancel := fs.String("cancel", "", "")
+	reply := fs.String("reply", "", "")
 	// Flags may follow the level and title: pull the two positionals out.
 	var pos []string
 	rest := args
@@ -296,86 +349,51 @@ func runNotify(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 
-	var m notifyMessage
-	switch {
-	case *cancel != "":
-		if len(pos) != 0 {
-			fmt.Fprint(stderr, helpFor("notify"))
-			return exitUsage
+	if *cancel != "" && len(pos) == 0 {
+		if err := settleAgent(*cancel); err != nil {
+			fmt.Fprintln(stderr, "termulaa:", err) // the phone is told all the same
 		}
-		m = notifyMessage{V: 1, Cancel: *cancel}
-	case len(pos) == 2 && notifyLevels[pos[0]] && strings.TrimSpace(pos[1]) != "":
-		// The title is read aloud whole; cutting it would drop the end of a
-		// question ("…Yes?" heard as "Y"). Refuse instead, and say why.
-		if n := len([]rune(strings.TrimSpace(pos[1]))); n > notifyTitleMax {
-			fmt.Fprintf(stderr, "termulaa: the title is %d characters; the limit is %d, because it is spoken. Shorten it and put the details in -body.\n", n, notifyTitleMax)
-			return exitUsage
+		if err := sendNotify(notifyMessage{V: 1, Cancel: *cancel}); err != nil {
+			return fail(stderr, err)
 		}
-		m = notifyMessage{V: 1, Level: pos[0], Title: strings.TrimSpace(pos[1]),
-			Body: clipBytes(*body, notifyBodyMax), From: *from, Link: *link, Key: *key}
-		if m.From == "" {
-			m.From = senderName(os.Getenv("CLAUDE_CODE_SESSION_ID"))
-		}
-		if m.Key == "" {
-			m.Key = os.Getenv("CLAUDE_CODE_SESSION_ID") // a session is one agent, whoever tells of it
-		}
-		if m.Key == "" {
-			m.Key = m.From
-		}
-		m.Machine = machineLabel()
-		m.Pane = plainPane(replyPane())
-	default:
+		return 0
+	}
+	if *cancel != "" || len(pos) != 2 || !notifyLevels[pos[0]] || strings.TrimSpace(pos[1]) == "" {
 		fmt.Fprint(stderr, helpFor("notify"))
 		return exitUsage
 	}
+	m := notifyMessage{V: 1, Level: pos[0], Title: strings.TrimSpace(pos[1]),
+		Body: clipBytes(*body, notifyBodyMax), From: *from, Link: *link, Key: *key}
+	if err := errors.Join(titleFits(m.Title), m.answerBy(*reply)); err != nil {
+		fmt.Fprintln(stderr, "termulaa:", err)
+		return exitUsage
+	}
+	if m.From == "" {
+		m.From = defaultFrom(claudeFolder())
+	}
+	if m.Key == "" {
+		m.Key = cmp.Or(claudeSession(), m.From)
+	}
 
-	if err := m.tellAgents(*body, *from != ""); err != nil {
-		fmt.Fprintln(stderr, "termulaa:", err) // the phone is told all the same
+	warn := func(err error) { fmt.Fprintln(stderr, "termulaa:", err) }
+	if m.Reply == byWait {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+		defer stop()
+		answer, after, err := m.ask(ctx, *body, *from != "", warn)
+		if err != nil {
+			return fail(stderr, err)
+		}
+		fmt.Fprintln(stdout, answer)
+		after()
+		return 0
+	}
+	if _, err := m.tellAgents(*body, *from != "", ""); err != nil {
+		warn(err) // the phone is told all the same
 	}
 	if err := sendNotify(m); err != nil {
 		return fail(stderr, err)
 	}
 	return 0
-}
-
-// tellAgents puts a notification in the list of agents (docs/agents.md), with
-// its body in full. named says whether the caller chose the name.
-func (m notifyMessage) tellAgents(body string, named bool) error {
-	if m.Cancel != "" {
-		if _, ok := loadAgent(agentPath(m.Cancel)); !ok {
-			return nil
-		}
-		return changeAgent(m.Cancel, func(a *agentFile) bool {
-			if a.State != needsYou || a.Dialog != nil {
-				return false
-			}
-			a.State = finished
-			return true
-		})
-	}
-	return changeAgent(m.Key, func(a *agentFile) bool {
-		if named || a.Name == "" {
-			a.Name, a.Named = m.From, named
-		}
-		if a.Folder == "" {
-			a.Folder, _ = os.Getwd()
-		}
-		if os.Getenv("CLAUDE_CODE_SESSION_ID") == m.Key {
-			a.Agent = "Claude Code"
-		}
-		if m.Link != "" {
-			a.Link = m.Link
-		}
-		if pane, socket := replyPane(); pane != "" {
-			a.Pane, a.Socket = pane, socket
-		}
-		state := needsYou
-		if m.Level == "info" {
-			state = finished
-		}
-		a.say(state, agentMessage{Who: "agent", Level: m.Level, Title: m.Title, Body: strings.TrimSpace(body)})
-		return true
-	})
 }
 
 func runNotifySetup(args []string, stdout, stderr io.Writer) int {
