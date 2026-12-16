@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
-import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -27,7 +26,7 @@ import kotlin.math.abs
  * message arrives: who sent it, and the sentence, so nothing needs a tap to
  * be read. Each sender has one card (a newer message replaces it), at most
  * [MAX] stack, and each goes by itself after a few seconds. Tap opens the
- * session; a sideways swipe dismisses. Needs "Display over other apps".
+ * agent; a sideways swipe dismisses. Needs "Display over other apps".
  */
 class Popup(private val context: Context, private val store: PushStore) {
 
@@ -168,7 +167,7 @@ class Popup(private val context: Context, private val store: PushStore) {
                     } else {
                         v.animate().translationX(0f).alpha(1f).setDuration(120).start()
                         if (!moved && e.actionMasked == MotionEvent.ACTION_UP) {
-                            open(m)
+                            open(sender)
                             cards.remove(sender)
                             stack?.removeView(v)
                             if (cards.isEmpty()) detach()
@@ -181,12 +180,9 @@ class Popup(private val context: Context, private val store: PushStore) {
         return card
     }
 
-    private fun open(m: PushMessage) {
-        val link = m.link?.takeIf { it.startsWith("https://") }
-        val intent = if (link != null) Intent(Intent.ACTION_VIEW, Uri.parse(link))
-        else Intent(context, MainActivity::class.java)
+    private fun open(sender: String) {
         try {
-            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            context.startActivity(MainActivity.openAgent(context, sender).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (_: Exception) {
         }
     }

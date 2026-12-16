@@ -27,6 +27,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 
 /** One line said in a call: by the session, or by him. */
@@ -50,8 +51,8 @@ data class CallState(
 /**
  * Session calls (docs/call.md). Sessions only notify; his availability turns
  * a notification into a call, which rings (or connects by itself). Once up,
- * the message is said, the phone listens, and what he says is typed into the
- * session's terminal. The session answers with notifications, said in the
+ * the message is said, the phone listens, and what he says is said to the
+ * session through its machine. The session answers with notifications, said in the
  * call. Either side ends it with a bye. One call at a time: another session's
  * message while he is on a call stays a notification. Main thread only,
  * except [offer].
@@ -85,21 +86,21 @@ class Calls(
     /**
      * Takes [m] if a call is the way to give it: said in the call that is up
      * with its sender, or rung as a new call. False leaves it a notification.
-     * Any thread.
+     * Any thread but the main one: it may ask the session's machine.
      */
     fun offer(m: PushMessage, fresh: Boolean): Boolean {
         val sender = m.from?.takeIf { it.isNotBlank() } ?: "termulaa"
         val now = _state.value
         if (now != null) {
-            // A session may answer under another name than the one it rang with;
-            // where it runs does not change.
-            val same = now.sender == sender || address != null && address == m.answerTo
+            val same = now.sender == sender || m.answerTo?.let { address?.same(it) } == true
             if (!same || now.ringing) return false
             main.post { deliver(m) }
             return true
         }
         if (!fresh || !wants(m)) return false
         val to = m.answerTo ?: return false
+        // With a terminal it can always be told; without one, its machine knows.
+        if (to.pane.isEmpty() && !runBlocking { replier.canAnswer(to) }) return false
         main.post { ring(sender, m, to) }
         return true
     }
@@ -139,14 +140,14 @@ class Calls(
     }
 
     /**
-     * Calls a session: he starts it, from its conversation. A self-managed
-     * account needs MANAGE_OWN_CALLS (granted at install), not CALL_PHONE.
+     * Calls a session: he starts it, from its messages. Null when it is
+     * calling, else why not. A self-managed account needs MANAGE_OWN_CALLS
+     * (granted at install), not CALL_PHONE.
      */
     @android.annotation.SuppressLint("MissingPermission")
-    fun call(sender: String): String? {
+    fun call(sender: String, to: Address): String? {
         if (_state.value != null) return "Already in a call"
         if (!canListen()) return "Allow the microphone first"
-        val to = history.conversation(sender)?.address ?: return "This session has not said where to reach it"
         address = to
         message = null
         _state.value = CallState(sender, outgoing = true, ringing = true, doing = "Calling")
@@ -246,12 +247,11 @@ class Calls(
         }
         voice = v
         v.start()
-        history.markRead(s.sender)
         if (s.outgoing) {
-            type(CallText::calling)
+            tell(CallText::calling)
             if (store.callNarrate) v.say("Calling ${Avatar.name(s.sender)}.", app = true)
         } else {
-            type(CallText::answered)
+            tell(CallText::answered)
             message?.let { m -> say(Speaker.line(Avatar.name(s.sender), m.title ?: "", m.body, withBody = true)) }
         }
         note?.let { v.say(it, app = true) }
@@ -260,7 +260,6 @@ class Calls(
 
     private fun deliver(m: PushMessage) {
         val s = _state.value ?: return voicemail(m)
-        history.markRead(s.sender)
         val text = listOfNotNull(m.title, m.body?.takeIf { it.isNotBlank() }).joinToString(". ")
         say(Speaker.speakable(text))
         quiet()
@@ -281,9 +280,7 @@ class Calls(
             return
         }
         update { it.copy(lines = it.lines + CallLine(true, text), doing = "Sending") }
-        val now = System.currentTimeMillis()
-        history.add(HistoryEntry(id = "mine-$now", at = now / 1000, level = "info", from = s.sender,
-            title = text, read = true, kind = HistoryEntry.MINE))
+        record("mine", s.sender, text, HistoryEntry.MINE)
         scope.launch {
             val err = send("[voice] $text")
             update { it.copy(doing = if (err == null) "Sent" else "Not sent: $err") }
@@ -293,7 +290,7 @@ class Calls(
         }
     }
 
-    private fun type(line: (who: String) -> String) {
+    private fun tell(line: (who: String) -> String) {
         val to = address ?: return
         scope.launch {
             val err = withContext(Dispatchers.IO) { replier.send(to, line(replier.caller())) }
@@ -329,7 +326,7 @@ class Calls(
         if (s.ringing && !s.outgoing) return decline()
         main.removeCallbacks(ringTimeout)
         if (!s.ringing) {
-            type(CallText::ended)
+            tell(CallText::ended)
             val mins = ((System.currentTimeMillis() - s.since) / 60_000).toInt()
             log(s.sender, (if (s.outgoing) "Outgoing call" else "Incoming call") +
                 if (mins < 1) ", under a minute" else ", $mins min")
@@ -351,10 +348,12 @@ class Calls(
         _state.value = null
     }
 
-    private fun log(sender: String, what: String) {
+    private fun log(sender: String, what: String) = record("call", sender, what, HistoryEntry.CALL)
+
+    private fun record(id: String, sender: String, title: String, kind: String) {
         val now = System.currentTimeMillis()
-        history.add(HistoryEntry(id = "call-$now", at = now / 1000, level = "info", from = sender,
-            title = what, read = true, kind = HistoryEntry.CALL))
+        history.add(HistoryEntry(id = "$id-$now", at = now / 1000, level = "info", from = sender, title = title,
+            machine = address?.machine.orEmpty(), key = address?.id.orEmpty(), pane = address?.pane.orEmpty(), kind = kind))
     }
 
     // Two minutes with nothing said by either side: "are you still there?",

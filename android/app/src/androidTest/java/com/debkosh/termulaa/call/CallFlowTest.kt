@@ -28,7 +28,7 @@ class CallFlowTest {
     @Before fun setUp() {
         inst.uiAutomation.executeShellCommand("pm grant ${context.packageName} android.permission.RECORD_AUDIO").close()
         Thread.sleep(300)
-        graph.pushHistory.clear()
+        graph.pushHistory.clear(m.from!!)
         graph.pushStore.availability = PushStore.Availability.RING
         graph.pushStore.callAlways = true
     }
@@ -38,6 +38,8 @@ class CallFlowTest {
         graph.pushStore.availability = PushStore.Availability.OFF
         graph.pushStore.callAlways = false
     }
+
+    private fun calls() = graph.pushHistory.entries.value.filter { it.from == m.from && it.kind == HistoryEntry.CALL }
 
     private fun waitFor(what: String, ok: () -> Boolean) {
         val end = System.currentTimeMillis() + 10_000
@@ -60,11 +62,11 @@ class CallFlowTest {
         assertTrue(graph.calls.offer(m.copy(title = "Asking ux now."), fresh = true))
         waitFor("said in the call") { graph.calls.state.value?.lines?.any { it.text.contains("Asking ux") } == true }
         // Another session's message stays a notification.
-        assertFalse(graph.calls.offer(m.copy(from = "[project-b] release"), fresh = true))
+        assertFalse(graph.calls.offer(m.copy(from = "[project-b] release", pane = "%2"), fresh = true))
 
         inst.runOnMainSync { graph.calls.hangUp() }
         waitFor("ended") { graph.calls.state.value == null }
-        val log = graph.pushHistory.calls()
+        val log = calls()
         assertEquals(1, log.size)
         assertTrue(log[0].title.startsWith("Incoming call"))
     }
@@ -74,16 +76,17 @@ class CallFlowTest {
         waitFor("ringing") { graph.calls.state.value?.ringing == true }
         inst.runOnMainSync { graph.calls.decline() }
         waitFor("ended") { graph.calls.state.value == null }
-        assertEquals("Declined call", graph.pushHistory.calls().single().title)
+        assertEquals("Declined call", calls().single().title)
     }
 
     @Test fun notAvailableStaysANotification() {
         graph.pushStore.availability = PushStore.Availability.OFF
         assertFalse(graph.calls.offer(m, fresh = true))
         assertNull(graph.calls.state.value)
-        // A message without an address cannot be answered, so it never rings.
+        // Nowhere to answer it, so it never rings: no machine, or no terminal and none that says it can.
         graph.pushStore.availability = PushStore.Availability.RING
-        assertFalse(graph.calls.wants(m.copy(pane = null)))
+        assertFalse(graph.calls.offer(m.copy(machine = null), fresh = true))
+        assertFalse(graph.calls.offer(m.copy(pane = null), fresh = true))
     }
 
     /** With a recording engine, the app's own microphone is open, and not silenced, once the message is said. */
@@ -111,15 +114,13 @@ class CallFlowTest {
     }
 
     @Test fun callingASession() {
-        graph.pushHistory.add(HistoryEntry(id = "x", at = 1, level = "info", from = m.from!!, title = "hi",
-            machine = "nowhere", pane = "%1"))
         var err: String? = "unset"
-        inst.runOnMainSync { err = graph.calls.call(m.from!!) }
+        inst.runOnMainSync { err = graph.calls.call(m.from!!, m.answerTo!!) }
         assertNull(err)
         waitFor("connected") { graph.calls.state.value?.let { !it.ringing } == true }
         assertNotNull(graph.calls.state.value)
         inst.runOnMainSync { graph.calls.hangUp() }
         waitFor("ended") { graph.calls.state.value == null }
-        assertTrue(graph.pushHistory.calls().single().title.startsWith("Outgoing call"))
+        assertTrue(calls().single().title.startsWith("Outgoing call"))
     }
 }

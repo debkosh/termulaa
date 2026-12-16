@@ -28,6 +28,9 @@ class ConnectViewModel(private val graph: AppGraph) : ViewModel() {
     private val _state = MutableStateFlow(ConnectState(notice = graph.client.authNotice))
     val state: StateFlow<ConnectState> = _state
 
+    /** The pairing link that filled the form. */
+    private var link: String? = null
+
     /**
      * Primary path: validate URL → redeem the pairing code (stores the app
      * token; the response's Set-Cookie signs us in) → validate via
@@ -47,7 +50,7 @@ class ConnectViewModel(private val graph: AppGraph) : ViewModel() {
         if (MemdClient.normalizeCode(code).isEmpty()) {
             _state.value = _state.value.copy(
                 busy = false,
-                error = "Enter the pairing code from the server's Phone page",
+                error = "Enter the pairing code from the server's Settings page",
             )
             return
         }
@@ -55,7 +58,12 @@ class ConnectViewModel(private val graph: AppGraph) : ViewModel() {
         _state.value = _state.value.copy(busy = true, error = null)
         viewModelScope.launch {
             graph.setBase(base) // in-memory only until the redeem succeeds
-            when (val redeem = graph.client.redeem(code, deviceLabel())) {
+            val redeem = graph.client.redeem(code, deviceLabel())
+            // Taken or refused, the code is over; with no answer it is still good.
+            if (redeem is Outcome.Ok || ((redeem as? Outcome.Err)?.error as? MemdError.Http)?.code == 401) {
+                link?.let { graph.store.setUsedPairLink(it) }
+            }
+            when (redeem) {
                 is Outcome.Err -> {
                     graph.setBase(previousBase)
                     _state.value = _state.value.copy(
@@ -81,6 +89,7 @@ class ConnectViewModel(private val graph: AppGraph) : ViewModel() {
                     val previousPersisted = graph.store.serverUrlNow()
                     if (previousPersisted != null && previousPersisted != base) {
                         graph.store.clearAll()
+                        graph.agents.clear()
                     }
                     graph.store.setServerUrl(base)
                     // Its channel went with the pairing before this one.
@@ -153,6 +162,7 @@ class ConnectViewModel(private val graph: AppGraph) : ViewModel() {
      * notice, and wait for the user to tap Pair.
      */
     fun applyPairLink(uri: String, onSuccess: () -> Unit) {
+        link = uri
         when (val d = PairLink.decide(PairLink.parse(uri), graph.currentBase())) {
             is PairLink.Decision.AutoPair -> {
                 _state.value = _state.value.copy(
@@ -192,13 +202,13 @@ class ConnectViewModel(private val graph: AppGraph) : ViewModel() {
 internal fun describePairError(e: MemdError): String = when (e) {
     is MemdError.Http ->
         if (e.code == 401) {
-            "That pairing code is invalid or expired — get a fresh one from the server's Phone page"
+            "That pairing code is invalid or expired — get a fresh one from the server's Settings page"
         } else {
             "Server error (HTTP ${e.code})"
         }
     is MemdError.Network -> "Can't reach the server — check the URL and your connection"
     MemdError.NotJson -> "That URL doesn't look like a termulaa server"
-    is MemdError.SignedOut -> "Pairing failed — get a fresh code from the server's Phone page"
+    is MemdError.SignedOut -> "Pairing failed — get a fresh code from the server's Settings page"
     MemdError.NoServer -> "Enter a server URL"
     is MemdError.BadPayload -> "Unexpected response from the server"
     is MemdError.Said -> e.reason

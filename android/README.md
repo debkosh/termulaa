@@ -1,32 +1,35 @@
 # Termulaa for Android
 
-A phone client for a memd server's termulaa reverse-tunnel rendezvous
-(default: `https://memd.debkosh.com`). You run long-lived agents in terminal
-sessions on remote machines; the phone is for checking on them, getting
-notified when a session produces output or a machine drops offline, and
-opening the full termulaa web terminal when you need to interact.
+Your coding agents and terminals, from anywhere.
+
+The phone app of a termulaa server (default: `https://termulaa.debkosh.com`).
+It shows the agents on all your computers, tells you when one needs you, lets
+you answer by text or by voice, and opens the terminals they run in.
 
 *(Screenshots later — the app is a dark terminal-styled UI: Connect, then
-a home screen with Chats, Calls and Machines tabs, plus Settings and the
-Terminal.)*
+a home screen with Agents, Terminals and Settings.)*
 
 ## What it does
 
-- **Machines** — live list from `/rc/api/agents`, merged with a locally
-  remembered machine table so machines that drop off the server show as
-  *offline* instead of vanishing. Amber *unseen* pill when a session produced
-  output you haven't looked at.
-- **Notifications** — a periodic background check (15/30/60 min, WorkManager)
+- **Agents** — every agent on every connected machine, grouped by *Needs you*,
+  *Working* and *Finished*. Allow or deny what one asks, reply, call it, or
+  open the terminal it runs in; one without a terminal is answered the same
+  way. What was read last is kept, so a machine that is off still shows its
+  agents, dimmed. Design: [docs/agents.md](../docs/agents.md).
+- **Terminals** — each machine with the terminals open on it, *New terminal*,
+  and how to add a machine. One that is off shows when it was last seen.
+  Amber *new output* when a terminal printed something you haven't looked at.
+- **Watching terminals** — a periodic background check (15/30/60 min, WorkManager)
   and an optional 45-second live-watch foreground service. One notification
   per machine for new session output; separate channel for offline alerts.
   Tapping one deep-links straight into that machine's terminal.
-- **Session notifications** — `termulaa notify` on any computer reaches the
+- **Notifications from agents** — `termulaa notify` on any computer reaches the
   phone: one channel per level (finished, needs your decision, blocked),
-  spoken into earphones, encrypted to a key only the phone holds and carried
-  by ntfy.sh. Turn it on in Settings > Session notifications. Design and
+  spoken into earphones, encrypted to a key only the phone holds. A tap opens
+  the agent. Turn it on in Settings > Notifications. Design and
   tests: [docs/notify.md](../docs/notify.md).
 - **Session calls** — a notification can ring as a call; you talk, the
-  session answers in speech. Calls tab > Recognition picks who hears you:
+  session answers in speech. Settings > Calls picks who hears you:
   Android online or on device, Whisper on the phone (a 160 MB model, fetched
   when chosen), Whisper on the session's Mac (`termulaa speech setup` there),
   or Google Cloud with your API key. [docs/call.md](../docs/call.md).

@@ -25,7 +25,7 @@ on 2026-11-27 (a 429, "daily message quota reached", until the day rolled
 over). memd now serves the same protocol at `https://<memd>/notify/<token>`
 with no quota (memd `docs/server.md`, "Notification Channels"): make a
 channel on memd's dashboard, Notifications; paste its address in the app,
-Settings > Session notifications > Server > Change; then run the app's new
+Settings > Notifications > Server > Change; then run the app's new
 setup line on each computer. The keys stay; only the address changes.
 
 **For anyone with a server** (0.16). The steps above are for one person at two
@@ -138,13 +138,14 @@ Plain JSON, age-encrypted, then base64, posted as the body (well under ntfy's
 - `title`: one line, 200 characters at most, written to be heard. It is the
   spoken line.
 - `body`, `link`: optional. The body is shown; it is read aloud after the
-  title only when "Read the details too" is on, and always by "Speak this". `link` is the session's Remote Control URL; a tap
-  opens the Claude app on it.
-- `key`: defaults to `from`. A newer message with the same key replaces the
+  title only when "Read the details too" is on, and always by "Speak this". `link` is the session's Remote Control URL,
+  a button on the agent's page in the app.
+- `key`: defaults to `from`; from Claude Code's hooks it is the agent's id
+  (docs/agents.md). A tap opens that agent in the app. A newer message with the same key replaces the
   old notification (Android notification tag).
 - `machine`, `pane`: where to answer it, filled in by `termulaa notify`
-  (the agent's label, and `$TMUX_PANE` or the termulaa session's id). The app types replies there; see
-  docs/call.md.
+  (the agent's label, and `$TMUX_PANE` or the termulaa session's id). Replies go to the
+  agent through its machine; see docs/call.md.
 - Cancel: `{"v":1,"cancel":"<key>"}` removes that notification.
 
 ## The sender: `termulaa notify`
@@ -184,7 +185,7 @@ termulaa notify setup "<endpoint> <age1…>"
 
 ## The app
 
-- **Settings > Session notifications:** "Turn on" makes the key pair and
+- **Settings > Notifications:** "Turn on" makes the key pair and
   topic; then the `termulaa notify setup "…"` command with a Copy button,
   "Send a test" (the phone seals a message to itself), the speech switches,
   and buttons for the battery exemption and exact alarms when missing.
@@ -240,7 +241,7 @@ termulaa notify setup "<endpoint> <age1…>"
   any app, with who sent it and the sentence, so nothing needs a tap to read.
   Off / Important / All, like the voice; it stays 3 to 20 seconds (6 by
   default, twice that for decisions and blockers); one card per sender, at
-  most three; tap opens the session, a sideways swipe dismisses. Needs
+  most three; tap opens the agent, a sideways swipe dismisses. Needs
   Android's "Display over other apps"; only while the screen is on.
 - **Speech engine:** Android's own TextToSpeech, which on his phone is Google's
   speech engine with on-device voices (no network needed for those).
@@ -263,7 +264,7 @@ the release workflow writes that manifest beside the APK. `versionName` is the
 repo's `VERSION` and `versionCode` amarit's `major*1000000 + minor*1000 +
 patch`, so the app and the binaries share one version. Releases happen when
 `VERSION` moves. The first update-capable build (0.7.0) is installed by hand
-once; Settings > About > "Check for updates" checks on demand.
+once; Settings > App > "Check for updates" checks on demand.
 
 ## Tests
 

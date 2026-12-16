@@ -75,7 +75,7 @@ fun ConnectScreen(
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "remote terminals on your phone",
+                text = "Your coding agents and terminals, from anywhere.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = Palette.Dim,
             )
@@ -113,7 +113,7 @@ fun ConnectScreen(
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "Get a code from the server's Phone page — " +
+                text = "Get a code from the server's Settings page — " +
                     "works with Google/SSO sign-in",
                 style = MaterialTheme.typography.bodySmall,
                 color = Palette.Dim,

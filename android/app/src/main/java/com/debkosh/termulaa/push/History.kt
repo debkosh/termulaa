@@ -20,9 +20,7 @@ data class HistoryEntry(
     val key: String = "",
     /** Taken back by the sender (he answered at the computer). */
     val taken: Boolean = false,
-    /** Seen in the app, in its conversation. */
-    val read: Boolean = false,
-    /** Where to answer it: the sender's machine and tmux pane (docs/call.md). */
+    /** Where to answer it: the sender's machine and terminal (docs/call.md). */
     val machine: String = "",
     val pane: String = "",
     /** [MSG] from the session, [MINE] his answer, [CALL] a call in the log. */
@@ -31,6 +29,8 @@ data class HistoryEntry(
     /** Who it is from, as a conversation is named. */
     val sender: String get() = from.ifBlank { "termulaa" }
 
+    val address: Address? get() = if (machine.isEmpty()) null else Address(machine, key, pane)
+
     companion object {
         const val MSG = "msg"
         const val MINE = "mine"
@@ -38,19 +38,22 @@ data class HistoryEntry(
     }
 }
 
-/** One sender's messages, newest first: a session is one person. */
+/** One sender's messages, newest first. */
 data class Conversation(val sender: String, val entries: List<HistoryEntry>) {
     val latest: HistoryEntry get() = entries.first()
-    val unread: Int get() = entries.count { !it.read && !it.taken && it.kind == HistoryEntry.MSG }
-    /** The newest link, which opens the session. */
-    val link: String get() = entries.firstOrNull { it.link.isNotEmpty() }?.link ?: ""
     /** Where an answer goes, from its newest message that says; null when none does. */
-    val address: Address? get() = entries.firstOrNull { it.pane.isNotEmpty() && it.machine.isNotEmpty() }
-        ?.let { Address(it.machine, it.pane) }
+    val address: Address? get() = entries.firstNotNullOfOrNull { it.address }
 }
 
-/** A session's machine (its label on the server) and tmux pane. */
-data class Address(val machine: String, val pane: String)
+/**
+ * Who to answer: the agent [id] on [machine] (its label on the server), and
+ * the terminal it runs in, "" without one.
+ */
+data class Address(val machine: String, val id: String, val pane: String) {
+    /** An agent may notify under another name than before; where it runs does not change. */
+    fun same(other: Address): Boolean =
+        machine == other.machine && (id.isNotEmpty() && id == other.id || pane.isNotEmpty() && pane == other.pane)
+}
 
 /**
  * The last [MAX] notifications, newest first, in a file in the app's
@@ -75,26 +78,9 @@ class History(private val file: File) {
         save(_entries.value.map { if (it.key == key) it.copy(taken = true) else it })
     }
 
-    /** Marks a sender's conversation as read. */
-    @Synchronized
-    fun markRead(sender: String) {
-        if (_entries.value.none { it.sender == sender && !it.read }) return
-        save(_entries.value.map { if (it.sender == sender) it.copy(read = true) else it })
-    }
-
     /** A sender's messages still standing (not taken back), newest first. */
     fun recent(sender: String, limit: Int): List<HistoryEntry> =
         _entries.value.filter { it.sender == sender && !it.taken && it.kind == HistoryEntry.MSG }.take(limit)
-
-    /** A sender's conversation now, or null. */
-    fun conversation(sender: String): Conversation? =
-        _entries.value.filter { it.sender == sender }.takeIf { it.isNotEmpty() }?.let { Conversation(sender, it) }
-
-    /** The calls in the log, newest first. */
-    fun calls(): List<HistoryEntry> = _entries.value.filter { it.kind == HistoryEntry.CALL }
-
-    @Synchronized
-    fun clear() = save(emptyList())
 
     @Synchronized
     fun clear(sender: String) = save(_entries.value.filter { it.sender != sender })

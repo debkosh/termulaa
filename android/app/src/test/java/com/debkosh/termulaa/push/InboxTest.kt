@@ -67,8 +67,8 @@ class InboxTest {
         h.add(HistoryEntry("2", 2, "blocker", "b", "second"))
         h.add(HistoryEntry("2", 2, "blocker", "b", "second"))
         assertEquals(listOf("2", "1"), History(f).entries.value.map { it.id })
-        h.clear()
-        assertTrue(History(f).entries.value.isEmpty())
+        h.clear("b")
+        assertEquals(listOf("1"), History(f).entries.value.map { it.id })
     }
 
     @Test fun cancelRemovesByKey() {

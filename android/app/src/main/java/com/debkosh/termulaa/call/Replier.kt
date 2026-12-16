@@ -1,6 +1,6 @@
 package com.debkosh.termulaa.call
 
-import com.debkosh.termulaa.net.AgentsResult
+import com.debkosh.termulaa.net.MachinesResult
 import com.debkosh.termulaa.net.MemdClient
 import com.debkosh.termulaa.net.MemdError
 import com.debkosh.termulaa.net.Outcome
@@ -8,28 +8,42 @@ import com.debkosh.termulaa.push.Address
 import java.io.IOException
 
 /**
- * Answers a session: types the words into its tmux pane or termulaa tab,
- * through the machine's termulaa agent (POST api/type, docs/call.md). The
- * machine is found by its label among the agents connected now.
+ * Says something to an agent: its machine is told (POST api/agents/<id>/reply,
+ * docs/agents.md) and knows how to reach it. The machine is found by its label
+ * among those connected now.
  */
 class Replier(private val client: MemdClient) {
 
     private val urls = java.util.concurrent.ConcurrentHashMap<String, String>()
 
-    /** Null when typed, else why not, said so he can hear it. */
+    /** Null when it was said, else why not, in words he can hear. */
     suspend fun send(to: Address, text: String): String? {
         val url = urls[to.machine] ?: lookUp(to.machine) ?: return "${to.machine} is not connected"
-        return when (val out = client.typeInto(url, to.pane, text)) {
+        val error = say(url, to, text) ?: return null
+        urls.remove(to.machine)
+        // The machine may have reconnected under a new address: one more try.
+        val again = lookUp(to.machine)
+        if (again != null && again != url) return say(again, to, text)
+        return error
+    }
+
+    private suspend fun say(url: String, to: Address, text: String): String? {
+        var out = client.reply(url, to.id, text)
+        if (out is Outcome.Err && (out.error as? MemdError.Http)?.code == 404) {
+            if (client.agents(url) is Outcome.Ok) return "it has ended"
+            // A termulaa before 0.17 keeps no list, and types where it is told.
+            if (to.pane.isEmpty()) return "it can only be answered on ${to.machine}"
+            out = client.typeInto(url, to.pane, text)
+        }
+        return when (out) {
             is Outcome.Ok -> null
-            is Outcome.Err -> {
-                urls.remove(to.machine)
-                // The agent may have reconnected under a new address: one more try.
-                val again = lookUp(to.machine)
-                if (again != null && again != url && client.typeInto(again, to.pane, text) is Outcome.Ok) null
-                else "could not reach the session"
-            }
+            is Outcome.Err -> (out.error as? MemdError.Said)?.reason ?: "could not reach it"
         }
     }
+
+    /** Whether an agent's machine can give it an answer now. */
+    suspend fun canAnswer(to: Address): Boolean =
+        lookUp(to.machine)?.let { client.agent(it, to.id).valueOrNull()?.can_reply } == true
 
     /** Has [machine] transcribe one recording with Whisper (POST api/transcribe). */
     suspend fun transcribe(machine: String, wav: ByteArray): Result<String> {
@@ -56,8 +70,8 @@ class Replier(private val client: MemdClient) {
         name ?: client.session().valueOrNull()?.name?.also { name = it } ?: "The user"
 
     private suspend fun lookUp(machine: String): String? {
-        val agents = (client.agents().valueOrNull() as? AgentsResult.Machines)?.agents ?: return null
-        val url = agents.firstOrNull { it.label == machine }?.url ?: return null
+        val machines = (client.machines().valueOrNull() as? MachinesResult.Connected)?.machines ?: return null
+        val url = machines.firstOrNull { it.label == machine }?.url ?: return null
         urls[machine] = url
         return url
     }

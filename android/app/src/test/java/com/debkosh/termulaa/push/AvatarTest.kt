@@ -25,6 +25,5 @@ class AvatarTest {
         val c = History.conversations(e)
         assertEquals(listOf("b", "a"), c.map { it.sender })
         assertEquals(listOf("b2", "b1"), c[0].entries.map { it.title })
-        assertEquals(2, c[0].unread)
     }
 }

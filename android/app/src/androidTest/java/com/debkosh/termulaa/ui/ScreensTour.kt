@@ -1,12 +1,19 @@
 package com.debkosh.termulaa.ui
 
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.debkosh.termulaa.AppGraph
+import com.debkosh.termulaa.data.Agent
+import com.debkosh.termulaa.data.AgentMessage
+import com.debkosh.termulaa.data.AgentRow
+import com.debkosh.termulaa.data.Ask
+import com.debkosh.termulaa.data.MachineAgents
+import com.debkosh.termulaa.data.MachineRow
+import com.debkosh.termulaa.data.TabInfo
 import com.debkosh.termulaa.push.HistoryEntry
 import com.debkosh.termulaa.push.PushMessage
 import org.junit.Rule
@@ -14,7 +21,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Not a check: renders the notification screens with sample messages and
+ * Not a check: renders the screens with sample agents, machines and messages and
  * saves a screenshot of each to /sdcard/Download/tour-*.png, for a
  * person to look at. Run on demand with -e class ...ScreensTour.
  */
@@ -38,42 +45,61 @@ class ScreensTour {
         android.os.ParcelFileDescriptor.AutoCloseInputStream(pfd).use { it.readBytes() }
     }
 
-    private fun seed() {
-        val now = System.currentTimeMillis() / 1000
-        val h = graph.pushHistory
-        h.clear()
-        fun add(i: Int, ago: Long, level: String, from: String, title: String, body: String = "", key: String = from,
-                kind: String = HistoryEntry.MSG) =
-            h.add(HistoryEntry(id = "t$i", at = now - ago, level = level, from = from, title = title, body = body,
-                link = "https://claude.ai/code/session_x$i", key = key, machine = "debmin-mac", pane = "%$i",
-                kind = kind, read = kind != HistoryEntry.MSG))
-        add(1, 7200, "info", "[project-b] release", "The nightly build passed on every platform.")
-        add(2, 3000, "info", "[memd] phone notifications", "Notification channels are live in memd.")
-        add(3, 2400, "decision", "[project-b] release", "Ready to merge 0.9; it needs your yes.",
-            "Changelog and screenshots are in the merge request.")
-        add(4, 900, "blocker", "[project-b] passwords", "The keychain test needs you to unlock the Mac.")
-        add(5, 300, "info", "[setup] home interior discussion", "Drafted three layouts for the study.")
-        add(6, 60, "decision", "[project-b] ux: homepage", "Pick a hero image: the dark one or the light one?")
-        add(7, 2300, "info", "[project-b] release", "Missed call", kind = HistoryEntry.CALL)
-        add(8, 2000, "info", "[project-b] release", "Yes, merge it, but ask ux if any screenshots are pending first.",
-            kind = HistoryEntry.MINE)
-        add(9, 1900, "info", "[project-b] release", "Incoming call, 3 min", kind = HistoryEntry.CALL)
-        h.markRead("[memd] phone notifications")
-    }
+    private val now = System.currentTimeMillis()
+    private val laptop = MachineAgents("m1", "asha-laptop", now, emptyList(), url = "/")
+    private val mini = MachineAgents("m2", "asha-mini", now, emptyList())
+
+    private fun ago(minutes: Long) = now / 1000 - minutes * 60
+
+    private val checkout = AgentRow(
+        Agent("1", "shop: checkout", "Claude Code", state = Agent.NEEDS, at = ago(2), can_reply = true, pane = "%1",
+            link = "https://claude.ai/code/session_1",
+            ask = Ask("q", "Wants to run the database change", "npm run migrate -- add-coupon-column"),
+            messages = listOf(
+                AgentMessage("1", ago(12), title = "The new checkout is ready and its tests pass. It needs one database change."),
+                AgentMessage("2", ago(9), "you", title = "Is it safe to undo?"),
+                AgentMessage("3", ago(8), title = "Yes. It only adds a column, and I have the command to remove it."),
+            )),
+        laptop, "asha-laptop",
+        calls = listOf(HistoryEntry("c", ago(10), "info", "shop: checkout", "Missed call", kind = HistoryEntry.CALL)),
+    )
+    private val rows = listOf(
+        checkout,
+        AgentRow(Agent("2", "blog: new theme", state = Agent.NEEDS, at = ago(14), level = "blocker",
+            last = "Dark or light header?", can_reply = true), laptop, "asha-laptop"),
+        AgentRow(Agent("3", "shop: slow search", "Codex", state = Agent.WORKING, at = ago(0)), laptop, "asha-laptop"),
+        AgentRow(Agent("4", "nightly backup", state = Agent.FINISHED, at = ago(180), last = "Backed up 41 GB"), mini, "asha-mini"),
+    )
+
+    private fun tabs(vararg names: String) = names.map { TabInfo(it, it) }
+
+    private val machines = listOf(
+        MachineRow("m1", "asha-laptop", true, "/", tabs("shop", "shop: server", "blog"), now - 60_000, false, false, null, true),
+        MachineRow("m2", "asha-mini", false, null, null, null, false, false, now - 7_200_000, true),
+    )
 
     @Test fun tour() {
-        seed()
+        val state = HomeUiState(rows = machines)
+        val thread = androidx.compose.runtime.mutableStateOf(false)
         rule.setContent {
             TermulaaTheme {
-                MachinesScreen(MachinesUiState(), notifications = { NotificationsList(System.currentTimeMillis()) },
-                    calls = { CallsTab(System.currentTimeMillis()) {} }, availability = "Available")
+                if (thread.value) AgentThread(checkout, now)
+                else HomeScreen { tab ->
+                    when (tab) {
+                        HomeTab.AGENTS -> AgentsScreen(rows, state)
+                        HomeTab.TERMINALS -> TerminalsScreen(state)
+                        HomeTab.SETTINGS -> SettingsScreen {}
+                    }
+                }
             }
         }
-        shot("1-chats")
-        rule.onNodeWithText("release").performClick()
-        shot("2-thread")
-        rule.onNodeWithTag("tab-Calls").performClick()
-        shot("6-calls")
+        shot("1-agents")
+        rule.onNodeWithTag("tab-Terminals").performClick()
+        shot("2-terminals")
+        rule.onNodeWithTag("tab-Settings").performClick()
+        shot("3-settings")
+        thread.value = true
+        shot("4-agent")
     }
 
     @Test fun callScreen() {
@@ -98,12 +124,14 @@ class ScreensTour {
         graph.pushStore.enabled = true
         rule.setContent {
             TermulaaTheme {
-                SettingsScreen("https://memd.example.com", "0.8.0", 15, true, {}, {}, {}, {}, {}, {})
+                HomeScreen { SettingsScreen { if (it == SettingsSection.CALLS) CallSettings() else PushSettings() } }
             }
         }
-        shot("3-settings-notifications")
-        rule.onNodeWithText("Terminals").performClick()
-        shot("4-settings-terminals")
+        rule.onNodeWithTag("settings-NOTIFICATIONS").performClick()
+        shot("5-settings-notifications")
+        rule.onNodeWithContentDescription("Back to Settings").performClick()
+        rule.onNodeWithTag("settings-CALLS").performClick()
+        shot("6-settings-calls")
     }
 
     @Test fun popup() {
@@ -114,6 +142,6 @@ class ScreensTour {
         graph.popup.show(PushMessage(level = "info", from = "[memd] phone notifications",
             title = "Notification channels are live in memd."), spoken = true)
         Thread.sleep(1500)
-        capture("5-popup")
+        capture("9-popup")
     }
 }

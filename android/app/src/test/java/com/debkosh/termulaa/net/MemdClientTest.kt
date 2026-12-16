@@ -75,8 +75,8 @@ class MemdClientTest {
         assertEquals(listOf("memd_session=COOKIE1"), cookieChanges)
 
         // …and sent on the next request.
-        val agents = client.agents()
-        assertTrue(agents is Outcome.Ok)
+        val machines = client.machines()
+        assertTrue(machines is Outcome.Ok)
         val agentsReq = server.takeRequest()
         assertEquals("/rc/api/agents", agentsReq.path)
         assertEquals("memd_session=COOKIE1", agentsReq.getHeader("Cookie"))
@@ -119,10 +119,10 @@ class MemdClientTest {
         server.enqueue(loginOk())                                               // re-login
         server.enqueue(jsonResponse(agentsBody))                                // agents #2
 
-        val out = client.agents()
+        val out = client.machines()
         assertTrue("expected Ok, got $out", out is Outcome.Ok)
-        val machines = (out as Outcome.Ok).value as AgentsResult.Machines
-        assertEquals("a1b2c3d4", machines.agents.single().id)
+        val machines = (out as Outcome.Ok).value as MachinesResult.Connected
+        assertEquals("a1b2c3d4", machines.machines.single().id)
 
         assertEquals("/rc/api/agents", server.takeRequest().path)
         assertEquals("/api/auth/login", server.takeRequest().path)
@@ -138,7 +138,7 @@ class MemdClientTest {
         server.enqueue(jsonResponse("""{"error":"unauthorized"}""", code = 401)) // agents
         server.enqueue(jsonResponse("""{"error":"bad credentials"}""", code = 401)) // login
 
-        val out = client.agents()
+        val out = client.machines()
         assertTrue(out is Outcome.Err)
         assertTrue((out as Outcome.Err).error is MemdError.SignedOut)
         assertEquals(2, server.requestCount) // no retry after failed login
@@ -147,7 +147,7 @@ class MemdClientTest {
     @Test
     fun `401 with no stored creds is SignedOut immediately`() = runTest {
         server.enqueue(jsonResponse("""{"error":"unauthorized"}""", code = 401))
-        val out = client.agents()
+        val out = client.machines()
         assertTrue((out as Outcome.Err).error is MemdError.SignedOut)
         assertEquals(1, server.requestCount) // no login attempt without creds
     }
@@ -159,7 +159,7 @@ class MemdClientTest {
         server.enqueue(loginOk())                      // login "succeeds"
         server.enqueue(jsonResponse("{}", code = 401)) // agents #2 still 401
 
-        val out = client.agents()
+        val out = client.machines()
         assertTrue((out as Outcome.Err).error is MemdError.SignedOut)
         assertEquals(3, server.requestCount)
     }
@@ -186,46 +186,46 @@ class MemdClientTest {
                 .setHeader("Content-Type", "text/html; charset=utf-8")
                 .setBody("<!doctype html><html><body>SPA</body></html>")
         )
-        val out = client.agents()
+        val out = client.machines()
         assertTrue((out as Outcome.Err).error is MemdError.NotJson)
     }
 
     @Test
     fun `json content-type with html body is still NotJson`() = runTest {
         server.enqueue(jsonResponse("<!doctype html>"))
-        val out = client.agents()
+        val out = client.machines()
         assertTrue((out as Outcome.Err).error is MemdError.NotJson)
     }
 
     @Test
     fun `malformed json is BadPayload`() = runTest {
         server.enqueue(jsonResponse("""{"agents":"nope"}"""))
-        val out = client.agents()
+        val out = client.machines()
         assertTrue((out as Outcome.Err).error is MemdError.BadPayload)
     }
 
     @Test
     fun `server error code is typed`() = runTest {
         server.enqueue(jsonResponse("""{"error":"boom"}""", code = 503))
-        val out = client.agents()
+        val out = client.machines()
         assertEquals(503, ((out as Outcome.Err).error as MemdError.Http).code)
     }
 
     @Test
     fun `view_host mode is surfaced as its own state`() = runTest {
         server.enqueue(jsonResponse("""{"agents":[],"view_host":"view.example.com"}"""))
-        val out = client.agents()
-        val vh = (out as Outcome.Ok).value as AgentsResult.ViewHostMode
+        val out = client.machines()
+        val vh = (out as Outcome.Ok).value as MachinesResult.ViewHostMode
         assertEquals("view.example.com", vh.viewHost)
     }
 
     @Test
     fun `tabs URL is built from the agent url`() = runTest {
-        val agentUrl = "/rc/t/${"a".repeat(64)}/"
+        val machineUrl = "/rc/t/${"a".repeat(64)}/"
         server.enqueue(jsonResponse("""[{"id":"t1","name":"x","pane_count":1,"alive":true,"last_active":"2026-08-30T09:00:00Z"}]"""))
-        val out = client.tabs(agentUrl)
+        val out = client.tabs(machineUrl)
         assertTrue(out is Outcome.Ok)
-        assertEquals("${agentUrl}api/tabs", server.takeRequest().path)
+        assertEquals("${machineUrl}api/tabs", server.takeRequest().path)
     }
 
     // ── pairing: redeem / bearer re-auth / revoke ──────────────────────────
@@ -260,7 +260,7 @@ class MemdClientTest {
 
         assertTrue(client.hasAppToken())
         // The Set-Cookie signed us in: the cookie rides the next request.
-        client.agents()
+        client.machines()
         assertEquals("memd_session=PAIRED", server.takeRequest().getHeader("Cookie"))
     }
 
@@ -280,7 +280,7 @@ class MemdClientTest {
         val err = (out as Outcome.Err).error
         assertEquals(401, (err as MemdError.Http).code)
         assertEquals(
-            "That pairing code is invalid or expired — get a fresh one from the server's Phone page",
+            "That pairing code is invalid or expired — get a fresh one from the server's Settings page",
             describePairError(err),
         )
         assertTrue(!client.hasAppToken())
@@ -303,7 +303,7 @@ class MemdClientTest {
         server.enqueue(bearerSessionOk())                                        // bearer re-auth
         server.enqueue(jsonResponse(agentsBody))                                 // agents #2
 
-        val out = client.agents()
+        val out = client.machines()
         assertTrue("expected Ok, got $out", out is Outcome.Ok)
 
         assertEquals("/rc/api/agents", server.takeRequest().path)
@@ -324,7 +324,7 @@ class MemdClientTest {
         server.enqueue(jsonResponse("""{"error":"unauthorized"}""", code = 401)) // agents
         server.enqueue(jsonResponse("""{"error":"unauthorized"}""", code = 401)) // bearer
 
-        val out = client.agents()
+        val out = client.machines()
         val err = (out as Outcome.Err).error
         assertTrue(err is MemdError.SignedOut)
         assertEquals(MemdClient.UNPAIRED_NOTICE, (err as MemdError.SignedOut).notice)
@@ -339,7 +339,7 @@ class MemdClientTest {
         server.enqueue(jsonResponse("""{"error":"unauthorized"}""", code = 401))
         server.enqueue(loginOk())
         server.enqueue(jsonResponse(agentsBody))
-        assertTrue(client.agents() is Outcome.Ok)
+        assertTrue(client.machines() is Outcome.Ok)
         server.takeRequest()
         assertEquals("/api/auth/login", server.takeRequest().path)
     }
@@ -413,7 +413,7 @@ class MemdClientTest {
         secrets.put("cookie.host", server.url("/").host)
         secrets.put("cookie.expires", (System.currentTimeMillis() - 86_400_000).toString())
         server.enqueue(jsonResponse(agentsBody))
-        client.agents()
+        client.machines()
         assertNull(server.takeRequest().getHeader("Cookie"))
     }
 
@@ -432,7 +432,7 @@ class MemdClientTest {
         val c = MemdClient(baseProvider = { base }, creds = secrets, cookieJar = cookieJar, client = http)
         server.enqueue(jsonResponse(agentsBody))
 
-        assertTrue(c.agents() is Outcome.Ok)
+        assertTrue(c.machines() is Outcome.Ok)
         assertNotEquals(Thread.currentThread(), bodyReadOn)
     }
 

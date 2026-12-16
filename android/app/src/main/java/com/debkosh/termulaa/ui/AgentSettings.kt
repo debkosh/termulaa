@@ -55,7 +55,7 @@ private fun AgentSettingsBody(refresh: () -> Unit) {
 
     SectionLabel("This phone as a machine")
     Text(
-        "Sessions on your computers can run commands here (termulaa exec), for example to reach devices on your home network.",
+        "Agents on your computers can run commands here (termulaa exec), for example to reach devices on your home network.",
         color = Palette.Dim, style = MaterialTheme.typography.bodySmall,
     )
 
@@ -83,7 +83,7 @@ private fun AgentSettingsBody(refresh: () -> Unit) {
     }
 
     Text(
-        "Need a tool such as curl or jq? A session can run: pkg install curl",
+        "Need a tool such as curl or jq? An agent can run: pkg install curl",
         color = Palette.Dim, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp),
     )
 
@@ -134,7 +134,7 @@ private fun PairForm(agent: Agent, refresh: () -> Unit) {
     val server = AppGraph.get(context).currentBase()
 
     Text(
-        "On the server's Machines page, tap Add a machine, then enter the code from its command here.",
+        "On the server's Terminals page, tap Add a machine, then enter the code from its command here.",
         color = Palette.Text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 12.dp),
     )
     OutlinedTextField(
