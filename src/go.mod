@@ -13,7 +13,7 @@ require (
 require (
 	// age encrypts `termulaa notify` messages to the phone app's key, so the
 	// public ntfy server carries only ciphertext; never hand-roll that.
-	filippo.io/age v1.3.2
+	filippo.io/age v1.4.0
 	github.com/sudiptadeb/amarit v0.3.1
 )
 
