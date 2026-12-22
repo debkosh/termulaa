@@ -6,6 +6,8 @@ package main
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
+	"log"
 	"net/http"
 	"net/url"
 	"slices"
@@ -23,6 +25,7 @@ const browserHoldFor = 5 * time.Minute
 type browserViewer struct {
 	key     string // the page's own, the same when it connects again
 	conn    *websocket.Conn
+	b       *browser // whose tab is shown
 	out     chan viewerFrame
 	once    sync.Once
 	tab     string
@@ -53,47 +56,57 @@ func (v *browserViewer) tell(m map[string]any) {
 }
 
 // tellViewers sends every page the tabs, who has them and what is asked.
-func (b *browser) tellViewers() {
+func tellViewers() {
 	type tab struct {
 		*browserTab
-		Held string `json:"held,omitempty"` // "you" or "other"
-		Ask  string `json:"ask,omitempty"`
-		Why  string `json:"why,omitempty"`
+		Profile string `json:"profile"`
+		Held    string `json:"held,omitempty"` // "you" or "other"
+		Ask     string `json:"ask,omitempty"`
+		Why     string `json:"why,omitempty"`
 	}
-	for v := range b.viewers {
+	for v := range browserViewers {
 		tabs := []tab{}
-		for _, id := range b.order {
-			t := tab{browserTab: b.tabs[id]}
-			if h := b.holds[id]; h != nil {
-				t.Held = "other"
-				if h.key == v.key {
-					t.Held = "you"
+		for _, b := range browsers {
+			for _, id := range b.order {
+				t := tab{browserTab: b.tabs[id], Profile: b.profile}
+				if h := b.holds[id]; h != nil {
+					t.Held = "other"
+					if h.key == v.key {
+						t.Held = "you"
+					}
 				}
-			}
-			for _, a := range b.asks {
-				if a.tab == id {
-					t.Ask, t.Why = a.id, a.why
+				for _, a := range b.asks {
+					if a.tab == id {
+						t.Ask, t.Why = a.id, a.why
+					}
 				}
+				tabs = append(tabs, t)
 			}
-			tabs = append(tabs, t)
 		}
+		slices.SortFunc(tabs, func(a, b tab) int { return a.seq - b.seq })
 		v.tell(map[string]any{"t": "tabs", "tabs": tabs, "tab": v.tab})
 	}
 }
 
 // show turns the page to a tab.
-func (v *browserViewer) show(b *browser, tab string) {
-	if v.tab == tab && v.session != "" || b.tabs[tab] == nil {
+func (v *browserViewer) show(tab string) {
+	var b *browser
+	for _, other := range browsers {
+		if other.tabs[tab] != nil {
+			b = other
+		}
+	}
+	if b == nil || v.tab == tab && v.session != "" {
 		return
 	}
-	v.leave(b)
-	v.tab = tab
+	v.leave()
+	v.b, v.tab = b, tab
 	b.send("", "Target.attachToTarget", map[string]any{"targetId": tab, "flatten": true}, func(m cdpMessage) {
 		var r struct{ SessionID string }
 		if json.Unmarshal(m.Result, &r) != nil || r.SessionID == "" {
 			return
 		}
-		if v.tab != tab || !b.viewers[v] {
+		if v.tab != tab || !browserViewers[v] {
 			b.send("", "Target.detachFromTarget", map[string]any{"sessionId": r.SessionID}, nil)
 			return
 		}
@@ -106,7 +119,7 @@ func (v *browserViewer) show(b *browser, tab string) {
 		do("Page.startScreencast", map[string]any{"format": "jpeg", "quality": 70, "maxWidth": 1920, "maxHeight": 1920})
 		b.named(tab)
 	})
-	b.tellViewers()
+	tellViewers()
 }
 
 // named learns a tab's title, which Chrome does not tell of when it changes.
@@ -115,20 +128,20 @@ func (b *browser) named(tab string) {
 		var r struct{ TargetInfo targetInfo }
 		if t := b.tabs[tab]; t != nil && json.Unmarshal(m.Result, &r) == nil && r.TargetInfo.TargetID != "" {
 			t.Title, t.URL = r.TargetInfo.Title, r.TargetInfo.URL
-			b.tellViewers()
+			tellViewers()
 		}
 	})
 }
 
-func (v *browserViewer) leave(b *browser) {
-	if v.session != "" {
+func (v *browserViewer) leave() {
+	if b := v.b; b != nil && v.session != "" {
 		b.send("", "Target.detachFromTarget", map[string]any{"sessionId": v.session}, nil)
 		delete(b.sessions, v.session)
 		for id := range v.frames {
 			delete(b.sessions, id)
 		}
 	}
-	v.session, v.tab, v.frames, v.w = "", "", map[string]bool{}, 0
+	v.b, v.session, v.tab, v.frames, v.w = nil, "", "", map[string]bool{}, 0
 }
 
 func (v *browserViewer) event(b *browser, s *cdpSession, m cdpMessage) {
@@ -227,15 +240,20 @@ type viewerInput struct {
 	Index   int
 }
 
-func (v *browserViewer) handle(b *browser, in viewerInput) {
+func (v *browserViewer) handle(in viewerInput) {
+	if in.T == "tab" {
+		v.show(in.ID)
+		return
+	}
+	b := v.b
+	if b == nil {
+		return
+	}
 	switch in.T {
 	case "drawn":
 		if v.session != "" {
 			b.send(v.session, "Page.screencastFrameAck", map[string]any{"sessionId": in.N}, nil)
 		}
-		return
-	case "tab":
-		v.show(b, in.ID)
 		return
 	case "take":
 		if b.tabs[v.tab] == nil {
@@ -248,7 +266,7 @@ func (v *browserViewer) handle(b *browser, in viewerInput) {
 		h := &browserHold{key: v.key, from: tab}
 		h.expiry = time.AfterFunc(browserHoldFor, func() { b.lapse(tab, h) })
 		b.holds[tab] = h
-		b.tellViewers()
+		tellViewers()
 		b.send(v.session, "Runtime.evaluate", evaluate(jsFirstField), func(m cdpMessage) {
 			var at []float64
 			if evaluated(m, &at); len(at) == 2 {
@@ -259,7 +277,7 @@ func (v *browserViewer) handle(b *browser, in viewerInput) {
 	case "release":
 		if b.holder(v) {
 			b.release(v.tab)
-			b.tellViewers()
+			tellViewers()
 		}
 		return
 	case "answer":
@@ -273,7 +291,7 @@ func (v *browserViewer) handle(b *browser, in viewerInput) {
 			b.release(tab)
 		}
 		b.settle(in.ID, in.OK)
-		b.tellViewers()
+		tellViewers()
 		return
 	}
 	if !b.holder(v) || v.session == "" {
@@ -306,7 +324,7 @@ func (v *browserViewer) handle(b *browser, in viewerInput) {
 				mouse("mousePressed", n)
 				mouse("mouseReleased", n)
 			}
-			time.AfterFunc(120*time.Millisecond, func() { v.sayFocus(b) })
+			time.AfterFunc(120*time.Millisecond, func() { v.sayFocus() })
 		})
 	case "pick":
 		where, _ := json.Marshal([]float64{in.X, in.Y})
@@ -332,7 +350,7 @@ func (v *browserViewer) handle(b *browser, in viewerInput) {
 		do("Input.dispatchKeyEvent", p)
 		do("Input.dispatchKeyEvent", map[string]any{"type": "keyUp", "key": in.Key, "code": in.Code, "windowsVirtualKeyCode": in.VK, "modifiers": in.Mods})
 		if in.Key == "Tab" || in.Key == "Enter" {
-			time.AfterFunc(120*time.Millisecond, func() { v.sayFocus(b) })
+			time.AfterFunc(120*time.Millisecond, func() { v.sayFocus() })
 		}
 	case "dialog":
 		do("Page.handleJavaScriptDialog", map[string]any{"accept": in.OK, "promptText": in.Text})
@@ -362,10 +380,11 @@ func (v *browserViewer) handle(b *browser, in viewerInput) {
 
 // sayFocus tells the page whether to open the keyboard. A sign-in is often a
 // frame of another site, which only its own session can look into.
-func (v *browserViewer) sayFocus(b *browser) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if v.session == "" {
+func (v *browserViewer) sayFocus() {
+	browserMu.Lock()
+	defer browserMu.Unlock()
+	b := v.b
+	if b == nil || v.session == "" {
 		return
 	}
 	sessions := []string{v.session}
@@ -397,8 +416,8 @@ func (v *browserViewer) sayFocus(b *browser) {
 // lapse ends a hold that nobody has used for a while. An open question keeps it:
 // the agent waits for the answer anyway.
 func (b *browser) lapse(tab string, h *browserHold) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
+	browserMu.Lock()
+	defer browserMu.Unlock()
 	if b.holds[tab] != h {
 		return
 	}
@@ -409,7 +428,7 @@ func (b *browser) lapse(tab string, h *browserHold) {
 		}
 	}
 	b.release(tab)
-	b.tellViewers()
+	tellViewers()
 }
 
 func webAddress(s string) (string, error) {
@@ -424,7 +443,7 @@ func webAddress(s string) (string, error) {
 	return s, err
 }
 
-func (v *browserViewer) serve(b *browser) {
+func (v *browserViewer) serve() {
 	armReadDeadline(v.conn)
 	v.conn.SetReadLimit(wsMaxMessageSize)
 	go func() {
@@ -448,10 +467,10 @@ func (v *browserViewer) serve(b *browser) {
 			}
 		}
 	}()
-	b.mu.Lock()
-	b.viewers[v] = true
-	b.tellViewers()
-	b.mu.Unlock()
+	browserMu.Lock()
+	browserViewers[v] = true
+	tellViewers()
+	browserMu.Unlock()
 	for {
 		var in viewerInput
 		_, data, err := v.conn.ReadMessage()
@@ -461,21 +480,21 @@ func (v *browserViewer) serve(b *browser) {
 		if json.Unmarshal(data, &in) != nil {
 			continue
 		}
-		b.mu.Lock()
-		v.handle(b, in)
-		b.mu.Unlock()
+		browserMu.Lock()
+		v.handle(in)
+		browserMu.Unlock()
 	}
-	b.mu.Lock()
-	v.leave(b)
-	delete(b.viewers, v)
+	browserMu.Lock()
+	v.leave()
+	delete(browserViewers, v)
 	v.hangUp()
-	b.mu.Unlock()
+	browserMu.Unlock()
 }
 
 // askLogin puts a page in front of the person, and waits for their word.
 func (b *browser) askLogin(r *http.Request, address, why, key, name string) (ok bool, at string, err error) {
 	u, _ := url.Parse(address)
-	b.mu.Lock()
+	browserMu.Lock()
 	tab := ""
 	for _, id := range b.order { // the agent may be on that site already
 		if at, err := url.Parse(b.tabs[id].URL); err == nil && b.tabs[id].Owner == key && at.Host == u.Host {
@@ -492,36 +511,43 @@ func (b *browser) askLogin(r *http.Request, address, why, key, name string) (ok 
 	} else {
 		made <- tab
 	}
-	b.mu.Unlock()
+	browserMu.Unlock()
 	tab = <-made
-	b.mu.Lock()
+	browserMu.Lock()
 	if b.tabs[tab] == nil {
-		b.mu.Unlock()
+		browserMu.Unlock()
 		return false, "", http.ErrServerClosed
 	}
 	a := &browserAsk{id: generateID(), tab: tab, why: why, done: make(chan bool, 1)}
 	b.asks = append(b.asks, a)
-	b.tellViewers()
-	b.mu.Unlock()
+	tellViewers()
+	browserMu.Unlock()
 	select {
 	case ok = <-a.done:
 	case <-r.Context().Done():
 		err = r.Context().Err()
 	}
-	b.mu.Lock()
-	defer b.mu.Unlock()
+	browserMu.Lock()
+	defer browserMu.Unlock()
 	b.settle(a.id, false)
+	if ok {
+		if err := noteSignIn(b.profile, u.Hostname()); err != nil {
+			log.Printf("browser: %v", err)
+		}
+	}
 	if t := b.tabs[tab]; t != nil {
 		at = t.URL
 	}
-	b.tellViewers()
+	tellViewers()
 	return ok, at, err
 }
 
 func registerBrowserRoutes(mux *http.ServeMux) {
-	open := func(w http.ResponseWriter) *browser {
-		b, err := openBrowser()
-		if err != nil {
+	open := func(w http.ResponseWriter, profile string) *browser {
+		b, err := openBrowser(cmp.Or(profile, sharedProfile))
+		if errors.Is(err, errNoProfile) {
+			http.Error(w, err.Error(), http.StatusNotFound)
+		} else if err != nil {
 			http.Error(w, err.Error(), http.StatusServiceUnavailable)
 		}
 		return b
@@ -537,7 +563,7 @@ func registerBrowserRoutes(mux *http.ServeMux) {
 			http.Error(w, "say who you are: termulaa browser connect", http.StatusBadRequest)
 			return
 		}
-		b := open(w)
+		b := open(w, r.URL.Query().Get("profile"))
 		if b == nil {
 			return
 		}
@@ -553,18 +579,14 @@ func registerBrowserRoutes(mux *http.ServeMux) {
 			http.Error(w, "invalid id", http.StatusBadRequest)
 			return
 		}
-		b := open(w)
-		if b == nil {
-			return
-		}
 		conn, err := upgrader.Upgrade(w, r, nil)
 		if err != nil {
 			return
 		}
-		(&browserViewer{key: key, conn: conn, out: make(chan viewerFrame, 256), frames: map[string]bool{}}).serve(b)
+		(&browserViewer{key: key, conn: conn, out: make(chan viewerFrame, 256), frames: map[string]bool{}}).serve()
 	})
 	mux.HandleFunc("POST /api/browser/login", func(w http.ResponseWriter, r *http.Request) {
-		var in struct{ URL, Why, As, Name string }
+		var in struct{ URL, Why, As, Name, Profile string }
 		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in) != nil || !isValidID(in.As) {
 			http.Error(w, "invalid request", http.StatusBadRequest)
 			return
@@ -574,7 +596,7 @@ func registerBrowserRoutes(mux *http.ServeMux) {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		b := open(w)
+		b := open(w, in.Profile)
 		if b == nil {
 			return
 		}

@@ -33,12 +33,19 @@ Client (reach a machine running the agent, from any terminal or script):
 Server and agent flags:
 `
 
-const helpBrowser = `usage: termulaa browser connect
-       termulaa browser login <url> [<why>]
+const helpBrowser = `usage: termulaa browser [-profile <name>] connect
+       termulaa browser [-profile <name>] login <url> [<why>]
+       termulaa browser profiles
+       termulaa browser create <name> <what it is for>
 
-One Chrome on this machine that every agent shares. Its sign-ins are kept, so
-a site the person signed in to once stays signed in, for every agent. They can
+A Chrome on this machine whose sign-ins are kept: a site the person signed in
+to once stays signed in, for every agent that uses the same profile. They can
 watch it, and take a tab over, on the machine's Browser page.
+
+Without -profile it is the one named shared, which is right for most work.
+Look at what there is before you ask for a sign-in: it may be there already.
+Make another only to be apart from the rest, as for a second account on the
+same site.
 
 connect  print the address to drive it at, with Playwright:
            const b = await chromium.connectOverCDP(address)
@@ -49,6 +56,9 @@ connect  print the address to drive it at, with Playwright:
 login    ask the person to sign in at url, and wait until they say they have.
          It may take hours. Connect again after it: the page they signed in on
          is among yours. Never ask for a password, and never type one.
+
+profiles list them: what each is for, and where the person has signed in.
+create   make one. Any agent can use it.
 
 While they hold a tab, what you do there waits until they give it back.
 

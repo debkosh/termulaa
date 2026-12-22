@@ -62,7 +62,7 @@ func TestBrowserLoginTellsThePhone(t *testing.T) {
 				write("rc.json", tc.rc)
 			}
 			var stderr strings.Builder
-			ok, at, err := browserLogin(strings.TrimPrefix(server.URL, "http://"), "https://portal.test/login", "why", "me", "agent", &stderr)
+			ok, at, err := browserLogin(strings.TrimPrefix(server.URL, "http://"), "https://portal.test/login", "why", "me", "agent", sharedProfile, &stderr)
 			if !ok || at != "https://portal.test/home" || err != nil || stderr.Len() > 0 {
 				t.Fatalf("%v %q %v, told %q", ok, at, err, stderr.String())
 			}

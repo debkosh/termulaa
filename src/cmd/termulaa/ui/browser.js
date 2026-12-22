@@ -63,6 +63,7 @@
   }
 
   // ---- what is on screen
+  const inProfile = t => t.profile === 'shared' ? '' : ' · ' + t.profile + ' profile';
   const note = s => { $('note').textContent = s; };
   function show() {
     const t = now(), held = mine();
@@ -77,10 +78,10 @@
     $('go').hidden = !t;
     if (!t) { note(''); return; }
     $('which').firstChild.textContent = t.title || site(t.url);
-    $('which').lastChild.textContent = site(t.url);
+    $('which').lastChild.textContent = site(t.url) + inProfile(t);
     if (t.ask) {
       $('ask').firstChild.textContent = t.agent + ' asks you to sign in to ' + site(t.url);
-      $('ask').lastChild.textContent = t.why || '';
+      $('ask').lastChild.textContent = (t.profile === 'shared' ? '' : `In the ${t.profile} profile. `) + (t.why || '');
     }
     $('go').textContent = held ? (t.ask ? "I'm signed in" : 'Give back') : t.ask ? 'Sign in' : 'Take control';
     note(held ? (t.ask ? '' : t.agent + ' waits') : t.held ? 'Controlled on another device' : t.ask ? '' : t.agent);
@@ -107,7 +108,9 @@
     const open = $('tabs').hidden; closeAll();
     if (!open) return;
     $('tabs').replaceChildren();
-    for (const t of [...tabs].reverse()) {
+    const byProfile = Map.groupBy([...tabs].reverse(), t => t.profile);
+    for (const [profile, its] of byProfile) for (const t of its) {
+      if (byProfile.size > 1 && t === its[0]) { const h = document.createElement('h2'); h.textContent = profile; $('tabs').append(h); }
       row($('tabs'), t.title || t.url, (t.ask ? 'Sign in for ' : '') + t.agent + ' · ' + site(t.url), t.id === tab, () => { chosen = true; closeAll(); pick(t.id); })
         .classList.toggle('asks', !!t.ask);
     }

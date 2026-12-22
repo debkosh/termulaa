@@ -1,8 +1,8 @@
 package main
 
-// One Chrome with a profile of its own, that agents drive with Playwright and
-// the person watches and controls (docs/browser.md). Chrome is spoken to over a
-// pipe, so there is no debugging port: everything passes through here.
+// The browser agents drive with Playwright and the person watches and controls
+// (docs/browser.md): a Chrome for each profile in use (browserprofile.go). It is
+// spoken to over a pipe, so there is no debugging port: everything passes here.
 
 import (
 	"bufio"
@@ -51,6 +51,7 @@ type browserTab struct {
 	URL   string `json:"url"`
 	Owner string `json:"-"` // the agent's key
 	Name  string `json:"agent"`
+	seq   int
 }
 
 type browserHold struct {
@@ -64,12 +65,14 @@ type browserAsk struct {
 	done         chan bool
 }
 
+// What the fields below hold is under browserMu, as is everything of an agent's
+// connection and a viewer's.
 type browser struct {
-	out    *os.File
-	cmd    *exec.Cmd
-	closed chan struct{}
+	profile string
+	out     *os.File
+	cmd     *exec.Cmd
+	closed  chan struct{}
 
-	mu       sync.Mutex
 	next     int
 	calls    map[int]func(cdpMessage)
 	sessions map[string]*cdpSession
@@ -77,7 +80,6 @@ type browser struct {
 	order    []string
 	holds    map[string]*browserHold
 	asks     []*browserAsk
-	viewers  map[*browserViewer]bool
 	agents   map[*browserAgent]bool
 	creating int           // tabs being made, whose owner is not known yet
 	unowned  []func() bool // new tabs an agent heard of before then: tells it, once it can
@@ -85,11 +87,13 @@ type browser struct {
 }
 
 var (
-	theBrowser   *browser
-	theBrowserMu sync.Mutex
-)
+	browserMu      sync.Mutex
+	browsers       = map[string]*browser{} // the running ones, by profile
+	browserViewers = map[*browserViewer]bool{}
+	browserTabs    int // how many there have been
 
-func browserDir() string { return filepath.Join(termulaaHome(), "browser") }
+	browserStart sync.Mutex // held while one starts, or all close
+)
 
 func browserProgram() (string, error) {
 	if p := os.Getenv("TERMULAA_BROWSER"); p != "" {
@@ -109,17 +113,18 @@ func browserProgram() (string, error) {
 	return "", errors.New("no Chrome on this machine")
 }
 
-// openBrowser returns the running browser, started if need be.
-func openBrowser() (*browser, error) {
-	theBrowserMu.Lock()
-	defer theBrowserMu.Unlock()
-	if b := theBrowser; b != nil {
-		b.mu.Lock()
-		gone := b.gone
-		b.mu.Unlock()
-		if !gone {
-			return b, nil
-		}
+// openBrowser returns the profile's running browser, started if need be.
+func openBrowser(profile string) (*browser, error) {
+	if err := profileExists(profile); err != nil {
+		return nil, err
+	}
+	browserStart.Lock()
+	defer browserStart.Unlock()
+	browserMu.Lock()
+	b := browsers[profile]
+	browserMu.Unlock()
+	if b != nil {
+		return b, nil
 	}
 	program, err := browserProgram()
 	if err != nil {
@@ -127,9 +132,7 @@ func openBrowser() (*browser, error) {
 	}
 	// A Chrome from before a restart may still be closing the profile.
 	for range 10 {
-		var b *browser
-		if b, err = startBrowser(program); err == nil {
-			theBrowser = b
+		if b, err = startBrowser(program, profile); err == nil {
 			return b, nil
 		}
 		time.Sleep(time.Second)
@@ -137,14 +140,22 @@ func openBrowser() (*browser, error) {
 	return nil, err
 }
 
-func closeBrowser() {
-	theBrowserMu.Lock()
-	defer theBrowserMu.Unlock()
-	if b := theBrowser; b != nil {
-		_, _ = b.call("", "Browser.close", nil)
+func closeBrowsers() {
+	browserStart.Lock()
+	defer browserStart.Unlock()
+	browserMu.Lock()
+	var open []*browser
+	for _, b := range browsers {
+		open = append(open, b)
+		b.send("", "Browser.close", nil, nil)
+	}
+	browserMu.Unlock()
+	late := time.After(10 * time.Second)
+	for _, b := range open {
 		select {
 		case <-b.closed:
-		case <-time.After(10 * time.Second):
+		case <-late:
+			return
 		}
 	}
 }
@@ -190,9 +201,9 @@ func chromeMajor(program string) string {
 	return ""
 }
 
-func startBrowser(program string) (*browser, error) {
-	profile := filepath.Join(browserDir(), "profile")
-	if err := os.MkdirAll(profile, 0o700); err != nil {
+func startBrowser(program, profile string) (*browser, error) {
+	dir := filepath.Join(profileDir(profile), "chrome")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
 	toR, toW, err := os.Pipe()
@@ -205,7 +216,7 @@ func startBrowser(program string) (*browser, error) {
 	}
 	// Without a window: one behind others on a Mac's desktop is drawn late or
 	// not at all, and nobody sits there.
-	args := []string{"--headless=new", "--user-data-dir=" + profile, "--remote-debugging-pipe",
+	args := []string{"--headless=new", "--user-data-dir=" + dir, "--remote-debugging-pipe",
 		"--no-first-run", "--no-default-browser-check", "--no-startup-window", "--window-size=1280,887", "--hide-crash-restore-bubble",
 		// The keychain is locked to what runs in the background, and Chrome then
 		// keeps no cookie at all. The profile's folder is what guards them.
@@ -228,8 +239,8 @@ func startBrowser(program string) (*browser, error) {
 		fromR.Close()
 		return nil, err
 	}
-	b := &browser{out: toW, cmd: cmd, closed: make(chan struct{}), calls: map[int]func(cdpMessage){}, sessions: map[string]*cdpSession{},
-		tabs: map[string]*browserTab{}, holds: map[string]*browserHold{}, viewers: map[*browserViewer]bool{}, agents: map[*browserAgent]bool{}}
+	b := &browser{profile: profile, out: toW, cmd: cmd, closed: make(chan struct{}), calls: map[int]func(cdpMessage){}, sessions: map[string]*cdpSession{},
+		tabs: map[string]*browserTab{}, holds: map[string]*browserHold{}, agents: map[*browserAgent]bool{}}
 	go b.read(fromR)
 	if _, err := b.call("", "Browser.getVersion", nil); err != nil {
 		_ = cmd.Process.Kill()
@@ -239,8 +250,16 @@ func startBrowser(program string) (*browser, error) {
 	if err := b.keepSessions(); err != nil {
 		log.Printf("browser: session cookies will not outlive it: %v", err)
 	}
-	_, err = b.call("", "Target.setDiscoverTargets", map[string]any{"discover": true})
-	return b, err
+	if _, err := b.call("", "Target.setDiscoverTargets", map[string]any{"discover": true}); err != nil {
+		return nil, err
+	}
+	browserMu.Lock()
+	defer browserMu.Unlock()
+	if b.gone {
+		return nil, errors.New("Chrome closed")
+	}
+	browsers[profile] = b
+	return b, nil
 }
 
 func (b *browser) read(in *os.File) {
@@ -254,7 +273,7 @@ func (b *browser) read(in *os.File) {
 		if json.Unmarshal(line[:len(line)-1], &m) != nil {
 			continue
 		}
-		b.mu.Lock()
+		browserMu.Lock()
 		if m.ID != 0 {
 			if f := b.calls[m.ID]; f != nil {
 				delete(b.calls, m.ID)
@@ -265,16 +284,21 @@ func (b *browser) read(in *os.File) {
 		} else if s := b.sessions[m.SessionID]; s != nil {
 			s.peer.event(b, s, m)
 		}
-		b.mu.Unlock()
+		browserMu.Unlock()
 	}
-	b.mu.Lock()
+	browserMu.Lock()
 	b.gone = true
 	for id, f := range b.calls {
 		delete(b.calls, id)
 		f(cdpMessage{Error: json.RawMessage(`{"code":-32000,"message":"the browser closed"}`)})
 	}
-	for v := range b.viewers {
-		v.hangUp()
+	if browsers[b.profile] == b {
+		delete(browsers, b.profile)
+	}
+	for v := range browserViewers {
+		if v.b == b {
+			v.leave()
+		}
 	}
 	for a := range b.agents {
 		a.hangUp()
@@ -283,15 +307,16 @@ func (b *browser) read(in *os.File) {
 		close(a.done)
 	}
 	b.asks = nil
-	b.mu.Unlock()
+	tellViewers()
+	browserMu.Unlock()
 	b.out.Close()
 	in.Close()
 	_ = b.cmd.Wait()
-	log.Printf("browser: closed")
+	log.Printf("browser: %s closed", b.profile)
 	close(b.closed)
 }
 
-// send writes to Chrome; then, if any, gets the answer under b.mu, which the
+// send writes to Chrome; then, if any, gets the answer under browserMu, which the
 // caller holds.
 func (b *browser) send(session, method string, params any, then func(cdpMessage)) {
 	raw, ok := params.(json.RawMessage)
@@ -309,12 +334,12 @@ func (b *browser) send(session, method string, params any, then func(cdpMessage)
 	}
 }
 
-// call waits for the answer. Never under b.mu.
+// call waits for the answer. Never under browserMu.
 func (b *browser) call(session, method string, params any) (json.RawMessage, error) {
 	done := make(chan cdpMessage, 1)
-	b.mu.Lock()
+	browserMu.Lock()
 	b.send(session, method, params, func(m cdpMessage) { done <- m })
-	b.mu.Unlock()
+	browserMu.Unlock()
 	select {
 	case m := <-done:
 		if m.Error != nil {
@@ -366,7 +391,7 @@ func (b *browser) onTarget(m cdpMessage) {
 	default:
 		return
 	}
-	b.tellViewers()
+	tellViewers()
 }
 
 // closeStrays closes the tabs Chrome brings back when it starts, late and with
@@ -400,7 +425,8 @@ func remove(list []string, id string) []string {
 func (b *browser) tab(t targetInfo) *browserTab {
 	tab := b.tabs[t.TargetID]
 	if tab == nil {
-		tab = &browserTab{ID: t.TargetID, URL: t.URL, Title: t.Title}
+		browserTabs++
+		tab = &browserTab{ID: t.TargetID, URL: t.URL, Title: t.Title, seq: browserTabs}
 		b.tabs[t.TargetID] = tab
 		b.order = append(b.order, t.TargetID)
 	}
@@ -414,7 +440,7 @@ func (b *browser) tab(t targetInfo) *browserTab {
 }
 
 // create opens a tab for an agent. Each has a window of its own, since Chrome
-// draws only the front tab of a window. Call with b.mu held.
+// draws only the front tab of a window. Call with browserMu held.
 func (b *browser) create(session string, params map[string]any, key, name string, then func(cdpMessage)) {
 	params["newWindow"], params["background"] = true, true
 	b.creating++
@@ -434,7 +460,7 @@ func (b *browser) create(session string, params map[string]any, key, name string
 		}
 		b.closeStrays()
 		then(m)
-		b.tellViewers()
+		tellViewers()
 	})
 }
 
@@ -619,10 +645,10 @@ func (a *browserAgent) serve(b *browser) {
 		return
 	}
 	a.root = root.SessionID
-	b.mu.Lock()
+	browserMu.Lock()
 	b.sessions[a.root] = &cdpSession{id: a.root, peer: a}
 	b.agents[a] = true
-	b.mu.Unlock()
+	browserMu.Unlock()
 	go func() {
 		for data := range a.out {
 			a.conn.SetWriteDeadline(time.Now().Add(browserWriteWait))
@@ -641,7 +667,7 @@ func (a *browserAgent) serve(b *browser) {
 		if json.Unmarshal(data, &m) != nil {
 			continue
 		}
-		b.mu.Lock()
+		browserMu.Lock()
 		if m.SessionID == "" {
 			m.SessionID = a.root
 		}
@@ -652,9 +678,9 @@ func (a *browserAgent) serve(b *browser) {
 		} else {
 			a.pass(b, m)
 		}
-		b.mu.Unlock()
+		browserMu.Unlock()
 	}
-	b.mu.Lock()
+	browserMu.Lock()
 	delete(b.agents, a)
 	for id, s := range b.sessions {
 		if s.peer == a {
@@ -663,5 +689,5 @@ func (a *browserAgent) serve(b *browser) {
 	}
 	b.send("", "Target.detachFromTarget", map[string]any{"sessionId": a.root}, nil)
 	a.hangUp()
-	b.mu.Unlock()
+	browserMu.Unlock()
 }

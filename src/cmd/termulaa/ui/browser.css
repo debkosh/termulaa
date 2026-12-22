@@ -27,3 +27,4 @@ button:focus-visible,#view:focus-visible{outline:2px solid var(--accent);outline
 #typed{position:absolute;left:0;bottom:0;width:1px;height:1px;opacity:0;border:0;font-size:16px}
 .typing #bar,.typing #ask p{display:none}
 @media(min-width:800px){#tabs{right:auto;width:460px}#list{right:auto;left:0;right:0;margin:auto;width:360px}}
+#tabs h2{padding:12px 14px 4px;font-size:14px;font-weight:600;color:var(--dim)}

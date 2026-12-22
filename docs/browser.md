@@ -11,28 +11,39 @@ control that for logins and stuff", and "this way we can may be create and
 explore internal office portals and byild agents or connectors in aanthai
 quickly".
 
+On whether sessions share one profile, Sudipta, 2026-12-22: "Sessiona can share
+profile create a new one if they want...  Also they can see all the existing
+profile so that they can use an existing one".
+
 ## The shape
 
 ```
-agent ── Playwright, DevTools protocol ──> termulaa ── a pipe ──> Chrome, one profile
+agent ── Playwright, DevTools protocol ──> termulaa ── a pipe ──> Chrome, one for each profile
 phone or desk ── relay ── pictures, taps ──────┘
 ```
 
-One Chrome on the machine, with a profile of its own in
-`~/.termulaa/browser/profile`. termulaa starts it when it is first used, and is
-the only one who speaks to it, over a pipe: there is no debugging port.
+A profile is a folder in `~/.termulaa/browser`, and a Chrome of its own. termulaa
+starts it when it is first used, keeps it running, and is the only one who speaks
+to it, over a pipe: there is no debugging port.
 
 - **Agents** connect with Playwright to the address `termulaa browser connect`
   prints, so they have all of it, the network traffic too. An agent is shown its
   own tabs and the windows those open, not another agent's, and finds them again
   when it connects again. It cannot close the browser.
-- **Sign-ins** belong to the profile: signed in once, every agent is. They
+- **Profiles** are for any agent to use. One named `shared` is always there, and is
+  what an agent has unless it says `-profile <name>`. `termulaa browser profiles`
+  lists them all: what each is for, and the sites where the person has said "I'm
+  signed in" (a sign-in made without being asked is not listed).
+  `termulaa browser create <name> <what it is for>` makes one, for a second
+  account on a site, say. A name nobody made is refused, so that a slip does not
+  open an empty one. To remove one, stop termulaa and delete its folder.
+- **Sign-ins** belong to the profile: signed in once, every agent that uses it is. They
   outlive a restart, session cookies too. Tabs do not.
 - **`termulaa browser login <url> <why>`** tells the person's phone, puts the
   page in front of them and waits for "I'm signed in" or "Not now".
 - **The page**, `/browser`, on the machine and on the server at
-  `/rc/t/<machine>/browser`: the tabs and whose they are, the one shown as
-  pictures, and Take control.
+  `/rc/t/<machine>/browser`: the tabs of every profile and whose they are, the one
+  shown as pictures, and Take control.
 
 ## While the person has a tab
 
@@ -53,7 +64,8 @@ the only one who speaks to it, over a pipe: there is no debugging port.
   terminal already.
 - Agents are kept apart so that they do not disturb each other. That is no wall:
   they run as the person, and one that set out to could read the profile's files.
-- The profile's folder is 0700, and its cookies are encrypted with a key Chrome
+- A profile keeps accounts apart, not agents: any agent can use any of them.
+- A profile's folder is 0700, and its cookies are encrypted with a key Chrome
   has built in, not the keychain's: that one is locked to what runs in the
   background, and Chrome then keeps no cookie at all (measured).
 
