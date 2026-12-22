@@ -79,8 +79,8 @@ type browser struct {
 	asks     []*browserAsk
 	viewers  map[*browserViewer]bool
 	agents   map[*browserAgent]bool
-	creating int      // tabs being made, whose owner is not known yet
-	unowned  []func() // what to do about new tabs once it is
+	creating int           // tabs being made, whose owner is not known yet
+	unowned  []func() bool // new tabs an agent heard of before then: tells it, once it can
 	gone     bool
 }
 
@@ -420,11 +420,11 @@ func (b *browser) create(session string, params map[string]any, key, name string
 			t.Owner, t.Name = key, name
 		}
 		b.creating--
-		if b.creating == 0 {
-			later := b.unowned
-			b.unowned = nil
-			for _, f := range later {
-				f()
+		later := b.unowned
+		b.unowned = nil
+		for _, tell := range later {
+			if !tell() {
+				b.unowned = append(b.unowned, tell)
 			}
 		}
 		then(m)
@@ -568,18 +568,21 @@ func (a *browserAgent) event(b *browser, s *cdpSession, m cdpMessage) {
 			b.sessions[p.SessionID] = &cdpSession{id: p.SessionID, peer: a, tab: s.tab}
 			break
 		}
-		decide := func() {
-			if p.TargetInfo.Type == "page" && b.tab(p.TargetInfo).Owner == a.key {
+		tell := func() bool {
+			page := p.TargetInfo.Type == "page"
+			if page && b.tab(p.TargetInfo).Owner == "" && b.creating > 0 {
+				return false
+			}
+			if page && b.tab(p.TargetInfo).Owner == a.key {
 				b.sessions[p.SessionID] = &cdpSession{id: p.SessionID, peer: a, tab: p.TargetInfo.TargetID}
 				a.tell(m)
-				return
+			} else {
+				b.send(s.id, "Target.detachFromTarget", map[string]any{"sessionId": p.SessionID}, nil)
 			}
-			b.send(s.id, "Target.detachFromTarget", map[string]any{"sessionId": p.SessionID}, nil)
+			return true
 		}
-		if b.creating > 0 {
-			b.unowned = append(b.unowned, decide)
-		} else {
-			decide()
+		if !tell() {
+			b.unowned = append(b.unowned, tell)
 		}
 		return
 	case "Target.detachedFromTarget":
