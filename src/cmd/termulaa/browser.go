@@ -236,18 +236,6 @@ func startBrowser(program string) (*browser, error) {
 		<-b.closed
 		return nil, errors.New("Chrome did not start")
 	}
-	// Sign-ins outlive a restart; the tabs of agents that are gone do not.
-	var old struct {
-		TargetInfos []struct{ TargetID, Type string }
-	}
-	if r, err := b.call("", "Target.getTargets", nil); err == nil {
-		_ = json.Unmarshal(r, &old)
-	}
-	for _, t := range old.TargetInfos {
-		if t.Type == "page" {
-			_, _ = b.call("", "Target.closeTarget", map[string]any{"targetId": t.TargetID})
-		}
-	}
 	if err := b.keepSessions(); err != nil {
 		log.Printf("browser: session cookies will not outlive it: %v", err)
 	}
@@ -361,6 +349,7 @@ func (b *browser) onTarget(m cdpMessage) {
 		}
 		t := b.tab(p.TargetInfo)
 		t.Title, t.URL = p.TargetInfo.Title, p.TargetInfo.URL
+		b.closeStrays()
 	case "Target.targetDestroyed":
 		if b.tabs[p.TargetID] == nil {
 			return
@@ -378,6 +367,22 @@ func (b *browser) onTarget(m cdpMessage) {
 		return
 	}
 	b.tellViewers()
+}
+
+// closeStrays closes the tabs Chrome brings back when it starts, late and with
+// its first window. They are nobody's: an agent's tab has an owner from its
+// making, and so has a window that one opened.
+func (b *browser) closeStrays() {
+	if b.creating > 0 {
+		return
+	}
+	for _, id := range b.order {
+		if b.tabs[id].Owner == "" {
+			delete(b.tabs, id)
+			b.order = remove(b.order, id)
+			b.send("", "Target.closeTarget", map[string]any{"targetId": id}, nil)
+		}
+	}
 }
 
 func remove(list []string, id string) []string {
@@ -427,6 +432,7 @@ func (b *browser) create(session string, params map[string]any, key, name string
 				b.unowned = append(b.unowned, tell)
 			}
 		}
+		b.closeStrays()
 		then(m)
 		b.tellViewers()
 	})
@@ -577,6 +583,9 @@ func (a *browserAgent) event(b *browser, s *cdpSession, m cdpMessage) {
 				b.sessions[p.SessionID] = &cdpSession{id: p.SessionID, peer: a, tab: p.TargetInfo.TargetID}
 				a.tell(m)
 			} else {
+				// Playwright has new windows wait for its word; one behind a
+				// noopener link goes on waiting for an agent that has left it.
+				b.send(p.SessionID, "Runtime.runIfWaitingForDebugger", nil, nil)
 				b.send(s.id, "Target.detachFromTarget", map[string]any{"sessionId": p.SessionID}, nil)
 			}
 			return true

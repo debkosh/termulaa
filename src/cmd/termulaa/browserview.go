@@ -104,8 +104,20 @@ func (v *browserViewer) show(b *browser, tab string) {
 		do("Emulation.setFocusEmulationEnabled", map[string]any{"enabled": true})
 		do("Target.setAutoAttach", map[string]any{"autoAttach": true, "waitForDebuggerOnStart": false, "flatten": true})
 		do("Page.startScreencast", map[string]any{"format": "jpeg", "quality": 70, "maxWidth": 1920, "maxHeight": 1920})
+		b.named(tab)
 	})
 	b.tellViewers()
+}
+
+// named learns a tab's title, which Chrome does not tell of when it changes.
+func (b *browser) named(tab string) {
+	b.send("", "Target.getTargetInfo", map[string]any{"targetId": tab}, func(m cdpMessage) {
+		var r struct{ TargetInfo targetInfo }
+		if t := b.tabs[tab]; t != nil && json.Unmarshal(m.Result, &r) == nil && r.TargetInfo.TargetID != "" {
+			t.Title, t.URL = r.TargetInfo.Title, r.TargetInfo.URL
+			b.tellViewers()
+		}
+	})
 }
 
 func (v *browserViewer) leave(b *browser) {
@@ -138,6 +150,8 @@ func (v *browserViewer) event(b *browser, s *cdpSession, m cdpMessage) {
 		// only then does Chrome send more.
 		n := p.SessionID
 		v.push(websocket.BinaryMessage, append([]byte{byte(n >> 24), byte(n >> 16), byte(n >> 8), byte(n)}, p.Data...))
+	case "Page.loadEventFired":
+		b.named(s.tab)
 	case "Page.javascriptDialogOpening":
 		var p struct{ Type, Message, DefaultPrompt string }
 		_ = json.Unmarshal(m.Params, &p)
