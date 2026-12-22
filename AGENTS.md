@@ -166,6 +166,10 @@ machine that predates command sessions). It builds everything from the
 tree, runs the relay, the agent and the server in isolation under a scratch
 HOME, and drives `shell` through a real PTY (`src/cmd/ptyharness`).
 
+Before one that touches the browser, run `resources/scripts/browser-e2e.sh`, which
+has agents and an emulated phone use a real Chrome (set `NODE_PATH` to where
+Playwright is).
+
 `src/internal/vterm` has a differential test, `TestAgainstXterm`, that
 feeds a corpus to both the emulator and the vendored xterm.js bundle in
 headless Chromium and compares every line, cell attribute, the cursor

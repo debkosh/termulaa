@@ -1,6 +1,6 @@
 # A browser the agents share
 
-**Date:** 2026-12-22 · **Status:** proposed; a spike is on branch `browser`
+**Date:** 2026-12-22 · **Status:** approved by Sudipta 2026-12-22 ("Yes proceed and release")
 
 ## What is asked
 
@@ -77,6 +77,9 @@ to it, over a pipe: there is no debugging port.
   whatever the setting, so text is soft when zoomed.
 - Holding back everything an agent sends to a held tab left new windows blank:
   they wait for the agent's word to load. That one passes.
+
+He tried the trial from his phone on 2026-12-22, signed in to Zoho, and the agent
+went on: "Tried the demo nice". The sign-in outlived a restart.
 
 ## Not there yet
 
