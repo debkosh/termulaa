@@ -32,6 +32,8 @@ type browserViewer struct {
 	session string
 	frames  map[string]bool // sessions of frames from other sites
 	w, h    int
+	looks   int           // the last tap or key that may have moved the focus
+	field   *browserFocus // and where it was then, once told
 }
 
 type viewerFrame struct {
@@ -222,6 +224,12 @@ func evaluated(m cdpMessage, v any) {
 	_ = json.Unmarshal(r.Result.Value, v)
 }
 
+type browserFocus struct {
+	Field      string
+	Frame      bool
+	X, Y, W, H float64
+}
+
 type viewerInput struct {
 	T       string
 	ID      string
@@ -324,7 +332,7 @@ func (v *browserViewer) handle(in viewerInput) {
 				mouse("mousePressed", n)
 				mouse("mouseReleased", n)
 			}
-			time.AfterFunc(120*time.Millisecond, func() { v.sayFocus() })
+			v.follow()
 		})
 	case "pick":
 		where, _ := json.Marshal([]float64{in.X, in.Y})
@@ -350,7 +358,7 @@ func (v *browserViewer) handle(in viewerInput) {
 		do("Input.dispatchKeyEvent", p)
 		do("Input.dispatchKeyEvent", map[string]any{"type": "keyUp", "key": in.Key, "code": in.Code, "windowsVirtualKeyCode": in.VK, "modifiers": in.Mods})
 		if in.Key == "Tab" || in.Key == "Enter" {
-			time.AfterFunc(120*time.Millisecond, func() { v.sayFocus() })
+			v.follow()
 		}
 	case "dialog":
 		do("Page.handleJavaScriptDialog", map[string]any{"accept": in.OK, "promptText": in.Text})
@@ -378,35 +386,45 @@ func (v *browserViewer) handle(in viewerInput) {
 	}
 }
 
+// follow tells the page where the focus goes after a tap or a key. A site may
+// move it a while later, as between an email and its password.
+func (v *browserViewer) follow() {
+	v.looks++
+	look := v.looks
+	v.field = nil
+	for _, after := range []time.Duration{120 * time.Millisecond, 500 * time.Millisecond, 1500 * time.Millisecond, 3 * time.Second} {
+		time.AfterFunc(after, func() { v.sayFocus(look) })
+	}
+}
+
 // sayFocus tells the page whether to open the keyboard. A sign-in is often a
 // frame of another site, which only its own session can look into.
-func (v *browserViewer) sayFocus() {
+func (v *browserViewer) sayFocus(look int) {
 	browserMu.Lock()
 	defer browserMu.Unlock()
 	b := v.b
-	if b == nil || v.session == "" {
+	if b == nil || v.session == "" || look != v.looks {
 		return
 	}
 	sessions := []string{v.session}
 	for id := range v.frames {
 		sessions = append(sessions, id)
 	}
-	type focus struct {
-		Field      string
-		Frame      bool
-		X, Y, W, H float64
-	}
 	left := len(sessions)
-	var field, frame focus
+	var field, frame browserFocus
 	for _, s := range sessions {
 		b.send(s, "Runtime.evaluate", evaluate(jsFocused), func(m cdpMessage) {
-			var f focus
+			var f browserFocus
 			if evaluated(m, &f); f.Field != "" {
 				field = f
 			} else if f.Frame {
 				frame = f
 			}
-			if left--; left == 0 {
+			if left--; left == 0 && look == v.looks {
+				if v.field != nil && (field.Field == "" || field == *v.field) {
+					return
+				}
+				v.field = &field
 				v.tell(map[string]any{"t": "focus", "field": field.Field, "x": field.X + frame.X, "y": field.Y + frame.Y, "w": field.W, "h": field.H})
 			}
 		})

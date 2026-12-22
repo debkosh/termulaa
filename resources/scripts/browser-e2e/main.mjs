@@ -32,7 +32,7 @@ await t.run(async () => {
  await phone.setViewportSize({width:390,height:460});await sleep(400);const open=await phone.evaluate(()=>browser.classList.contains('typing'));await phone.setViewportSize({width:390,height:780});
  ok('a keyboard closed by the phone brings the bar back',open&&await until(()=>phone.isVisible('#bar'),2000),open);
  await tapPage(ux,uy);await until(()=>phone.evaluate(()=>document.activeElement===typed));
- await phone.click('#keys button'); ok('next field is a password',await until(()=>phone.evaluate(()=>typed.type==='password'&&document.activeElement===typed)));
+ await phone.click('#keys button'); ok('next field is a password',await until(()=>phone.evaluate(()=>document.activeElement===secret)));
  await phone.keyboard.type('S3cret-pw!'); await phone.keyboard.press('Enter');
  ok('typed exactly',await until(()=>t.siteOut.includes('user=asha%40example.com&pass=S3cret-pw%21')),t.siteOut);
  await sleep(500);await shot('5-in');
@@ -45,11 +45,12 @@ await t.run(async () => {
  await until(async()=>pa.url().endsWith('/home')); ok('agent is signed in',(await pa.textContent('#who')).includes('session=asha'),await pa.textContent('#who'));
  ok('agent never heard the password',!heard.join().includes('S3cret'),heard.join());
  // list, popup, dialog on the page itself
- await pa.goto('http://localhost:18099/login'); await until(()=>phone.evaluate(()=>which.textContent.includes('localhost')));
+ await pa.goto('http://localhost:18099/login'); await pa.evaluate(()=>{const b=document.createElement('div');b.style='position:fixed;left:430px;top:125px;width:420px;height:50px';b.onclick=()=>setTimeout(()=>document.querySelector('[name=user]').focus(),300);document.body.append(b)}); await until(()=>phone.evaluate(()=>which.textContent.includes('localhost')));
  await phone.click('#go');await until(()=>phone.evaluate(()=>go.textContent==='Give back'));await sleep(300);
  const sb2=await chromium.launch();const s2=await sb2.newPage({viewport:{width:1280,height:800}});await s2.goto('http://localhost:18099/login');
  const m2=async(p,s)=>{const b=await p.locator(s).boundingBox();return[b.x+b.width/2,b.y+b.height/2]};
  const sel=await m2(s2,'select');await s2.goto('http://localhost:18099/home');const pop=await m2(s2,'button:first-of-type'),conf=await m2(s2,'#ask');await sb2.close();
+ await tapPage(640,150);ok('a field the page goes to a moment after the tap gets the keyboard',await until(()=>phone.evaluate(()=>document.activeElement===typed),2500));await phone.evaluate(()=>hide.click());
  await tapPage(...sel);ok('a list opens on the phone',await until(()=>phone.isVisible('#list')));await sleep(200);await shot('6-list');await phone.click('#list button:nth-child(2)');await sleep(200);
  await phone.click('#go');ok('and picks',await until(async()=>await pa.inputValue('select')==='Japan'));
  await pa.goto('http://localhost:18099/home');await phone.click('#go');await until(()=>phone.evaluate(()=>go.textContent==='Give back'));await sleep(300);

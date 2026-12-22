@@ -1,7 +1,8 @@
 // The browser agents use, seen and controlled from here (docs/browser.md).
 (() => {
   const $ = id => document.getElementById(id);
-  const view = $('view'), canvas = $('page'), typed = $('typed'), root = $('browser');
+  const view = $('view'), canvas = $('page'), root = $('browser');
+  let typed = $('typed');
   const ctx = canvas.getContext('2d', { alpha: false });
   const key = localStorage.browserKey ||= Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
   const TAP_SLOP = 10, HOLD_MS = 500, FILL = ' '.repeat(50);
@@ -237,7 +238,8 @@
     $('keys').hidden = !field;
     typed.blur(); reset();
     if (!field) { place(); return; }
-    typed.type = field === 'password' ? 'password' : 'text';
+    // Android goes on taking a box that once was a password's for one.
+    typed = $(field === 'password' ? 'secret' : 'typed'); reset();
     typed.inputMode = { email: 'email', tel: 'tel', numeric: 'numeric', number: 'decimal', url: 'url' }[field] || 'text';
     typed.focus({ preventScroll: true });
     typed.setSelectionRange(FILL.length, FILL.length);
@@ -247,27 +249,29 @@
   function reset() { typed.value = box = FILL; }
   const press = (k, vk, code = k, mods = 0, text = '') => send({ t: 'key', key: k, code, vk, mods, text });
   const enter = () => press('Enter', 13, 'Enter', 0, '\r');
-  typed.addEventListener('input', () => {
-    const v = typed.value;
-    let same = 0;
-    while (same < v.length && same < box.length && v[same] === box[same]) same++;
-    for (let i = box.length - same; i > 0; i--) press('Backspace', 8);
-    if (v.length > same) send({ t: 'text', text: v.slice(same) });
-    box = v;
-    if (box.length < 10) { reset(); typed.setSelectionRange(FILL.length, FILL.length); }
-  });
-  typed.addEventListener('keydown', e => {
-    if (e.key === 'Enter') { e.preventDefault(); enter(); }
-    if (e.key === 'Tab') { e.preventDefault(); press('Tab', 9); }
-  });
-  typed.addEventListener('blur', reset);
+  for (const input of [$('typed'), $('secret')]) {
+    input.addEventListener('input', () => {
+      const v = input.value;
+      let same = 0;
+      while (same < v.length && same < box.length && v[same] === box[same]) same++;
+      for (let i = box.length - same; i > 0; i--) press('Backspace', 8);
+      if (v.length > same) send({ t: 'text', text: v.slice(same) });
+      box = v;
+      if (box.length < 10) { reset(); typed.setSelectionRange(FILL.length, FILL.length); }
+    });
+    input.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); enter(); }
+      if (e.key === 'Tab') { e.preventDefault(); press('Tab', 9); }
+    });
+    input.addEventListener('blur', reset);
+    input.addEventListener('blur', () => check());
+  }
   // A phone can close its keyboard without a word: the page grows back, or the
   // box loses the focus. Going from one field to the next does both for a moment.
   let low = 0, wide = innerWidth, closing;
   const closed = () => innerHeight > low + 120 || document.activeElement !== typed;
   const check = () => { clearTimeout(closing); closing = setTimeout(() => { if (root.classList.contains('typing') && closed()) keyboard(''); }, 250); };
   addEventListener('resize', () => { low = innerWidth === wide ? Math.min(low, innerHeight) : innerHeight; wide = innerWidth; check(); });
-  typed.addEventListener('blur', check);
   for (const b of $('keys').children) b.addEventListener('pointerdown', e => e.preventDefault());
   for (const b of $('keys').querySelectorAll('[data-key]')) b.onclick = () => b.dataset.key === 'Enter' ? enter() : press(b.dataset.key, +b.dataset.vk);
   $('hide').onclick = () => keyboard('');
