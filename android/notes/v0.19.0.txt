@@ -1,0 +1,3 @@
+- When an agent asks you to sign in somewhere, a tap opens that computer's browser in the app. Terminals has it too
+- Watch what an agent does in the browser, take control, and give it back
+- Your sign-ins stay on that computer, in profiles any of your agents can use
