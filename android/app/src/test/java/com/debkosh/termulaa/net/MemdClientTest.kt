@@ -10,6 +10,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -475,5 +476,16 @@ class MemdClientTest {
         assertEquals("POST", server.takeRequest().method)
         server.enqueue(MockResponse().setResponseCode(500).setBody("settings.json: bad\n"))
         assertEquals("settings.json: bad", ((client.installHooks("/rc/t/abc/") as Outcome.Err).error as MemdError.Said).reason)
+    }
+
+    @Test
+    fun `a machine has a browser only when it says so`() = runTest {
+        server.enqueue(jsonResponse("""{"available":true}"""))
+        server.enqueue(jsonResponse("""{"available":false}"""))
+        server.enqueue(MockResponse().setResponseCode(404))
+        assertTrue(client.hasBrowser("/rc/t/aa/"))
+        assertEquals("/rc/t/aa/api/browser", server.takeRequest().path)
+        assertFalse(client.hasBrowser("/rc/t/aa/"))
+        assertFalse(client.hasBrowser("/rc/t/aa/"))
     }
 }

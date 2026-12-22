@@ -22,13 +22,14 @@ class TerminalViewModel(private val graph: AppGraph) : ViewModel() {
 
     private val _state = MutableStateFlow<TerminalState>(TerminalState.Loading)
     val state: StateFlow<TerminalState> = _state
+    private var seen: String? = null
 
     /**
      * Resolve machineId → live machine URL. Done fresh on every entry (nav args
      * survive process death as just the id string, so everything else must be
-     * re-derivable). Opens on [tab], or on the machine's terminals without one.
+     * re-derivable). Opens [page] of the machine, or its terminals without one.
      */
-    fun load(machineId: String, tab: String) {
+    fun load(machineId: String, page: String) {
         viewModelScope.launch {
             val base = graph.currentBase()
             if (base == null) {
@@ -48,9 +49,10 @@ class TerminalViewModel(private val graph: AppGraph) : ViewModel() {
                         } else {
                             // Cookie must be in the WebView jar before loadUrl.
                             graph.syncCookieToWebView()
-                            markSeen(machineId)
-                            val page = if (tab.isNotEmpty()) "${url}tab/$tab" else url
-                            _state.value = TerminalState.Ready(machine.label, Urls.join(base, page))
+                            // The browser shows none of the terminals' output.
+                            if (page != Routes.BROWSER) seen = machineId
+                            leave()
+                            _state.value = TerminalState.Ready(machine.label, Urls.join(base, url + page))
                         }
                     }
                     is MachinesResult.ViewHostMode ->
@@ -65,12 +67,14 @@ class TerminalViewModel(private val graph: AppGraph) : ViewModel() {
     }
 
     /**
-     * Watermark = now + clear notifications; called on open AND on leave.
+     * Watermark = now + clear notifications, for the machine whose terminals
+     * are shown; called on open AND on leave.
      * Runs on the app-level scope: on leave the backstack entry (and this
      * ViewModel's scope) is already being torn down, and the write must not
      * be lost with it.
      */
-    fun markSeen(machineId: String) {
+    fun leave() {
+        val machineId = seen ?: return
         graph.scope.launch {
             graph.repository.markSeen(machineId)
             graph.notifier.cancelMachine(machineId)

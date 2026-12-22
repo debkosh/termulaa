@@ -64,6 +64,18 @@ object Urls {
         return base.trimEnd('/') + p
     }
 
+    /**
+     * The machine whose browser [link] opens (docs/browser.md), or null when it
+     * is no such page of one of [machines]. Only the id is taken from the link:
+     * a server can have two addresses, the machine paired at one and the phone
+     * at the other, and a notification must not say where the signed-in WebView goes.
+     * The server lists a machine by the first 8 characters of the one in its address.
+     */
+    fun browserMachine(link: String, machines: Collection<String>): String? =
+        link.toHttpUrlOrNull()?.let { BROWSER_PAGE.find(it.encodedPath) }?.groupValues?.get(1)?.takeIf { it in machines }
+
+    private val BROWSER_PAGE = Regex("/rc/t/([0-9a-f]{8})[0-9a-f]{56}/browser$")
+
     /** scheme + host + port equality — the WebView escape-hatch gate. */
     fun sameOrigin(a: HttpUrl?, b: HttpUrl?): Boolean {
         if (a == null || b == null) return false

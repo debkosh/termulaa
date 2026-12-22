@@ -61,6 +61,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.debkosh.termulaa.AppGraph
 import com.debkosh.termulaa.call.CallActivity
+import com.debkosh.termulaa.core.Urls
 import com.debkosh.termulaa.data.Agent
 import com.debkosh.termulaa.data.AgentMessage
 import com.debkosh.termulaa.data.AgentRow
@@ -79,7 +80,12 @@ private const val READ_MILLIS = 3_000L
  * sender of a tapped notification.
  */
 @Composable
-fun AgentScreen(key: String, onBack: () -> Unit, onTerminal: (machineId: String, tab: String) -> Unit) {
+fun AgentScreen(
+    key: String,
+    onBack: () -> Unit,
+    onTerminal: (machineId: String, tab: String) -> Unit,
+    onBrowser: (machineId: String) -> Unit,
+) {
     val context = LocalContext.current
     val graph = AppGraph.get(context)
     val machines by graph.agents.machines.collectAsState()
@@ -119,6 +125,7 @@ fun AgentScreen(key: String, onBack: () -> Unit, onTerminal: (machineId: String,
         return
     }
 
+    val browser = Urls.browserMachine(row.agent.link, machines.map { it.id })
     val call = {
         problem = graph.calls.call(row.agent.name, row.address)
         if (problem == null) context.startActivity(Intent(context, CallActivity::class.java))
@@ -129,7 +136,7 @@ fun AgentScreen(key: String, onBack: () -> Unit, onTerminal: (machineId: String,
 
     AgentThread(
         row = row, nowMillis = System.currentTimeMillis(), draft = draft, problem = problem, busy = busy,
-        sent = sent.takeIf { row.agent.lastFromHim == before },
+        sent = sent.takeIf { row.agent.lastFromHim == before }, browser = browser != null,
         onDraft = { draft = it; problem = null },
         onSend = {
             val text = draft.trim()
@@ -161,7 +168,7 @@ fun AgentScreen(key: String, onBack: () -> Unit, onTerminal: (machineId: String,
                 busy = false
             }
         },
-        onLink = { openUrl(context, row.agent.link) },
+        onLink = { if (browser != null) onBrowser(browser) else openUrl(context, row.agent.link) },
         onRemove = {
             scope.launch {
                 problem = graph.agents.remove(row)
@@ -185,6 +192,8 @@ fun AgentThread(
     problem: String? = null,
     busy: Boolean = false,
     sent: AgentMessage? = null,
+    /** Its link is the page of a machine's browser. */
+    browser: Boolean = false,
     onDraft: (String) -> Unit = {},
     onSend: () -> Unit = {},
     onCall: () -> Unit = {},
@@ -214,12 +223,17 @@ fun AgentThread(
             if (!row.ended && (row.machine == null || agent.reply.isNotEmpty())) Remove(onRemove)
         }
         val terminal = row.machine?.url != null && agent.terminal
-        val link = agent.link.startsWith("https://")
+        val link = browser || agent.link.startsWith("https://")
+        val linkName = when {
+            browser -> "Open the browser"
+            agent.link.startsWith("https://claude.ai/") -> "Open in Claude"
+            else -> "Open link"
+        }
         val answerByLink = link && agent.reply == Reply.LINK
         if (terminal || link && !answerByLink) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)) {
                 if (terminal) OutlinedButton(onClick = onTerminal, enabled = !busy) { Text("Open terminal", color = Palette.Text) }
-                if (link && !answerByLink) OutlinedButton(onClick = onLink) { Text(linkName(agent), color = Palette.Text) }
+                if (link && !answerByLink) OutlinedButton(onClick = onLink) { Text(linkName, color = Palette.Text) }
             }
         }
         HorizontalDivider(color = Palette.Border)
@@ -249,14 +263,12 @@ fun AgentThread(
         when {
             row.canAnswer -> ReplyBox("Reply to ${agent.name}", draft, busy, onDraft, onSend)
             answerByLink -> Button(onClick = onLink, modifier = Modifier.fillMaxWidth().padding(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Palette.Green, contentColor = Palette.Bg)) { Text(linkName(agent)) }
+                colors = ButtonDefaults.buttonColors(containerColor = Palette.Green, contentColor = Palette.Bg)) { Text(linkName) }
             else -> Text(row.whyNot, color = Palette.Dim, style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(16.dp).testTag("why-not"))
         }
     }
 }
-
-private fun linkName(agent: Agent) = if (agent.link.startsWith("https://claude.ai/")) "Open in Claude" else "Open link"
 
 @Composable
 private fun Remove(onRemove: () -> Unit) {

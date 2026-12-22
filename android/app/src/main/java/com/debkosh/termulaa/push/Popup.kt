@@ -167,7 +167,7 @@ class Popup(private val context: Context, private val store: PushStore) {
                     } else {
                         v.animate().translationX(0f).alpha(1f).setDuration(120).start()
                         if (!moved && e.actionMasked == MotionEvent.ACTION_UP) {
-                            open(sender)
+                            open(sender, m.link)
                             cards.remove(sender)
                             stack?.removeView(v)
                             if (cards.isEmpty()) detach()
@@ -180,9 +180,9 @@ class Popup(private val context: Context, private val store: PushStore) {
         return card
     }
 
-    private fun open(sender: String) {
+    private fun open(sender: String, link: String?) {
         try {
-            context.startActivity(MainActivity.openAgent(context, sender).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            context.startActivity(MainActivity.openAgent(context, sender, link).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (_: Exception) {
         }
     }

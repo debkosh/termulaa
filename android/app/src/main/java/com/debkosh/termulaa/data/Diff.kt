@@ -159,6 +159,8 @@ data class MachineRow(
     val unseen: Boolean,
     val offlineSince: Long?,
     val notifyEnabled: Boolean,
+    /** It has a browser that its agents share (docs/browser.md). */
+    val browser: Boolean = false,
 )
 
 /**

@@ -53,6 +53,7 @@ fun TerminalsScreen(
     /** Opens a tab on a machine. */
     onOpen: (MachineRow, TabInfo) -> Unit = { _, _ -> },
     onNew: (MachineRow) -> Unit = {},
+    onBrowser: (MachineRow) -> Unit = {},
     onMarkSeen: (String) -> Unit = {},
     onSetMuted: (String, Boolean) -> Unit = { _, _ -> },
     onForget: (String) -> Unit = {},
@@ -72,6 +73,7 @@ fun TerminalsScreen(
                     nowMillis = state.nowMillis,
                     onOpen = { onOpen(row, it) },
                     onNew = { onNew(row) },
+                    onBrowser = { onBrowser(row) },
                     onMarkSeen = { onMarkSeen(row.id) },
                     onSetMuted = { onSetMuted(row.id, it) },
                     onForget = { onForget(row.id) },
@@ -99,6 +101,7 @@ private fun MachineCard(
     nowMillis: Long,
     onOpen: (TabInfo) -> Unit,
     onNew: () -> Unit,
+    onBrowser: () -> Unit,
     onMarkSeen: () -> Unit,
     onSetMuted: (Boolean) -> Unit,
     onForget: () -> Unit,
@@ -131,6 +134,7 @@ private fun MachineCard(
                         }
                     }
                     TextButton(onClick = onNew) { Text("New terminal", color = Palette.Green) }
+                    if (row.browser) TextButton(onClick = onBrowser) { Text("Browser", color = Palette.Green) }
                 }
             }
         }

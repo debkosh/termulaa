@@ -53,16 +53,19 @@ class MachinesRepository(
             }
         }
 
-        val tabsById = coroutineScope {
+        val (tabsById, browsers) = coroutineScope {
             launch { agents.refresh(machines) }
-            machines.filter { it.url != null }.map { m ->
+            val live = machines.filter { it.url != null }
+            val browsers = live.map { m -> async { m.id.takeIf { client.hasBrowser(m.url!!) } } }
+            val tabs = live.map { m ->
                 async {
                     m.id to when (val t = client.tabs(m.url!!)) {
                         is Outcome.Ok -> TabsOutcome.Got(t.value)
                         is Outcome.Err -> TabsOutcome.Unavailable
                     }
                 }
-            }.awaitAll().toMap()
+            }
+            tabs.awaitAll().toMap() to browsers.awaitAll().filterNotNull().toSet()
         }
 
         val remembered = store.machinesNow()
@@ -82,7 +85,7 @@ class MachinesRepository(
         )
         store.setMachines(check.newRemembered)
 
-        val rows = mergeForUi(check.newRemembered, machines, tabsById, seen)
+        val rows = mergeForUi(check.newRemembered, machines, tabsById, seen).map { it.copy(browser = it.id in browsers) }
         return Snapshot(rows, FetchState.OK, fetchedAtMillis = clock())
     }
 

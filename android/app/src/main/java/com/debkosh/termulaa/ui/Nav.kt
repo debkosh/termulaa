@@ -39,6 +39,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.debkosh.termulaa.AppGraph
+import com.debkosh.termulaa.OpenAgent
 import com.debkosh.termulaa.core.Urls
 import com.debkosh.termulaa.data.agentRows
 import com.debkosh.termulaa.push.PushService
@@ -51,13 +52,21 @@ object Routes {
     const val CONNECT = "connect"
     const val HOME = "home"
     const val AGENT = "agent/{key}"
-    const val TERMINAL = "terminal/{machineId}?tab={tab}"
+    const val TERMINAL = "terminal/{machineId}?page={page}"
 
     /** [key] is an agent's row, or the sender of a notification. */
     fun agent(key: String) = "agent/${Uri.encode(key)}"
 
     /** The terminal in [tab], or all of a machine's. */
-    fun terminal(machineId: String, tab: String = "") = "terminal/$machineId?tab=${Uri.encode(tab)}"
+    fun terminal(machineId: String, tab: String = "") = page(machineId, if (tab.isEmpty()) "" else "tab/$tab")
+
+    /** The browser a machine's agents share. */
+    fun browser(machineId: String) = page(machineId, BROWSER)
+
+    /** [page] is under the machine's own address. */
+    private fun page(machineId: String, page: String) = "terminal/$machineId?page=${Uri.encode(page)}"
+
+    const val BROWSER = "browser"
 }
 
 @Composable
@@ -67,8 +76,8 @@ fun TermulaaNav(
     versionName: String,
     pendingMachineId: String?,
     onDeepLinkConsumed: () -> Unit,
-    /** The sender of a tapped notification. */
-    pendingAgent: String? = null,
+    /** A tapped notification. */
+    pendingAgent: OpenAgent? = null,
     onAgentConsumed: () -> Unit = {},
     pendingPairUri: String? = null,
     onPairLinkConsumed: () -> Unit = {},
@@ -87,7 +96,9 @@ fun TermulaaNav(
     }
     LaunchedEffect(pendingAgent) {
         if (pendingAgent != null) {
-            nav.navigate(Routes.agent(pendingAgent)) { popUpTo(Routes.HOME) }
+            nav.navigate(Routes.agent(pendingAgent.sender)) { popUpTo(Routes.HOME) }
+            // What it asks is on the browser's page; Back is the agent.
+            Urls.browserMachine(pendingAgent.link, graph.agents.machines.value.map { it.id })?.let { nav.navigate(Routes.browser(it)) }
             onAgentConsumed()
         }
     }
@@ -168,6 +179,7 @@ fun TermulaaNav(
                                 else snackbar.showSnackbar("Could not open a terminal on ${row.label}.")
                             }
                         },
+                        onBrowser = { nav.navigate(Routes.browser(it.id)) },
                         onMarkSeen = vm::markSeen,
                         onSetMuted = vm::setMuted,
                         onForget = vm::forget,
@@ -193,12 +205,13 @@ fun TermulaaNav(
                 key = entry.arguments?.getString("key").orEmpty(),
                 onBack = { nav.popBackStack(Routes.AGENT, inclusive = true) },
                 onTerminal = { machineId, tab -> nav.navigate(Routes.terminal(machineId, tab)) },
+                onBrowser = { nav.navigate(Routes.browser(it)) },
             )
         }
 
         composable(
             Routes.TERMINAL,
-            arguments = listOf(navArgument("tab") { defaultValue = "" }),
+            arguments = listOf(navArgument("page") { defaultValue = "" }),
         ) { entry ->
             val machineId = entry.arguments?.getString("machineId").orEmpty()
             val vm: TerminalViewModel =
@@ -210,11 +223,11 @@ fun TermulaaNav(
             BackHandler(onBack = back)
 
             LaunchedEffect(machineId) {
-                vm.load(machineId, entry.arguments?.getString("tab").orEmpty())
+                vm.load(machineId, entry.arguments?.getString("page").orEmpty())
             }
             // Leaving the terminal also bumps the seen watermark.
             DisposableEffect(machineId) {
-                onDispose { vm.markSeen(machineId) }
+                onDispose { vm.leave() }
             }
 
             when (val s = state) {

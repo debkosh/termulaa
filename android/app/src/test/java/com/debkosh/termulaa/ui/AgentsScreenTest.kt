@@ -128,4 +128,17 @@ class AgentsScreenTest {
         assertEquals(listOf("3", "c", "1"), lines.map { it.id })
         assertEquals("yes, go on", (lines[0] as ThreadLine.Said).message.title)
     }
+
+    @Test
+    fun aSignInOpensTheBrowser() {
+        var opened = 0
+        compose.setContent {
+            TermulaaTheme {
+                AgentThread(row(checkout.copy(can_reply = false, reply = Reply.LINK, link = "http://10.0.0.2/rc/t/x/browser")),
+                    nowMillis = 0, browser = true, onLink = { opened++ })
+            }
+        }
+        compose.onNodeWithText("Open the browser").performClick()
+        assertEquals(1, opened)
+    }
 }
