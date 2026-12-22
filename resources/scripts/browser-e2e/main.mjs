@@ -29,6 +29,9 @@ await t.run(async () => {
  await tapPage(ux,uy); ok('keyboard opens on a field in another site\'s frame',await until(()=>phone.evaluate(()=>document.activeElement===typed)));
  await phone.keyboard.type('asha@example.con'); await phone.keyboard.press('Backspace'); await phone.keyboard.type('m'); await sleep(400);await shot('4-typing');
  const cut=[]; for(const width of [390,360,320]){await phone.setViewportSize({width,height:780});await sleep(80);if(!await phone.evaluate(()=>{const r=hide.getBoundingClientRect();return r.width>0&&r.left>=0&&r.right<=innerWidth}))cut.push(width)} await phone.setViewportSize({width:390,height:780}); ok('every key row shows Hide whole',!cut.length,cut.join());
+ await phone.setViewportSize({width:390,height:460});await sleep(400);const open=await phone.evaluate(()=>browser.classList.contains('typing'));await phone.setViewportSize({width:390,height:780});
+ ok('a keyboard closed by the phone brings the bar back',open&&await until(()=>phone.isVisible('#bar'),2000),open);
+ await tapPage(ux,uy);await until(()=>phone.evaluate(()=>document.activeElement===typed));
  await phone.click('#keys button'); ok('next field is a password',await until(()=>phone.evaluate(()=>typed.type==='password'&&document.activeElement===typed)));
  await phone.keyboard.type('S3cret-pw!'); await phone.keyboard.press('Enter');
  ok('typed exactly',await until(()=>t.siteOut.includes('user=asha%40example.com&pass=S3cret-pw%21')),t.siteOut);

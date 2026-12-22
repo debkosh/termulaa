@@ -4,8 +4,11 @@
   const view = $('view'), canvas = $('page'), typed = $('typed'), root = $('browser');
   const ctx = canvas.getContext('2d', { alpha: false });
   const key = localStorage.browserKey ||= Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
-  const coarse = matchMedia('(pointer: coarse)').matches;
   const TAP_SLOP = 10, HOLD_MS = 500, FILL = ' '.repeat(50);
+
+  // A phone whose screen also takes a pen may not call itself coarse: a touch says so.
+  let coarse = matchMedia('(pointer: coarse)').matches;
+  addEventListener('pointerdown', e => { if (!coarse && e.pointerType !== 'mouse') { coarse = true; if (fitted && page.w) fit(); } }, true);
 
   let ws, retry = 0, tabs = [], tab = '', want = location.hash.slice(1), page = { w: 0, h: 0 };
   let scale = 1, x = 0, y = 0, fitted = true, wasMine = false, box = FILL, chosen = false;
@@ -108,7 +111,8 @@
     const open = $('tabs').hidden; closeAll();
     if (!open) return;
     $('tabs').replaceChildren();
-    const byProfile = Map.groupBy([...tabs].reverse(), t => t.profile);
+    const byProfile = new Map();
+    for (const t of [...tabs].reverse()) byProfile.set(t.profile, [...byProfile.get(t.profile) || [], t]);
     for (const [profile, its] of byProfile) for (const t of its) {
       if (byProfile.size > 1 && t === its[0]) { const h = document.createElement('h2'); h.textContent = profile; $('tabs').append(h); }
       row($('tabs'), t.title || t.url, (t.ask ? 'Sign in for ' : '') + t.agent + ' · ' + site(t.url), t.id === tab, () => { chosen = true; closeAll(); pick(t.id); })
@@ -228,6 +232,7 @@
   // back as typing, since Android sends no key for most of it.
   function keyboard(field, where) {
     if (!coarse) { if (field) view.focus(); return; }
+    if (!root.classList.contains('typing')) low = innerHeight;
     root.classList.toggle('typing', !!field);
     $('keys').hidden = !field;
     typed.blur(); reset();
@@ -256,12 +261,20 @@
     if (e.key === 'Tab') { e.preventDefault(); press('Tab', 9); }
   });
   typed.addEventListener('blur', reset);
+  // A phone can close its keyboard without a word: the page grows back, or the
+  // box loses the focus. Going from one field to the next does both for a moment.
+  let low = 0, wide = innerWidth, closing;
+  const closed = () => innerHeight > low + 120 || document.activeElement !== typed;
+  const check = () => { clearTimeout(closing); closing = setTimeout(() => { if (root.classList.contains('typing') && closed()) keyboard(''); }, 250); };
+  addEventListener('resize', () => { low = innerWidth === wide ? Math.min(low, innerHeight) : innerHeight; wide = innerWidth; check(); });
+  typed.addEventListener('blur', check);
   for (const b of $('keys').children) b.addEventListener('pointerdown', e => e.preventDefault());
   for (const b of $('keys').querySelectorAll('[data-key]')) b.onclick = () => b.dataset.key === 'Enter' ? enter() : press(b.dataset.key, +b.dataset.vk);
   $('hide').onclick = () => keyboard('');
   $('paste').onclick = async () => {
-    try { send({ t: 'text', text: await navigator.clipboard.readText() }); } catch { $('paste').textContent = 'Paste from your keyboard'; }
+    try { send({ t: 'text', text: await navigator.clipboard.readText() }); } catch { $('paste').textContent = 'Not allowed'; }
   };
+  $('paste').hidden = !navigator.clipboard?.readText || navigator.userAgent.includes('; wv)'); // an app's own browser refuses it
   $('more').onclick = () => { const open = $('menu').hidden; closeAll(); $('menu').hidden = !open; };
   $('menu').onclick = e => {
     const what = e.target.dataset.do; closeAll();

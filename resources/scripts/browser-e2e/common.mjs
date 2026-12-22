@@ -37,11 +37,12 @@ export async function setup(part, PORT, SITE) {
   t.login = (as, name, url, profile = '', why = 'To read the asset portal and list its APIs for the connector.') =>
     fetch(`http://${base}/api/browser/login`, { method: 'POST', body: JSON.stringify({ url, why, as, name, profile }) }).then(r => r.json());
   t.cli = (...args) => new Promise(done => { const p = spawn('go', ['run', './cmd/termulaa', 'browser', ...args], { cwd: src, env }); let o = ''; p.stdout.on('data', d => o += d); p.stderr.on('data', d => o += d); p.on('close', c => done({ c, o })); });
-  t.phone = async () => {
+  t.phone = async init => {
     phones = await chromium.launch();
     const phone = await (await phones.newContext({ viewport: { width: 390, height: 780 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true, permissions: ['clipboard-read'] })).newPage();
     phone.setDefaultTimeout(6000);
     phone.on('pageerror', e => ok('page error', false, e.message));
+    if (init) await phone.addInitScript(init);
     await phone.goto(`http://${base}/browser`);
     return phone;
   };
