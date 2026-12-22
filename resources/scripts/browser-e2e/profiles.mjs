@@ -26,11 +26,12 @@ await t.run(async () => {
  ok('another agent uses it, signed in',(await wq.textContent('#who')).includes('session=work'),await wq.textContent('#who')); await w2.close();
  await phone.click('#which'); ok('the page groups tabs by profile',await until(()=>phone.evaluate(()=>[...document.querySelectorAll('#tabs h2')].map(h=>h.textContent).sort().join()==='shared,work'))); await sleep(200); await shot('9-profiles');
  await phone.click('#which');
- await wp.goto('http://localhost:18101/login');
+ await wp.goto('http://localhost:18101/login'); const box=await wp.locator('[name=user]').boundingBox();
  const wask=login('aaa','assets','http://localhost:18101/login','work','The second account.');
  ok('a request in it comes up, and says so',await until(()=>phone.evaluate(()=>!ask.hidden&&ask.textContent.includes('In the work profile.')))); await sleep(400); await shot('10-profile-ask');
- await phone.tap('#go'); await until(()=>phone.evaluate(()=>go.textContent.includes('signed in'))); await sleep(500);
-await t.shot(phone,'11-taken'); const v=await phone.locator('#view').boundingBox(); console.log(JSON.stringify(v), await phone.evaluate(()=>page.style.transform)); await phone.touchscreen.tap(v.x+v.width/2,v.y+v.height*.4);
+ await phone.tap('#go'); await until(()=>phone.evaluate(()=>go.textContent.includes('signed in'))); 
+ ok('and the form large',await until(()=>phone.evaluate(()=>new DOMMatrix(getComputedStyle(page).transform).a>.9))); await sleep(300);
+ await phone.touchscreen.tap(...await phone.evaluate(b=>{const m=new DOMMatrix(getComputedStyle(page).transform),r=view.getBoundingClientRect();return[r.left+m.e+(b.x+b.width/2)*m.a,r.top+m.f+(b.y+b.height/2)*m.a]},box));
  ok('a phone that does not call itself coarse gets its keyboard',await until(()=>phone.evaluate(()=>document.activeElement===typed))); await phone.click('#hide');
  await phone.click('#go'); ok('and is answered',(await wask).ok);
  const chromes=execFileSync('sh',['-c',`pgrep -f 'user-data-dir=${t.H}/.termulaa/browser/work/chrome.*remote-debugging-pipe' | head -1`]).toString().trim(); process.kill(+chromes,'SIGKILL');
