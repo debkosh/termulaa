@@ -5,6 +5,7 @@ import com.debkosh.termulaa.data.Agent
 import com.debkosh.termulaa.data.AgentsResponse
 import com.debkosh.termulaa.data.Machine
 import com.debkosh.termulaa.data.MachinesResponse
+import com.debkosh.termulaa.data.BrowserInfo
 import com.debkosh.termulaa.data.HooksInfo
 import com.debkosh.termulaa.data.LoginRequest
 import com.debkosh.termulaa.data.RedeemRequest
@@ -330,6 +331,10 @@ class MemdClient(
     /** GET <base><machine.url>api/tabs — machineUrl like "/rc/t/<64hex>/". */
     suspend fun tabs(machineUrl: String): Outcome<List<TabInfo>> =
         getJson(under(machineUrl, "api/tabs"), ListSerializer(serializer<TabInfo>()))
+
+    /** Whether a machine has a browser its agents share; one from before it has none. */
+    suspend fun hasBrowser(machineUrl: String): Boolean =
+        getJson(under(machineUrl, "api/browser"), serializer<BrowserInfo>()).valueOrNull()?.available == true
 
     /** The agents on a machine, newest first. */
     suspend fun agents(machineUrl: String): Outcome<List<Agent>> =

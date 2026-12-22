@@ -98,6 +98,8 @@ class PushNotifier(
             .setPriority(if (m.level == "info") NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(tapIntent(m, from))
             .setAutoCancel(true)
+            // Android would make a button of a site named in the title, which opens it in the phone's browser.
+            .setAllowSystemGeneratedContextualActions(m.link.isNullOrEmpty())
             .setSilent(silent)
             .addAction(0, "Speak this", speakIntent(m.key ?: from, Speaker.line(from, title, m.body, withBody = true)))
             .setWhen(System.currentTimeMillis())
@@ -183,10 +185,10 @@ class PushNotifier(
         if (canPost()) nm.notify(ID_LISTEN, listening(text))
     }
 
-    /** Opens the agent in the app, where its link is a button. */
+    /** Opens the agent in the app, where its link is a button; a link to the browser is opened too. */
     private fun tapIntent(m: PushMessage, from: String): PendingIntent = PendingIntent.getActivity(
         context, (m.key ?: from).hashCode(),
-        MainActivity.openAgent(context, from).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        MainActivity.openAgent(context, from, m.link).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 

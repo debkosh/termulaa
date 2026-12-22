@@ -18,8 +18,8 @@ class MainActivity : ComponentActivity() {
     /** Machine id from a tapped notification, consumed by the nav host. */
     private var pendingMachineId by mutableStateOf<String?>(null)
 
-    /** The sender of a tapped notification, whose agent is to be opened. */
-    private var pendingAgent by mutableStateOf<String?>(null)
+    /** A tapped notification, whose agent is to be opened. */
+    private var pendingAgent by mutableStateOf<OpenAgent?>(null)
 
     /** termulaa://pair deep-link URI, consumed by the Connect screen. */
     private var pendingPairUri by mutableStateOf<String?>(null)
@@ -79,8 +79,10 @@ class MainActivity : ComponentActivity() {
         extractPairUri(intent)?.let { pendingPairUri = it }
     }
 
-    private fun extractAgent(intent: Intent?): String? =
-        if (intent?.action == ACTION_OPEN_AGENT) intent.getStringExtra(EXTRA_SENDER) else null
+    private fun extractAgent(intent: Intent?): OpenAgent? {
+        if (intent?.action != ACTION_OPEN_AGENT) return null
+        return OpenAgent(intent.getStringExtra(EXTRA_SENDER) ?: return null, intent.getStringExtra(EXTRA_LINK).orEmpty())
+    }
 
     private fun extractMachineId(intent: Intent?): String? {
         if (intent?.action != ACTION_OPEN_MACHINE) return null
@@ -103,9 +105,14 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_MACHINE_ID = "machine_id"
         private const val ACTION_OPEN_AGENT = "com.debkosh.termulaa.OPEN_AGENT"
         private const val EXTRA_SENDER = "sender"
+        private const val EXTRA_LINK = "link"
 
-        /** Opens the agent whose notifications come from [sender]. */
-        fun openAgent(context: Context, sender: String): Intent =
-            Intent(context, MainActivity::class.java).setAction(ACTION_OPEN_AGENT).putExtra(EXTRA_SENDER, sender)
+        /** Opens the agent whose notifications come from [sender], and the browser when [link] is its page. */
+        fun openAgent(context: Context, sender: String, link: String? = null): Intent =
+            Intent(context, MainActivity::class.java).setAction(ACTION_OPEN_AGENT)
+                .putExtra(EXTRA_SENDER, sender).putExtra(EXTRA_LINK, link)
     }
 }
+
+/** What a tapped notification opens. */
+data class OpenAgent(val sender: String, val link: String)

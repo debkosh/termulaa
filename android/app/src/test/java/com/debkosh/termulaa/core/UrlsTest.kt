@@ -3,6 +3,7 @@ package com.debkosh.termulaa.core
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -92,5 +93,18 @@ class UrlsTest {
         assertFalse(Urls.sameOrigin(a, e))
         assertFalse(Urls.sameOrigin(a, null))
         assertFalse(Urls.sameOrigin(null, null))
+    }
+
+    @Test
+    fun `only the browser of a machine of his is opened, whatever address the link has`() {
+        val id = "ab".repeat(32) // as in the address; the list has its start
+        fun of(link: String) = Urls.browserMachine(link, listOf("abababab"))
+        assertEquals("abababab", of("https://termulaa.debkosh.com/rc/t/$id/browser"))
+        assertEquals("abababab", of("https://memd.debkosh.com/rc/t/$id/browser#tab1"))
+        assertEquals("abababab", of("https://example.com/memd/rc/t/$id/browser"))
+        for (link in listOf("", "https://claude.ai/code/session_1", "https://x.test/rc/t/$id/", "https://x.test/rc/t/$id/browser/x",
+            "https://x.test/rc/t/$id/tab/browser", "https://x.test/rc/t/${"cd".repeat(32)}/browser", "https://x.test/?/rc/t/$id/browser")) {
+            assertNull(link, of(link))
+        }
     }
 }

@@ -18,6 +18,10 @@ a home screen with Agents, Terminals and Settings.)*
 - **Terminals** — each machine with the terminals open on it, *New terminal*,
   and how to add a machine. One that is off shows when it was last seen.
   Amber *new output* when a terminal printed something you haven't looked at.
+- **The agents' browser** — when an agent asks you to sign in somewhere, a tap
+  on its notification, or the button on its page, opens that computer's browser
+  in the app; a machine that has one also lists it in Terminals.
+  [docs/browser.md](../docs/browser.md).
 - **Watching terminals** — a periodic background check (15/30/60 min, WorkManager)
   and an optional 45-second live-watch foreground service. One notification
   per machine for new session output; separate channel for offline alerts.

@@ -77,4 +77,17 @@ class TerminalsScreenTest {
         assertEquals("1 terminal · activity unavailable: update termulaa on this machine",
             metaLine(online("aa", "old", "x").copy(outputUnknown = true), now))
     }
+
+    @Test
+    fun aMachineWithABrowserOpensIt() {
+        var opened = ""
+        compose.setContent {
+            TermulaaTheme {
+                TerminalsScreen(HomeUiState(rows = listOf(online("aa", "laptop").copy(browser = true), online("bb", "linux")), nowMillis = now),
+                    onBrowser = { opened = it.id })
+            }
+        }
+        compose.onNodeWithText("Browser").performClick()
+        assertEquals("aa", opened)
+    }
 }
