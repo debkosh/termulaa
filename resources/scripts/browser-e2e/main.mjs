@@ -10,7 +10,7 @@ await t.run(async () => {
  const [m1,m2x]=await Promise.all([Promise.all([1,2,3].map(()=>c.contexts()[0].newPage())),Promise.all([1,2].map(()=>a.contexts()[0].newPage()))]); await Promise.all([...m1,...m2x].map(p=>p.close())); ok('tabs opened at once',true);
  ok('A sees one tab',a.contexts()[0].pages().length===1);
  const phone=await t.phone(), shot=n=>t.shot(phone,n);
- ok('page is drawn',await until(()=>phone.evaluate(()=>!page.hidden&&page.width>1000)));
+ ok('page is drawn',await until(()=>phone.evaluate(()=>!page.hidden&&page.width>1000),20000));
  await sleep(300);await shot('1-watch');
  // agent's request listener is on when the person types
  const heard=[]; pa.on('request',r=>heard.push(r.url()+' '+(r.postData()||'')));
@@ -45,12 +45,14 @@ await t.run(async () => {
  await until(async()=>pa.url().endsWith('/home')); ok('agent is signed in',(await pa.textContent('#who')).includes('session=asha'),await pa.textContent('#who'));
  ok('agent never heard the password',!heard.join().includes('S3cret'),heard.join());
  // list, popup, dialog on the page itself
- await pa.goto('http://localhost:18099/login'); await pa.evaluate(()=>{const b=document.createElement('div');b.style='position:fixed;left:430px;top:125px;width:420px;height:50px';b.onclick=()=>setTimeout(()=>document.querySelector('[name=user]').focus(),300);document.body.append(b)}); await until(()=>phone.evaluate(()=>which.textContent.includes('localhost')));
+ await pa.goto('http://localhost:18099/login'); await pa.evaluate(()=>{const b=document.createElement('div');b.style='position:fixed;left:430px;top:125px;width:420px;height:50px';b.onclick=()=>(setTimeout(()=>document.querySelector('[name=user]').focus(),300),setTimeout(()=>document.querySelector('[name=user]').style.marginTop='30px',1100),setTimeout(()=>document.querySelector('[name=user]').style.marginTop='',2300));document.body.append(b)}); await until(()=>phone.evaluate(()=>which.textContent.includes('localhost')));
  await phone.click('#go');await until(()=>phone.evaluate(()=>go.textContent==='Give back'));await sleep(300);
  const sb2=await chromium.launch();const s2=await sb2.newPage({viewport:{width:1280,height:800}});await s2.goto('http://localhost:18099/login');
  const m2=async(p,s)=>{const b=await p.locator(s).boundingBox();return[b.x+b.width/2,b.y+b.height/2]};
  const sel=await m2(s2,'select');await s2.goto('http://localhost:18099/home');const pop=await m2(s2,'button:first-of-type'),conf=await m2(s2,'#ask');await sb2.close();
- await tapPage(640,150);ok('a field the page goes to a moment after the tap gets the keyboard',await until(()=>phone.evaluate(()=>document.activeElement===typed),2500));await phone.evaluate(()=>hide.click());
+ await tapPage(640,150);ok('a field the page goes to a moment after the tap gets the keyboard',await until(()=>phone.evaluate(()=>document.activeElement===typed),2500));
+ await phone.evaluate(()=>hide.click()); await tapPage(640,150); await until(()=>phone.evaluate(()=>document.activeElement===typed),2500); await phone.evaluate(()=>hide.click()); await sleep(2800);
+ ok('put away, it stays away though the site moves the field',await phone.evaluate(()=>document.activeElement!==typed));
  await tapPage(...sel);ok('a list opens on the phone',await until(()=>phone.isVisible('#list')));await sleep(200);await shot('6-list');await phone.click('#list button:nth-child(2)');await sleep(200);
  await phone.click('#go');ok('and picks',await until(async()=>await pa.inputValue('select')==='Japan'));
  await pa.goto('http://localhost:18099/home');await phone.click('#go');await until(()=>phone.evaluate(()=>go.textContent==='Give back'));await sleep(300);

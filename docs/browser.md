@@ -83,6 +83,11 @@ went on: "Tried the demo nice". The sign-in outlived a restart.
 
 ## Not there yet
 
+In its first seconds Chrome now and then takes a while to give a first picture:
+mostly under a second, 2.4 s at worst when timed, and once over 8 s in the checks.
+It comes by itself. Why is not known. Asking for a screenshot instead of waiting
+did not help (2026-12-23).
+
 File pickers, HTTP sign-in prompts, passkeys and security keys (they would be the
 Mac's, not the phone's), sound, copying from the page to the phone, a list inside
 a frame of another site. Google may refuse a browser that says it is automated,

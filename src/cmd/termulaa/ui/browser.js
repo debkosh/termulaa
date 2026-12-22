@@ -16,7 +16,7 @@
 
   const now = () => tabs.find(t => t.id === tab);
   const mine = () => now()?.held === 'you';
-  const send = m => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); };
+  const send = m => { if (/^(tap|key|text|take|pick)$/.test(m.t)) hidden = false; if (ws?.readyState === 1) ws.send(JSON.stringify(m)); };
   const site = u => { try { return new URL(u).host || u; } catch { return u; } };
 
   function connect() {
@@ -47,7 +47,7 @@
         break;
       }
       case 'size': page = m; canvas.hidden = false; fitted ? fit() : place(); show(); break;
-      case 'focus': keyboard(m.field, m); break;
+      case 'focus': focused(m); break;
       case 'aim': if (coarse) aim(m.x, m.y); break;
       case 'list': choices(m); break;
       case 'dialog': dialog(m); break;
@@ -246,6 +246,14 @@
     spot = where?.w ? where : null;
     toSpot();
   }
+  // The site may move a field after the keyboard was put away, or while one types.
+  let hidden = false, kind = '';
+  function focused(m) {
+    if (hidden) return;
+    if (m.field && m.field === kind && root.classList.contains('typing')) { spot = m.w ? m : null; toSpot(); return; }
+    keyboard(kind = m.field, m);
+  }
+  const putAway = () => { hidden = true; keyboard(''); };
   function reset() { typed.value = box = FILL; }
   const press = (k, vk, code = k, mods = 0, text = '') => send({ t: 'key', key: k, code, vk, mods, text });
   const enter = () => press('Enter', 13, 'Enter', 0, '\r');
@@ -270,11 +278,11 @@
   // box loses the focus. Going from one field to the next does both for a moment.
   let low = 0, wide = innerWidth, closing;
   const closed = () => innerHeight > low + 120 || document.activeElement !== typed;
-  const check = () => { clearTimeout(closing); closing = setTimeout(() => { if (root.classList.contains('typing') && closed()) keyboard(''); }, 250); };
+  const check = () => { clearTimeout(closing); closing = setTimeout(() => { if (root.classList.contains('typing') && closed()) putAway(); }, 250); };
   addEventListener('resize', () => { low = innerWidth === wide ? Math.min(low, innerHeight) : innerHeight; wide = innerWidth; check(); });
   for (const b of $('keys').children) b.addEventListener('pointerdown', e => e.preventDefault());
   for (const b of $('keys').querySelectorAll('[data-key]')) b.onclick = () => b.dataset.key === 'Enter' ? enter() : press(b.dataset.key, +b.dataset.vk);
-  $('hide').onclick = () => keyboard('');
+  $('hide').onclick = putAway;
   $('paste').onclick = async () => {
     try { send({ t: 'text', text: await navigator.clipboard.readText() }); } catch { $('paste').textContent = 'Not allowed'; }
   };

@@ -30,7 +30,7 @@ await t.run(async () => {
  const wask=login('aaa','assets','http://localhost:18101/login','work','The second account.');
  ok('a request in it comes up, and says so',await until(()=>phone.evaluate(()=>!ask.hidden&&ask.textContent.includes('In the work profile.')))); await sleep(400); await shot('10-profile-ask');
  await phone.tap('#go'); await until(()=>phone.evaluate(()=>go.textContent.includes('signed in'))); 
- ok('and the form large',await until(()=>phone.evaluate(()=>new DOMMatrix(getComputedStyle(page).transform).a>.9))); await sleep(300);
+ ok('and the form large',await until(()=>phone.evaluate(()=>!page.hidden&&new DOMMatrix(getComputedStyle(page).transform).a>.9),20000)); await sleep(300);
  await phone.touchscreen.tap(...await phone.evaluate(b=>{const m=new DOMMatrix(getComputedStyle(page).transform),r=view.getBoundingClientRect();return[r.left+m.e+(b.x+b.width/2)*m.a,r.top+m.f+(b.y+b.height/2)*m.a]},box));
  ok('a phone that does not call itself coarse gets its keyboard',await until(()=>phone.evaluate(()=>document.activeElement===typed))); await phone.click('#hide');
  await phone.click('#go'); ok('and is answered',(await wask).ok);

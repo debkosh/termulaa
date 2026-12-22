@@ -20,8 +20,12 @@ export async function setup(part, PORT, SITE) {
   const env = { ...process.env, GOPATH: go('GOPATH'), GOCACHE: go('GOCACHE'), GOMODCACHE: go('GOMODCACHE'), HOME: H,
     TERMULAA_BROWSER: T + '/chrome.sh', KEYKOSH_ROOT: '', CLAUDE_CODE_SESSION_ID: '', TMUX_PANE: '' };
   const log = fs.openSync(T + '/termulaa.log', 'w');
-  let pass = 0, fail = 0;
-  const ok = (n, v, x = '') => { v ? pass++ : fail++; console.log(v ? 'PASS' : 'FAIL', n, v ? '' : x); };
+  let pass = 0, fail = 0, seen;
+  // What the phone showed and heard goes with a failure.
+  const ok = (n, v, x = '') => {
+    v ? pass++ : fail++; console.log(v ? 'PASS' : 'FAIL', n, v ? '' : x);
+    if (!v && seen) { const f = `${T}/fail-${fail}`; seen.screenshot({ path: f + '.png' }).catch(() => {}); seen.evaluate(() => heard.join('\n')).then(h => fs.writeFileSync(f + '.txt', h), () => {}); }
+  };
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const until = async (f, ms = 8000) => { const e = Date.now() + ms; while (Date.now() < e) { try { const v = await f(); if (v) return v; } catch {} await sleep(80); } return false; };
   process.on('unhandledRejection', e => ok('unhandled', false, e.message));
@@ -42,9 +46,16 @@ export async function setup(part, PORT, SITE) {
     const phone = await (await phones.newContext({ viewport: { width: 390, height: 780 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true, permissions: ['clipboard-read'] })).newPage();
     phone.setDefaultTimeout(6000);
     phone.on('pageerror', e => ok('page error', false, e.message));
+    await phone.addInitScript(() => {
+      window.heard = [];
+      const note = s => heard.push((performance.now() | 0) + ' ' + s), send = WebSocket.prototype.send;
+      WebSocket.prototype.send = function (d) { note('> ' + d.slice(0, 400)); return send.call(this, d); };
+      const S = WebSocket; window.WebSocket = class extends S { constructor(u) { super(u); note('open'); this.addEventListener('message', e => note('< ' + (typeof e.data === 'string' ? e.data.slice(0, 700) : 'picture ' + e.data.byteLength))); this.addEventListener('close', () => note('closed')); } };
+      for (const k of ['pointerdown', 'touchstart', 'touchend', 'touchcancel']) addEventListener(k, e => note(k + ' ' + (e.target.id || e.target.tagName)), true);
+    });
     if (init) await phone.addInitScript(init);
     await phone.goto(`http://${base}/browser`);
-    return phone;
+    return seen = phone;
   };
   t.shot = (phone, n) => phone.screenshot({ path: `${T}/${n}.png` });
   t.run = async body => {
