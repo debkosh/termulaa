@@ -33,7 +33,9 @@ The title is read aloud, so write one plain sentence that makes sense heard once
 
 // mcpWhen is what an agent is told before it has looked at the tool: some read
 // a tool's description only once they want it.
-const mcpWhen = `The person who runs you is often away from this computer. The notify tool reaches them on their phone and on the web, and returns their answer. When you need something from them and they said they are leaving, or may be away, ask with notify and reply "wait", not with a question dialog or at the end of your turn, which they would not see. Tell them with it when long work they asked for is finished.`
+const mcpWhen = `The person who runs you is often away from this computer. The notify tool reaches them on their phone and on the web, and returns their answer. When you need something from them and they said they are leaving, or may be away, ask with notify and reply "wait", not with a question dialog or at the end of your turn, which they would not see. Tell them with it when long work they asked for is finished.
+
+To work on a site that needs their sign-in, use the browser agents share here: "termulaa help browser" says how, and "termulaa browser profiles" where they are signed in already.`
 
 var mcpTool = map[string]any{
 	"name":        "notify",

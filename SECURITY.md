@@ -95,6 +95,19 @@ it.
 Not running `-rc` (the default) leaves the historical posture exactly as
 described above.
 
+## The browser agents share
+
+`docs/browser.md`. Its profiles, in `~/.termulaa/browser`, hold the person's
+sign-ins, so who can use it can act as them on those sites.
+
+- It is reached as the terminals are: on the loopback port, under the same Host
+  and Origin checks, or through the rendezvous by who may open this machine's
+  terminals. Chrome itself has no debugging port; termulaa speaks to it over a pipe.
+- Any process that can reach the port can use any profile. Agents are shown only
+  their own tabs, so that they do not disturb each other; that is no boundary.
+- The profiles' folders are 0700, and their cookies are encrypted with a key built
+  into Chrome, not the keychain's. The account and the disk's encryption guard them.
+
 ## Reporting a vulnerability
 
 This is a personal project and has no paid security team. Best-effort
