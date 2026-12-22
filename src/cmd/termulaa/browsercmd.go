@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"cmp"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -46,15 +47,37 @@ func runBrowser(args []string, stdout, stderr io.Writer) int {
 	return exitUsage
 }
 
+// browserLink is the browser's page on the server this machine is paired with,
+// which knows a machine by its token's hash. "" when it is not paired.
+func browserLink() string {
+	st := loadRCState()
+	if st.Token == "" {
+		return ""
+	}
+	return fmt.Sprintf("%s/rc/t/%x/browser", strings.TrimRight(st.Server, "/"), sha256.Sum256([]byte(st.Token)))
+}
+
 func browserLogin(host, address, why, as, name string, stderr io.Writer) (ok bool, at string, err error) {
 	address, err = webAddress(address)
 	if err != nil {
 		return false, "", err
 	}
 	u, _ := url.Parse(address)
-	m := notifyMessage{V: 1, Level: "decision", From: name, Key: "browser-" + as, Link: os.Getenv("TERMULAA_BROWSER_LINK"),
+	m := notifyMessage{V: 1, Level: "decision", From: name, Key: as, Link: browserLink(),
 		Title: clipRunes("Please sign in to "+u.Hostname()+" in the browser.", notifyTitleMax), Body: clipBytes(why, notifyBodyMax)}
-	if err := errors.Join(m.answerBy(byLink), sendNotify(m)); err != nil {
+	reply := byLink
+	if m.Link == "" {
+		reply = byNone
+	}
+	err = m.answerBy(reply)
+	if _, told := m.tellAgents(why, false, ""); err == nil {
+		err = told
+	}
+	if err != nil {
+		fmt.Fprintln(stderr, "termulaa:", err) // the phone is told all the same
+	}
+	defer func() { _ = settleAgent(as) }()
+	if err := sendNotify(m); err != nil {
 		fmt.Fprintln(stderr, "termulaa: no phone was told:", err)
 	} else {
 		defer func() { _ = sendNotify(notifyMessage{V: 1, Cancel: m.Key}) }()
