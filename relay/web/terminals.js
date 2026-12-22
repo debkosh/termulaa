@@ -23,7 +23,7 @@ function card(m) {
   return el("div", { className: "card machine" },
     el("b", {}, el("a", { href: m.url }, name)),
     el("span", { className: "dim" }, m.tabs ? count(m.tabs.length) : "does not answer"),
-    m.tabs && el("div", { className: "acts" }, ...m.tabs.map((t) => el("a", { className: "btn", href: m.url + "tab/" + t.id }, t.name)), button),
+    m.tabs && el("div", { className: "acts" }, ...m.tabs.map((t) => el("a", { className: "btn", href: m.url + "tab/" + t.id }, t.name)), button, m.browser && el("a", { className: "btn", href: m.url + "browser" }, "Browser")),
     m.pairing_ends && el("p", { className: "ends" }, `The pairing of ${name} ends on ${day(m.pairing_ends)}, and it goes offline then. To pair it again, press Add a machine and run the command on that computer.`));
 }
 
@@ -39,9 +39,11 @@ const refresh = every(5000, async () => {
   const list = await machines();
   await Promise.all(list.filter((m) => m.online).map(async (m) => {
     m.tabs = await call(m.url + "api/tabs").then((tabs) => tabs.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }) || (a.id < b.id ? -1 : 1)), () => null);
+    // A termulaa from before it, or a machine with no Chrome, has none.
+    m.browser = await call(m.url + "api/browser").then((b) => b.available, () => false);
   }));
   list.sort((a, b) => b.online - a.online);
-  const now = JSON.stringify(list.map((m) => [m.id, m.label, m.online || since(m.last_seen), m.pairing_ends, m.tabs?.map((t) => [t.id, t.name])]));
+  const now = JSON.stringify(list.map((m) => [m.id, m.label, m.online || since(m.last_seen), m.pairing_ends, m.browser, m.tabs?.map((t) => [t.id, t.name])]));
   if (now === shown) return;
   shown = now;
   box.replaceChildren(...list.map(card));

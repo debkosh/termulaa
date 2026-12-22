@@ -35,7 +35,7 @@ const (
 	execDefaultRows = 30
 )
 
-var clientCommands = map[string]bool{"pair": true, "machines": true, "shell": true, "exec": true, "notify": true, "mcp": true, "speech": true, "pkg": true, "phone": true, "help": true}
+var clientCommands = map[string]bool{"pair": true, "machines": true, "shell": true, "exec": true, "notify": true, "browser": true, "mcp": true, "speech": true, "pkg": true, "phone": true, "help": true}
 
 // isClientCommand reports whether argv[1] selects the client.
 func isClientCommand(arg string) bool { return clientCommands[arg] }
@@ -55,6 +55,8 @@ func runClient(args []string, stdout, stderr io.Writer) int {
 		return runShell(args[1:], stdout, stderr)
 	case "notify":
 		return runNotify(args[1:], stdout, stderr)
+	case "browser":
+		return runBrowser(args[1:], stdout, stderr)
 	case "mcp":
 		return runMCP(args[1:], os.Stdin, stdout, stderr)
 	case "speech":

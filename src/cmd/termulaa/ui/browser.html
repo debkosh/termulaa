@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, interactive-widget=resizes-content">
+  <base href="/">
+  <title>Browser · termulaa</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="browser.css">
+</head>
+<body>
+  <main id="browser">
+    <button id="which" type="button" aria-expanded="false" hidden><b></b><small></small></button>
+    <section id="ask" hidden><b></b><p></p></section>
+    <div id="view" tabindex="0" aria-label="The page">
+      <canvas id="page" hidden></canvas>
+      <div id="empty"><b></b><p></p></div>
+    </div>
+    <div id="tabs" role="listbox" aria-label="Tabs" hidden></div>
+    <form id="dialog" hidden><p></p><input aria-label="Answer"><div><button type="button" class="no">Cancel</button><button class="main">OK</button></div></form>
+    <div id="list" role="listbox" aria-label="Choices" hidden></div>
+    <div id="keys" hidden>
+      <button type="button" data-key="Tab" data-vk="9">Next field</button>
+      <button type="button" data-key="Enter" data-vk="13">Enter</button>
+      <button type="button" id="paste">Paste</button>
+      <button type="button" data-key="Escape" data-vk="27">Esc</button>
+      <button type="button" id="hide">Hide keyboard</button>
+    </div>
+    <footer id="bar">
+      <button type="button" id="more" aria-label="Back, reload and keyboard" hidden>•••</button>
+      <span id="note" role="status"></span>
+      <button type="button" id="no" hidden>Not now</button>
+      <button type="button" id="go" class="main" hidden></button>
+    </footer>
+    <div id="menu" hidden>
+      <button type="button" data-do="back">Back</button>
+      <button type="button" data-do="forward">Forward</button>
+      <button type="button" data-do="reload">Reload</button>
+      <button type="button" data-do="keyboard">Keyboard</button>
+      <button type="button" data-do="fit">Whole page</button>
+    </div>
+    <input id="typed" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" tabindex="-1" aria-label="What you type goes to the page">
+  </main>
+  <script src="browser.js"></script>
+</body>
+</html>

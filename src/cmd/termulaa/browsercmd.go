@@ -1,0 +1,78 @@
+package main
+
+import (
+	"bytes"
+	"cmp"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"strings"
+)
+
+// runBrowser is an agent's way to the shared browser (docs/browser.md).
+func runBrowser(args []string, stdout, stderr io.Writer) int {
+	fs := newFlags("browser", stderr)
+	as := fs.String("as", cmp.Or(claudeSession(), "shell"), "")
+	if code, done := parse(fs, args); done {
+		return code
+	}
+	folder := claudeFolder()
+	if folder == "" {
+		folder, _ = os.Getwd()
+	}
+	name := defaultFrom(folder)
+	host := fmt.Sprintf("127.0.0.1:%d", loadFullConfig().Port)
+	switch rest := fs.Args(); {
+	case len(rest) == 1 && rest[0] == "connect":
+		fmt.Fprintf(stdout, "ws://%s/ws/browser/agent?%s\n", host, url.Values{"as": {*as}, "name": {name}}.Encode())
+		return 0
+	case len(rest) >= 2 && rest[0] == "login":
+		ok, at, err := browserLogin(host, rest[1], strings.Join(rest[2:], " "), *as, name, stderr)
+		if err != nil {
+			return fail(stderr, err)
+		}
+		if !ok {
+			fmt.Fprintln(stdout, "They did not sign in.")
+			return 1
+		}
+		fmt.Fprintln(stdout, "They are done. The page is at", at)
+		return 0
+	}
+	fmt.Fprint(stderr, helpFor("browser"))
+	return exitUsage
+}
+
+func browserLogin(host, address, why, as, name string, stderr io.Writer) (ok bool, at string, err error) {
+	address, err = webAddress(address)
+	if err != nil {
+		return false, "", err
+	}
+	u, _ := url.Parse(address)
+	m := notifyMessage{V: 1, Level: "decision", From: name, Key: "browser-" + as, Link: os.Getenv("TERMULAA_BROWSER_LINK"),
+		Title: clipRunes("Please sign in to "+u.Hostname()+" in the browser.", notifyTitleMax), Body: clipBytes(why, notifyBodyMax)}
+	if err := errors.Join(m.answerBy(byLink), sendNotify(m)); err != nil {
+		fmt.Fprintln(stderr, "termulaa: no phone was told:", err)
+	} else {
+		defer func() { _ = sendNotify(notifyMessage{V: 1, Cancel: m.Key}) }()
+	}
+	body, _ := json.Marshal(map[string]string{"url": address, "why": why, "as": as, "name": name})
+	res, err := http.Post("http://"+host+"/api/browser/login", "application/json", bytes.NewReader(body))
+	if err != nil {
+		return false, "", err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		text, _ := io.ReadAll(io.LimitReader(res.Body, 4096))
+		return false, "", errors.New(strings.TrimSpace(string(text)))
+	}
+	var r struct {
+		OK  bool
+		URL string
+	}
+	err = json.NewDecoder(res.Body).Decode(&r)
+	return r.OK, r.URL, err
+}

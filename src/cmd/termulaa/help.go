@@ -22,6 +22,7 @@ Client (reach a machine running the agent, from any terminal or script):
   termulaa shell <machine>             interactive terminal on a machine
   termulaa exec <machine> -- <cmd>     run a command there, stream its output, exit with its code
   termulaa notify <level> "<title>"    tell the person on their phone and the web, or ask and wait
+  termulaa browser login <url> <why>   have them sign in to a site, in the browser agents share
   termulaa mcp                         the same for coding agents, as an MCP server
   termulaa speech setup                set up Whisper here for phone calls (model, vocabulary)
   termulaa pkg install <name>...       on a phone paired through the app: install Termux packages
@@ -30,6 +31,32 @@ Client (reach a machine running the agent, from any terminal or script):
   termulaa help agents                 driving termulaa from an automation agent (no TTY)
 
 Server and agent flags:
+`
+
+const helpBrowser = `usage: termulaa browser connect
+       termulaa browser login <url> [<why>]
+
+One Chrome on this machine that every agent shares. Its sign-ins are kept, so
+a site the person signed in to once stays signed in, for every agent. They can
+watch it, and take a tab over, on the machine's Browser page.
+
+connect  print the address to drive it at, with Playwright:
+           const b = await chromium.connectOverCDP(address)
+           const page = await b.contexts()[0].newPage()
+         You see only the tabs you opened, and find them again when you
+         connect again. End with b.close(), which only disconnects; close the
+         pages you are done with (page.close()).
+login    ask the person to sign in at url, and wait until they say they have.
+         It may take hours. Connect again after it: the page they signed in on
+         is among yours. Never ask for a password, and never type one.
+
+While they hold a tab, what you do there waits until they give it back.
+
+Exit codes:
+  0    done
+  1    they did not sign in
+  2    bad arguments
+  255  termulaa is not running here, or the browser did not start
 `
 
 const helpPkg = `usage: termulaa pkg install <name>...
@@ -333,6 +360,8 @@ func helpFor(name string) string {
 		return fmt.Sprintf(helpShell, exitTransport)
 	case "notify":
 		return helpNotify
+	case "browser":
+		return helpBrowser
 	case "mcp":
 		return helpMCP
 	case "speech":
@@ -348,7 +377,7 @@ func helpFor(name string) string {
 }
 
 // helpTopics lists what `termulaa help <x>` accepts.
-var helpTopics = []string{"pair", "machines", "shell", "exec", "notify", "mcp", "speech", "pkg", "phone", "agents"}
+var helpTopics = []string{"pair", "machines", "shell", "exec", "notify", "browser", "mcp", "speech", "pkg", "phone", "agents"}
 
 func runHelp(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {

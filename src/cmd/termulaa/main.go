@@ -286,6 +286,7 @@ func main() {
 	log.Println("Shutting down...")
 
 	mgr.Stop()
+	closeBrowser()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
