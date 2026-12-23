@@ -124,4 +124,5 @@ dependencies {
     // The screen tour (ScreensTour): renders each screen and saves a screenshot.
     androidTestImplementation(composeBom)
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0") // the one Compose brings cannot start on Android 16 and later
 }

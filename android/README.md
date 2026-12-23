@@ -96,6 +96,16 @@ ANDROID_HOME=/path/to/android-sdk ./sign-release.sh
 ANDROID_HOME=... ./gradlew :app:testReleaseUnitTest :app:lintRelease
 ```
 
+Before a release that touches the page inside the app, run
+`PageAboveSystemBarsTest` on an emulator with Android 15 or later. Older Android
+keeps the app clear of the navigation buttons by itself, so it cannot show the
+page ending up under them:
+
+```sh
+ANDROID_HOME=... ./gradlew :app:connectedDebugAndroidTest \
+  -Pandroid.testInstrumentationRunnerArguments.class=com.debkosh.termulaa.ui.PageAboveSystemBarsTest
+```
+
 ## Signing
 
 Releases are signed with a private key. It lives in the maintainer's key folder
