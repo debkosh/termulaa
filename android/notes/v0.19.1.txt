@@ -1,0 +1,2 @@
+- The bottom of a terminal or browser page, with Take control in it, no longer sits under Android's navigation buttons.
+- In an agent's browser, a keyboard you put away stays away when the site moves to another field.
