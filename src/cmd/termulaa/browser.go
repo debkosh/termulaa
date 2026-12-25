@@ -328,6 +328,8 @@ func (b *browser) send(session, method string, params any, then func(cdpMessage)
 		b.calls[b.next] = then
 	}
 	data, _ := json.Marshal(cdpMessage{ID: b.next, Method: method, Params: raw, SessionID: session})
+	// macOS suspends apps when memory runs out, and leaves one without a window so.
+	_ = b.cmd.Process.Signal(syscall.SIGCONT)
 	if _, err := b.out.Write(append(data, 0)); err != nil && then != nil {
 		delete(b.calls, b.next)
 		then(cdpMessage{Error: json.RawMessage(`{"code":-32000,"message":"the browser closed"}`)})

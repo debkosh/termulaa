@@ -1,4 +1,5 @@
 // An agent asks, the person signs in on a phone, the agent goes on; and what keeps them out of each other's way.
+import { execFileSync } from 'child_process';
 import { chromium, setup } from './common.mjs';
 
 const t = await setup('main', 17393, 18099), { ok, sleep, until, agent, login, start } = t;
@@ -61,6 +62,10 @@ await t.run(async () => {
  await sleep(400);await shot('8-popup'); await phone.click('#go'); ok('then it is the agent\'s',await until(()=>a.contexts()[0].pages().length===2));
  // sign-ins outlive a restart, session cookies too
  const [link]=await Promise.all([a.contexts()[0].waitForEvent('page',{timeout:4000}),pa.evaluate(()=>{const l=document.createElement('a');l.href='/login';l.target='_blank';l.rel='noopener';document.body.append(l);l.click()})]); await until(()=>link.url().endsWith('/login')); ok('a noopener link opens for its agent',link.url().endsWith('/login'),link.url());
+ // macOS freezes apps when memory runs out, and wakes none that has no window
+ const main=execFileSync('pgrep',['-f',`user-data-dir=${t.H}/.termulaa/browser/shared/chrome`]).toString().trim().split('\n').map(Number).find(p=>!execFileSync('ps',['-ww','-o','command=','-p',p]).toString().includes('--type='));
+ process.kill(main,'SIGSTOP');
+ ok('a frozen browser wakes for its agent',await Promise.race([pa.evaluate(()=>1).then(v=>v===1,()=>false),sleep(5000).then(()=>false)])); try{process.kill(main,'SIGCONT')}catch{}
  await a.close();await c.close(); t.stop(); await sleep(2500);
  ok('restarts',await start()); const d=await agent('ddd','third'); const pd=await d.contexts()[0].newPage(); await pd.goto('http://127.0.0.1:18099/home');
  const who=await pd.textContent('#who'); ok('stays signed in for the next agent',who.includes('keep=asha')&&who.includes('session=asha'),who);

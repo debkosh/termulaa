@@ -88,6 +88,12 @@ mostly under a second, 2.4 s at worst when timed, and once over 8 s in the check
 It comes by itself. Why is not known. Asking for a screenshot instead of waiting
 did not help (2026-12-23).
 
+When the Mac runs out of memory, macOS suspends apps, Chrome among them, and leaves
+those without a window suspended for good (seen 2026-12-25: two browsers took
+connections and answered nothing, and their page processes, unable to reach the
+main one, used four cores for hours). Each message to Chrome now goes with a
+SIGCONT, which wakes it. One that nobody uses stays suspended until then.
+
 File pickers, HTTP sign-in prompts, passkeys and security keys (they would be the
 Mac's, not the phone's), sound, copying from the page to the phone, a list inside
 a frame of another site. Google may refuse a browser that says it is automated,
