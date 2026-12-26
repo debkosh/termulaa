@@ -5,6 +5,8 @@
 cd "$(dirname "$0")/browser-e2e" || exit 1
 node main.mjs & main=$!
 node profiles.mjs & profiles=$!
+node startup.mjs & startup=$!
 wait $main; a=$?
 wait $profiles; b=$?
-exit $((a | b))
+wait $startup; c=$?
+exit $((a | b | c))

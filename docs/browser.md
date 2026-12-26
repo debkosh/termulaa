@@ -94,6 +94,12 @@ connections and answered nothing, and their page processes, unable to reach the
 main one, used four cores for hours). Each message to Chrome now goes with a
 SIGCONT, which wakes it. One that nobody uses stays suspended until then.
 
+An extension that a company's policy puts in every profile acts here too.
+CrowdStrike's reloads the front tab when Chrome starts, and that was an agent's
+first: one cold start in four broke off its first page (2026-12-26, `ERR_ABORTED`,
+or "interrupted by another navigation to about:blank"). termulaa now keeps a tab of
+its own in front, which nobody is shown, and that one gets the reload.
+
 File pickers, HTTP sign-in prompts, passkeys and security keys (they would be the
 Mac's, not the phone's), sound, copying from the page to the phone, a list inside
 a frame of another site. Google may refuse a browser that says it is automated,

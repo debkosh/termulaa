@@ -84,6 +84,7 @@ type browser struct {
 	creating int           // tabs being made, whose owner is not known yet
 	unowned  []func() bool // new tabs an agent heard of before then: tells it, once it can
 	gone     bool
+	front    string // termulaa's own tab
 }
 
 var (
@@ -170,7 +171,9 @@ func (b *browser) keepSessions() error {
 	if err != nil || json.Unmarshal(r, &tab) != nil {
 		return err
 	}
-	defer b.call("", "Target.closeTarget", map[string]any{"targetId": tab.TargetID})
+	// It stays, in front: an extension may reload the front tab when Chrome starts
+	// (CrowdStrike's does), which would break off an agent's first page.
+	b.front = tab.TargetID
 	r, err = b.call("", "Target.attachToTarget", map[string]any{"targetId": tab.TargetID, "flatten": true})
 	var at struct{ SessionID string }
 	if err != nil || json.Unmarshal(r, &at) != nil {
@@ -371,7 +374,7 @@ func (b *browser) onTarget(m cdpMessage) {
 	_ = json.Unmarshal(m.Params, &p)
 	switch m.Method {
 	case "Target.targetCreated", "Target.targetInfoChanged":
-		if p.TargetInfo.Type != "page" || strings.HasPrefix(p.TargetInfo.URL, "devtools:") {
+		if p.TargetInfo.Type != "page" || p.TargetInfo.TargetID == b.front || strings.HasPrefix(p.TargetInfo.URL, "devtools:") {
 			return
 		}
 		t := b.tab(p.TargetInfo)
@@ -603,7 +606,7 @@ func (a *browserAgent) event(b *browser, s *cdpSession, m cdpMessage) {
 			break
 		}
 		tell := func() bool {
-			page := p.TargetInfo.Type == "page"
+			page := p.TargetInfo.Type == "page" && p.TargetInfo.TargetID != b.front
 			if page && b.tab(p.TargetInfo).Owner == "" && b.creating > 0 {
 				return false
 			}
