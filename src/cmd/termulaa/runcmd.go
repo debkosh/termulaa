@@ -29,9 +29,16 @@ func runRun(args []string, stdout, stderr io.Writer) int {
 	name := defaultFrom(folder)
 	base := fmt.Sprintf("http://127.0.0.1:%d", loadFullConfig().Port)
 	var asked struct{ ID string }
-	if err := runCall(base+"/api/run", map[string]string{"name": name, "command": command, "why": why, "folder": folder}, &asked); err != nil {
+	if err := runCall(base+"/api/run", map[string]any{"name": name, "command": command, "why": why, "folder": folder, "env": os.Environ()}, &asked); err != nil {
 		return fail(stderr, err)
 	}
+	var res struct {
+		State  string
+		Code   int
+		Output []byte
+	}
+	waited := make(chan error, 1) // before they are told: it starts only for one who waits
+	go func() { waited <- runCall(base+"/api/run/"+asked.ID+"/wait", nil, &res) }()
 	page := base + "/run/" + asked.ID
 	link := strings.TrimSuffix(browserLink(), "/browser")
 	if link != "" {
@@ -57,12 +64,7 @@ func runRun(args []string, stdout, stderr io.Writer) int {
 		defer func() { _ = sendNotify(notifyMessage{V: 1, Cancel: m.Key}) }()
 	}
 	fmt.Fprintln(stderr, "Waiting for them at", page)
-	var res struct {
-		State  string
-		Code   int
-		Output []byte
-	}
-	if err := runCall(base+"/api/run/"+asked.ID+"/wait", nil, &res); err != nil {
+	if err := <-waited; err != nil {
 		return fail(stderr, err)
 	}
 	if res.State != "ended" {

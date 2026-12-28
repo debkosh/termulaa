@@ -493,7 +493,7 @@ func startSession(id string, cmd *exec.Cmd, command, shell, cwd string, cols, ro
 	// Inherit full environment, override TERM and HISTFILE.
 	// termulaa may have been started in a tmux pane, which is not where its
 	// sessions are.
-	env := slices.DeleteFunc(os.Environ(), func(e string) bool {
+	env := slices.DeleteFunc(cmd.Environ(), func(e string) bool {
 		return strings.HasPrefix(e, "TMUX=") || strings.HasPrefix(e, "TMUX_PANE=") || strings.HasPrefix(e, sessionEnv+"=")
 	})
 	env = append(env, sessionEnv+"="+id)

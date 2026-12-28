@@ -76,7 +76,7 @@ Runs a command on this machine that needs the person's password, such as one wit
 sudo. They are told on their phone, see who asks, the command and why, start it
 themselves, and type the password on its page. You wait, and carry on.
 
-The command runs in this folder, under their login shell. It starts when they say
+The command runs in this folder, with your environment. It starts when they say
 so, which may take hours. You get its exit code, and what it printed after the
 last thing they typed. You never get the password: don't ask for one yourself, and
 don't put one in the command.

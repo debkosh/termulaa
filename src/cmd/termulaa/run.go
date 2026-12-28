@@ -7,10 +7,12 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"log"
 	"net/http"
 	"os"
+	"os/exec"
 	"slices"
 	"sync"
 	"time"
@@ -19,10 +21,11 @@ import (
 )
 
 const (
-	runKept   = 10 * time.Minute // how long the page can still say how it ended
-	runLook   = 100 * time.Millisecond
-	runOutput = 1 << 20
-	runMask   = "••••••"
+	runKept     = 10 * time.Minute // how long the page can still say how it ended
+	runUnwaited = time.Minute
+	runLook     = 100 * time.Millisecond
+	runOutput   = 1 << 20
+	runMask     = "••••••"
 )
 
 type run struct {
@@ -33,10 +36,14 @@ type run struct {
 	Folder  string `json:"folder"`
 
 	mu     sync.Mutex
-	state  string // "asked", then "running" and "ended", or "declined" or "gone"
-	sess   *Session
+	env    []string // the agent's, so that the command finds what it would
+	state  string   // "asked", then "running" and "ended", or "declined" or "gone"
+	waited bool     // the agent waits: only then can it start, and only once
+	sess   *Session // while it runs
+	code   int
 	from   int64    // the agent is given the output from here on
 	secret [][]byte // what was typed unseen, to keep out of that output
+	out    []byte
 	over   chan struct{}
 }
 
@@ -44,6 +51,12 @@ type runs struct {
 	mu    sync.Mutex
 	byID  map[string]*run
 	shell string
+}
+
+func (rs *runs) forget(one *run) {
+	rs.mu.Lock()
+	delete(rs.byID, one.ID)
+	rs.mu.Unlock()
 }
 
 func (rs *runs) get(w http.ResponseWriter, r *http.Request) *run {
@@ -63,7 +76,12 @@ func (one *run) start(shell string, cols, rows int) error {
 	if one.state != "asked" {
 		return nil // another page of theirs was first
 	}
-	s, err := NewCommandSession(one.ID, shell, one.Command, one.Folder, cols, rows, "", 0, runOutput)
+	if !one.waited {
+		return errors.New("the session is not waiting for it")
+	}
+	cmd := exec.Command(shell, "-c", one.Command)
+	cmd.Env = one.env
+	s, err := startSession(one.ID, cmd, one.Command, shell, one.Folder, cols, rows, "", 0, runOutput, nil)
 	if err != nil {
 		return err
 	}
@@ -75,21 +93,31 @@ func (one *run) start(shell string, cols, rows int) error {
 	return nil
 }
 
+// end settles it, and lets go of the terminal and of what was typed.
 func (one *run) end(state string) {
 	one.mu.Lock()
 	defer one.mu.Unlock()
-	if one.state == "asked" || one.state == "running" {
-		one.state = state
-		close(one.over)
+	if one.state != "asked" && one.state != "running" {
+		return
 	}
+	one.state = state
+	if state == "ended" {
+		one.code = one.sess.ExitCode
+		one.out, _ = one.sess.scrollback.Since(one.from)
+		for _, s := range one.secret {
+			one.out = bytes.ReplaceAll(one.out, s, []byte(runMask))
+		}
+	}
+	one.sess, one.secret, one.env = nil, nil, nil
+	close(one.over)
 }
 
 // typeLine sends a line in one piece, and one meant to stay unseen only while the
-// command keeps it so: earlier or later the terminal would print it.
+// terminal does not print it: earlier or later it would.
 func (one *run) typeLine(text string, hidden bool) bool {
 	one.mu.Lock()
 	defer one.mu.Unlock()
-	if one.sess == nil || !one.sess.IsAlive() || hidden != (one.sess.typing() == typingHidden) {
+	if one.sess == nil || !one.sess.IsAlive() || hidden != (one.sess.typing() != typingShown) {
 		return false
 	}
 	if hidden && text != "" {
@@ -102,21 +130,6 @@ func (one *run) typeLine(text string, hidden bool) bool {
 	return true
 }
 
-func (one *run) result() map[string]any {
-	one.mu.Lock()
-	defer one.mu.Unlock()
-	res := map[string]any{"state": one.state}
-	if one.state == "ended" {
-		out, _ := one.sess.scrollback.Since(one.from)
-		for _, s := range one.secret {
-			out = bytes.ReplaceAll(out, s, []byte(runMask))
-		}
-		res["code"], res["output"] = one.sess.ExitCode, out
-	}
-	one.secret = nil
-	return res
-}
-
 func registerRunRoutes(mux *http.ServeMux, shell string) {
 	rs := &runs{byID: map[string]*run{}, shell: shell}
 	mux.HandleFunc("GET /run/{id}", func(w http.ResponseWriter, r *http.Request) {
@@ -127,11 +140,16 @@ func registerRunRoutes(mux *http.ServeMux, shell string) {
 		serveUIPage(w, r)
 	})
 	mux.HandleFunc("POST /api/run", func(w http.ResponseWriter, r *http.Request) {
-		one := &run{state: "asked", over: make(chan struct{})}
-		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(one) != nil || one.Command == "" {
+		in := struct {
+			*run
+			Env []string
+		}{run: &run{state: "asked", over: make(chan struct{})}}
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20)).Decode(&in) != nil || in.Command == "" {
 			http.Error(w, "invalid request", http.StatusBadRequest)
 			return
 		}
+		one := in.run
+		one.env = in.Env
 		if st, err := os.Stat(one.Folder); err != nil || !st.IsDir() {
 			http.Error(w, "no such folder: "+one.Folder, http.StatusBadRequest)
 			return
@@ -140,17 +158,21 @@ func registerRunRoutes(mux *http.ServeMux, shell string) {
 		rs.mu.Lock()
 		rs.byID[one.ID] = one
 		rs.mu.Unlock()
+		time.AfterFunc(runUnwaited, func() {
+			one.mu.Lock()
+			waited := one.waited
+			one.mu.Unlock()
+			if !waited {
+				rs.forget(one)
+			}
+		})
 		jsonResponse(w, one)
 	})
 	mux.HandleFunc("GET /api/run/{id}", func(w http.ResponseWriter, r *http.Request) {
 		if one := rs.get(w, r); one != nil {
 			one.mu.Lock()
 			defer one.mu.Unlock()
-			code := 0
-			if one.state == "ended" {
-				code = one.sess.ExitCode
-			}
-			jsonResponse(w, map[string]any{"name": one.Name, "command": one.Command, "why": one.Why, "folder": one.Folder, "state": one.state, "code": code})
+			jsonResponse(w, map[string]any{"name": one.Name, "command": one.Command, "why": one.Why, "folder": one.Folder, "state": one.state, "code": one.code})
 		}
 	})
 	// The agent holds this open: once it is gone, so is what it asked for.
@@ -160,24 +182,31 @@ func registerRunRoutes(mux *http.ServeMux, shell string) {
 			return
 		}
 		_, _ = io.Copy(io.Discard, r.Body) // or its going away is not noticed
+		one.mu.Lock()
+		second := one.waited
+		one.waited = true
+		one.mu.Unlock()
+		if second {
+			http.Error(w, "it is waited for already", http.StatusConflict)
+			return
+		}
 		select {
 		case <-one.over:
-			jsonResponse(w, one.result())
+			one.mu.Lock()
+			res := map[string]any{"state": one.state, "code": one.code, "output": one.out}
+			one.out = nil
+			one.mu.Unlock()
+			jsonResponse(w, res)
 		case <-r.Context().Done():
-			one.end("gone")
 			one.mu.Lock()
 			s := one.sess
-			one.secret = nil
 			one.mu.Unlock()
+			one.end("gone")
 			if s != nil {
 				s.Kill()
 			}
 		}
-		time.AfterFunc(runKept, func() {
-			rs.mu.Lock()
-			delete(rs.byID, one.ID)
-			rs.mu.Unlock()
-		})
+		time.AfterFunc(runKept, func() { rs.forget(one) })
 	})
 	mux.HandleFunc("POST /api/run/{id}/start", func(w http.ResponseWriter, r *http.Request) {
 		one := rs.get(w, r)
