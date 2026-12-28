@@ -669,7 +669,7 @@ func (s *Session) HandoffFile() *os.File {
 	if !s.Alive || s.pty == nil {
 		return nil
 	}
-	return os.NewFile(s.pty.Fd(), fmt.Sprintf("pty:%s:%d", s.ID, s.pid))
+	return ownFile(s.pty, fmt.Sprintf("pty:%s:%d", s.ID, s.pid))
 }
 
 // restoreTerminal rebuilds a terminal for a session loaded from disk by

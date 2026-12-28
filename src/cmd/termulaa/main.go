@@ -417,14 +417,34 @@ func handoffFiles() []*os.File {
 	if handoffListener != nil {
 		if tl, ok := handoffListener.(*net.TCPListener); ok {
 			if f, err := tl.File(); err == nil {
-				files = append(files, os.NewFile(f.Fd(), "listener"))
+				if own := ownFile(f, "listener"); own != nil {
+					files = append(files, own)
+				}
+				f.Close()
 			}
 		}
 	}
 	if handoffMgr != nil {
 		files = append(files, handoffMgr.HandoffFiles()...)
 	}
+	handedOver = files
 	return files
+}
+
+// handedOver keeps the files of a handoff until the exec: Go closes a file that
+// nothing refers to any more.
+var handedOver []*os.File
+
+// ownFile is f under another name, with a descriptor of its own: two files on one
+// would each close it.
+func ownFile(f *os.File, name string) *os.File {
+	fd, err := syscall.Dup(int(f.Fd()))
+	if err != nil {
+		log.Printf("%s is not handed over: %v", name, err)
+		return nil
+	}
+	syscall.CloseOnExec(fd) // until amarit hands it over
+	return os.NewFile(uintptr(fd), name)
 }
 
 // drainForRestart is amarit's Drain hook: stop the pollers and save state,
