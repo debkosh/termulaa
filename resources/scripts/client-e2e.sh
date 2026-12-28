@@ -51,6 +51,7 @@ harness() { (cd "$ROOT/src" && go run ./cmd/ptyharness "$@"); }
 harness -h >/dev/null 2>&1 || die "harness does not build"
 
 export HOME="$H"
+unset KEYKOSH_ROOT # the real phone's address is there
 ADMIN_PASS=$(head -c 18 /dev/urandom | base64)
 
 live_tabs() { curl -s --max-time 2 "http://127.0.0.1:$LIVE_PORT/api/tabs" 2>/dev/null | python3 -c 'import json,sys; print(sorted(t["id"] for t in json.load(sys.stdin)))' 2>/dev/null; }
