@@ -1,0 +1,2 @@
+- A command an agent wants you to run now has its own box in the message, with a Copy button.
+- A message with a command always offers a new terminal to run it in.
