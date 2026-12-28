@@ -53,9 +53,11 @@ connect  print the address to drive it at, with Playwright:
          You see only the tabs you opened, and find them again when you
          connect again. End with b.close(), which only disconnects; close the
          pages you are done with (page.close()).
-login    ask the person to sign in at url, and wait until they say they have.
-         It may take hours. Connect again after it: the page they signed in on
-         is among yours. Never ask for a password, and never type one.
+login    ask the person to sign in at url, and wait until they have taken control
+         of the page and given it back. It may take hours. Say in why what they
+         are to do there: they see it above the page. Connect again after it, and
+         look whether it is done: the page is among yours. Never ask for a
+         password, and never type one.
 
 profiles list them: what each is for, and where the person has signed in.
 create   make one. Any agent can use it.
@@ -64,7 +66,7 @@ While they hold a tab, what you do there waits until they give it back.
 
 Exit codes:
   0    done
-  1    they did not sign in
+  1    the page was closed
   2    bad arguments
   255  termulaa is not running here, or the browser did not start
 `
@@ -156,7 +158,7 @@ Exit codes:
 `
 
 const helpNotify = `usage: termulaa notify <info|decision|blocker> "<title>" [-reply wait|terminal|link|none]
-                       [-body <text>] [-from <name>] [-link <url>] [-key <key>]
+                       [-body <text>] [-from <name>] [-link <url>|terminal|browser] [-key <key>]
        termulaa notify -cancel <key>
        termulaa notify install [-yes] | uninstall
        termulaa notify setup "<line>"
@@ -179,7 +181,16 @@ their phone and under Agents on their termulaa server, and gets their answer.
             for it: it may come much later.
   link      they open -link and answer there
   none      there is no answer
-Without it: terminal where there is one, else link if there is one, else none.
+-link is what they open: the address of a page, or something on this machine:
+  terminal  a new terminal. For a command that needs their password, put the
+            command in -body: they paste it there, type the password in the
+            terminal, and answer you. Never ask for the password.
+              termulaa notify decision "Please unlock the keys in a terminal." \
+                -body 'keykosh unlock' -link terminal -reply wait
+            Then look for yourself whether it worked.
+  browser   the browser agents share ("termulaa help browser")
+
+Without -reply: terminal where there is one, else link if there is one, else none.
 
 The title is one line of at most 200 characters, written to be heard, since the
 phone speaks it; a longer one is refused (exit 2). Details go in -body. -from is

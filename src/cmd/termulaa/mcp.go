@@ -50,7 +50,7 @@ var mcpTool = map[string]any{
 				"description": "info: something is finished. decision: you need an answer. blocker: you are stopped. By default decision with reply wait, else info."},
 			"reply": map[string]any{"type": "string", "enum": []string{byWait, byTerminal, byLink, byNone},
 				"description": "wait: this call returns the answer; use it to ask. terminal: the answer is typed into your terminal as a prompt, later. link: they answer on the page in link. none: no answer. By default terminal if you run in one that termulaa can type into, else link if there is one, else none."},
-			"link": map[string]any{"type": "string", "description": "A page to open, if any."},
+			"link": map[string]any{"type": "string", "description": "What they open, if anything: the address of a page, or terminal for a new terminal on this computer, or browser for the browser agents share here. When a command needs their password, link terminal, give the command in the body for them to paste there, and reply wait: never ask for the password."},
 		},
 	},
 }
@@ -202,6 +202,9 @@ func (s *mcpServer) notify(ctx context.Context, r mcpRequest) (text string, afte
 		return "", after, errors.New("notify needs a title, and a level of info, decision or blocker")
 	}
 	if err := errors.Join(titleFits(m.Title), m.answerBy(in.Reply)); err != nil {
+		return "", after, err
+	}
+	if err := m.openLink(); err != nil {
 		return "", after, err
 	}
 	if m.Reply == byWait {

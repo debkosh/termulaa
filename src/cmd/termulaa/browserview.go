@@ -288,19 +288,6 @@ func (v *browserViewer) handle(in viewerInput) {
 			tellViewers()
 		}
 		return
-	case "answer":
-		tab := ""
-		for _, a := range b.asks {
-			if a.id == in.ID {
-				tab = a.tab
-			}
-		}
-		if h := b.holds[tab]; h != nil && h.key == v.key {
-			b.release(tab)
-		}
-		b.settle(in.ID, in.OK)
-		tellViewers()
-		return
 	}
 	if !b.holder(v) || v.session == "" {
 		return
@@ -509,7 +496,8 @@ func (v *browserViewer) serve() {
 	browserMu.Unlock()
 }
 
-// askLogin puts a page in front of the person, and waits for their word.
+// askLogin puts a page in front of the person, and waits until they have had it and
+// given it back.
 func (b *browser) askLogin(r *http.Request, address, why, key, name string) (ok bool, at string, err error) {
 	u, _ := url.Parse(address)
 	browserMu.Lock()

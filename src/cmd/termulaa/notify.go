@@ -92,6 +92,34 @@ func (m *notifyMessage) answerBy(reply string) error {
 	return nil
 }
 
+// openLink makes the link of a message that brings the person to something here: a
+// new "terminal", or the "browser" agents share.
+func (m *notifyMessage) openLink() error {
+	if m.Link != "terminal" && m.Link != "browser" {
+		return nil
+	}
+	machine := strings.TrimSuffix(browserLink(), "/browser")
+	if machine == "" {
+		return errors.New("they reach it through a termulaa server, and this machine is not paired with one: add it from the server's Terminals page")
+	}
+	if m.Link == "browser" {
+		m.Link = machine + "/browser"
+		return nil
+	}
+	body, _ := json.Marshal(map[string]string{"name": "For " + m.From})
+	res, err := http.Post(fmt.Sprintf("http://127.0.0.1:%d/api/tabs", loadFullConfig().Port), "application/json", bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	var tab struct{ ID string }
+	if err := json.NewDecoder(res.Body).Decode(&tab); err != nil || !isValidID(tab.ID) {
+		return fmt.Errorf("termulaa opened no terminal: %s", res.Status)
+	}
+	m.Link = machine + "/tab/" + tab.ID
+	return nil
+}
+
 // titleFits refuses a title that is too long to be spoken. Cutting it would drop
 // the end of a question ("…Yes?" heard as "Y").
 func titleFits(title string) error {
@@ -373,6 +401,10 @@ func runNotify(args []string, stdout, stderr io.Writer) int {
 	}
 	if m.Key == "" {
 		m.Key = cmp.Or(claudeSession(), m.From)
+	}
+
+	if err := m.openLink(); err != nil {
+		return fail(stderr, err)
 	}
 
 	warn := func(err error) { fmt.Fprintln(stderr, "termulaa:", err) }

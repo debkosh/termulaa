@@ -135,7 +135,7 @@ class AgentsScreenTest {
         compose.setContent {
             TermulaaTheme {
                 AgentThread(row(checkout.copy(can_reply = false, reply = Reply.LINK, link = "http://10.0.0.2/rc/t/x/browser")),
-                    nowMillis = 0, browser = true, onLink = { opened++ })
+                    nowMillis = 0, page = "browser", onLink = { opened++ })
             }
         }
         compose.onNodeWithText("Open the browser").performClick()

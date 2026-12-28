@@ -52,10 +52,10 @@ func runBrowser(args []string, stdout, stderr io.Writer) int {
 			return fail(stderr, err)
 		}
 		if !ok {
-			fmt.Fprintln(stdout, "They did not sign in.")
+			fmt.Fprintln(stdout, "The page was closed.")
 			return 1
 		}
-		fmt.Fprintln(stdout, "They are done. The page is at", at)
+		fmt.Fprintln(stdout, "They gave it back. The page is at", at)
 		return 0
 	}
 	fmt.Fprint(stderr, helpFor("browser"))

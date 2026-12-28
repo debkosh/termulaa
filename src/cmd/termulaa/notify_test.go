@@ -2,10 +2,12 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -122,5 +124,42 @@ func TestNotifyUsage(t *testing.T) {
 		if code := runClient(args, &out, &errb); code == 0 {
 			t.Errorf("%v: exit 0", args)
 		}
+	}
+}
+
+func TestNotifyLinksToSomethingHere(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	for _, link := range []string{"terminal", "browser"} {
+		if m := (notifyMessage{Link: link}); m.openLink() == nil {
+			t.Errorf("%s: a link nobody can reach was made: %s", link, m.Link)
+		}
+	}
+	made := ""
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		made = r.URL.Path + " " + string(b)
+		_, _ = w.Write([]byte(`{"id":"tab1"}`))
+	}))
+	defer srv.Close()
+	port := srv.Listener.Addr().(*net.TCPAddr).Port
+	dir := filepath.Join(os.Getenv("HOME"), ".termulaa")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "config.json"), fmt.Appendf(nil, `{"port":%d}`, port), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := saveRCState(rcState{Server: "https://t.test/", Token: "tok"}); err != nil {
+		t.Fatal(err)
+	}
+	machine := fmt.Sprintf("https://t.test/rc/t/%x/", sha256.Sum256([]byte("tok")))
+	for link, want := range map[string]string{"terminal": machine + "tab/tab1", "browser": machine + "browser", "https://x.test/": "https://x.test/", "": ""} {
+		m := notifyMessage{From: "asha", Link: link}
+		if err := m.openLink(); err != nil || m.Link != want {
+			t.Errorf("%q: got %q, %v; want %q", link, m.Link, err, want)
+		}
+	}
+	if made != `/api/tabs {"name":"For asha"}` {
+		t.Errorf("made %s", made)
 	}
 }

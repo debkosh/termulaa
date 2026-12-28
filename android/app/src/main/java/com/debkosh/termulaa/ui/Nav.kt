@@ -97,8 +97,10 @@ fun TermulaaNav(
     LaunchedEffect(pendingAgent) {
         if (pendingAgent != null) {
             nav.navigate(Routes.agent(pendingAgent.sender)) { popUpTo(Routes.HOME) }
-            // What it asks is on the browser's page; Back is the agent.
-            Urls.browserMachine(pendingAgent.link, graph.agents.machines.value.map { it.id })?.let { nav.navigate(Routes.browser(it)) }
+            // What it asks is on the browser's page; Back is the agent. A terminal is
+            // opened from there, where what to type is.
+            Urls.machinePage(pendingAgent.link, graph.agents.machines.value.map { it.id })
+                ?.takeIf { it.second == "browser" }?.let { nav.navigate(Routes.browser(it.first)) }
             onAgentConsumed()
         }
     }

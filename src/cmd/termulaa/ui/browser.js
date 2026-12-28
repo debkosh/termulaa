@@ -78,27 +78,21 @@
     $('empty').lastChild.textContent = t ? '' : 'When one opens a page, or needs you to sign in, it shows here.';
     $('ask').hidden = !t?.ask;
     $('more').hidden = !held;
-    $('no').hidden = !t?.ask || held;
     $('go').hidden = !t;
     if (!t) { note(''); return; }
     $('which').firstChild.textContent = t.title || site(t.url);
     $('which').lastChild.textContent = site(t.url) + inProfile(t);
     if (t.ask) {
-      $('ask').firstChild.textContent = t.agent + ' asks you to sign in to ' + site(t.url);
+      $('ask').firstChild.textContent = `${t.agent}: sign in to ${site(t.url)}`;
       $('ask').lastChild.textContent = (t.profile === 'shared' ? '' : `In the ${t.profile} profile. `) + (t.why || '');
     }
-    $('go').textContent = held ? (t.ask ? "I'm signed in" : 'Give back') : t.ask ? 'Sign in' : 'Take control';
-    note(held ? (t.ask ? '' : t.agent + ' waits') : t.held ? 'Controlled on another device' : t.ask ? '' : t.agent);
+    $('go').textContent = held ? 'Give back' : 'Take control';
+    note(held ? t.agent + ' waits' : t.held ? 'Controlled on another device' : t.agent);
     if (held && !wasMine) { closeAll(); if (coarse && t.ask) aim(page.w / 2, page.h * .42); }
     if (!held && wasMine) { keyboard(''); fit(); closeAll(); }
     wasMine = held;
   }
-  $('go').onclick = () => {
-    const t = now();
-    if (!mine()) send({ t: 'take' });
-    else send(t.ask ? { t: 'answer', id: t.ask, ok: true } : { t: 'release' });
-  };
-  $('no').onclick = () => send({ t: 'answer', id: now().ask, ok: false });
+  $('go').onclick = () => send({ t: mine() ? 'release' : 'take' });
   const closeAll = () => { for (const id of ['tabs', 'list', 'menu']) $(id).hidden = true; $('which').ariaExpanded = 'false'; };
   function row(into, title, small, on, act) {
     const b = document.createElement('button'), s = document.createElement('small'), n = document.createElement('b');

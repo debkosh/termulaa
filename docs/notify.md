@@ -253,6 +253,20 @@ termulaa notify setup "<endpoint> <age1…>"
   speech engine with on-device voices (no network needed for those).
 - **Missed messages:** reconnect with `since=<last id>`, plus the poll worker.
 
+## A link to a terminal or the browser
+
+Sudipta, 2026-12-28: "we need a session to be able to send a link of somekind with
+a notification which gets me a resource like a broewser or a terminal". So `-link`
+takes `terminal` and `browser` beside an address. The first opens a new terminal on
+the machine for the message, the second is the browser agents share.
+
+A command that needs the person's password goes in the body. They paste it in the
+terminal, type the password there and answer the message. A program that asks for a
+password does not print it, so it is not in what termulaa keeps of the terminal; a
+password typed at the shell's own prompt would be. A page that ran the command and
+took the password in a field was built first (branch `run`) and dropped as more
+than was needed.
+
 ## Not now
 
 - History, rate limits, dedupe beyond replace-by-key, digests: add one only

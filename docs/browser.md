@@ -32,15 +32,18 @@ to it, over a pipe: there is no debugging port.
   when it connects again. It cannot close the browser.
 - **Profiles** are for any agent to use. One named `shared` is always there, and is
   what an agent has unless it says `-profile <name>`. `termulaa browser profiles`
-  lists them all: what each is for, and the sites where the person has said "I'm
-  signed in" (a sign-in made without being asked is not listed).
+  lists them all: what each is for, and the sites where the person was asked to sign
+  in and gave the page back.
   `termulaa browser create <name> <what it is for>` makes one, for a second
   account on a site, say. A name nobody made is refused, so that a slip does not
   open an empty one. To remove one, stop termulaa and delete its folder.
 - **Sign-ins** belong to the profile: signed in once, every agent that uses it is. They
   outlive a restart, session cookies too. Tabs do not.
 - **`termulaa browser login <url> <why>`** tells the person's phone, puts the
-  page in front of them and waits for "I'm signed in" or "Not now".
+  page in front of them with what to do there above it, and waits until they have
+  taken control of it and given it back. The agent then looks whether it is done.
+  There is no other button. Sudipta, 2026-12-28: "just a browser opens and i can
+  take control and release and the agents instruction on what needs to be done".
 - **The page**, `/browser`, on the machine and on the server at
   `/rc/t/<machine>/browser`: the tabs of every profile and whose they are, the one
   shown as pictures, and Take control.

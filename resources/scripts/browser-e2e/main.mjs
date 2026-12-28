@@ -18,7 +18,7 @@ await t.run(async () => {
  await pa.goto('http://localhost:18099/framed');
  const wait=login('aaa','assets','http://localhost:18099/framed');
  ok('ask shows',await until(()=>phone.isVisible('#ask')));await sleep(400);await shot('2-asked');
- await phone.click('#go'); await until(()=>phone.evaluate(()=>go.textContent.includes('signed in')));await sleep(400);await shot('3-taken');
+ await phone.click('#go'); await until(()=>phone.evaluate(()=>go.textContent==='Give back'));await sleep(400);await shot('3-taken');
  // where things are, from the site's own layout
  const tapPage=async(px,py)=>{const p=await phone.evaluate(([px,py])=>{const m=new DOMMatrix(getComputedStyle(page).transform),r=view.getBoundingClientRect();return[r.left+m.e+px*m.a,r.top+m.f+py*m.a]},[px,py]);await phone.touchscreen.tap(...p)};
  // frame is centred, 420 wide: form at x 430..850
@@ -40,7 +40,7 @@ await t.run(async () => {
  // the phone drops the page a while
  await phone.goto('about:blank');await sleep(500);
  const fresh=pa.evaluate(()=>location.href).then(v=>'ran '+v,e=>'threw '+e.message); const st=await Promise.race([fresh,sleep(700).then(()=>'held')]); ok('still held with the page gone',st==='held',st);
- await phone.goto(`http://127.0.0.1:17393/browser`); ok('comes back to it, held',await until(()=>phone.evaluate(()=>go.textContent.includes('signed in'))));
+ await phone.goto(`http://127.0.0.1:17393/browser`); ok('comes back to it, held',await until(()=>phone.evaluate(()=>go.textContent==='Give back')));
  await phone.click('#go'); const r=await wait; ok('agent is told',r.ok&&r.url.endsWith('/home'),JSON.stringify(r));
  ok('what waited goes on',(await fresh).startsWith('ran '),await fresh);
  await until(async()=>pa.url().endsWith('/home')); ok('agent is signed in',(await pa.textContent('#who')).includes('session=asha'),await pa.textContent('#who'));

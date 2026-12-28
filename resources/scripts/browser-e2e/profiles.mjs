@@ -14,7 +14,7 @@ await t.run(async () => {
  const phone=await t.phone(()=>{const m=window.matchMedia;window.matchMedia=q=>q.includes('coarse')?{matches:false}:m.call(window,q)}), shot=n=>t.shot(phone,n);
  ok('page is drawn',await until(()=>phone.evaluate(()=>!page.hidden&&page.width>1000)));
  await sleep(300);await shot('1-watch');
- const wait=login('aaa','assets','http://localhost:18101/home'); await until(()=>phone.isVisible('#ask')); await phone.click('#go'); await until(()=>phone.evaluate(()=>go.textContent.includes('signed in'))); await phone.click('#go'); ok('a sign-in in the shared profile',(await wait).ok);
+ const wait=login('aaa','assets','http://localhost:18101/home'); await until(()=>phone.isVisible('#ask')); await phone.click('#go'); await until(()=>phone.evaluate(()=>go.textContent==='Give back')); await phone.click('#go'); ok('a sign-in in the shared profile',(await wait).ok);
  // profiles: made by one agent, listed, used by another, apart from the shared one, all on the one page
  const none=await new Promise(r=>{const w=new WebSocket(`ws://127.0.0.1:17395/ws/browser/agent?as=zzz&profile=nope`);w.onopen=()=>r(false);w.onerror=()=>r(true)}); ok('an unknown profile is refused',none&&!fs.existsSync(t.H+'/.termulaa/browser/nope'));
  const made=await cli('create','work','the second portal account'); ok('makes a profile',made.c===0,made.o);
@@ -29,7 +29,7 @@ await t.run(async () => {
  await wp.goto('http://localhost:18101/login'); const box=await wp.locator('[name=user]').boundingBox();
  const wask=login('aaa','assets','http://localhost:18101/login','work','The second account.');
  ok('a request in it comes up, and says so',await until(()=>phone.evaluate(()=>!ask.hidden&&ask.textContent.includes('In the work profile.')))); await sleep(400); await shot('10-profile-ask');
- await phone.tap('#go'); await until(()=>phone.evaluate(()=>go.textContent.includes('signed in'))); 
+ await phone.tap('#go'); await until(()=>phone.evaluate(()=>go.textContent==='Give back')); 
  ok('and the form large',await until(()=>phone.evaluate(()=>!page.hidden&&new DOMMatrix(getComputedStyle(page).transform).a>.9),20000)); await sleep(300);
  await phone.touchscreen.tap(...await phone.evaluate(b=>{const m=new DOMMatrix(getComputedStyle(page).transform),r=view.getBoundingClientRect();return[r.left+m.e+(b.x+b.width/2)*m.a,r.top+m.f+(b.y+b.height/2)*m.a]},box));
  ok('a phone that does not call itself coarse gets its keyboard',await until(()=>phone.evaluate(()=>document.activeElement===typed))); await phone.click('#hide');

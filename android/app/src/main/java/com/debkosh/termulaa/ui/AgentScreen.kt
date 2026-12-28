@@ -125,7 +125,7 @@ fun AgentScreen(
         return
     }
 
-    val browser = Urls.browserMachine(row.agent.link, machines.map { it.id })
+    val page = Urls.machinePage(row.agent.link, machines.map { it.id })
     val call = {
         problem = graph.calls.call(row.agent.name, row.address)
         if (problem == null) context.startActivity(Intent(context, CallActivity::class.java))
@@ -136,7 +136,7 @@ fun AgentScreen(
 
     AgentThread(
         row = row, nowMillis = System.currentTimeMillis(), draft = draft, problem = problem, busy = busy,
-        sent = sent.takeIf { row.agent.lastFromHim == before }, browser = browser != null,
+        sent = sent.takeIf { row.agent.lastFromHim == before }, page = page?.second,
         onDraft = { draft = it; problem = null },
         onSend = {
             val text = draft.trim()
@@ -168,7 +168,13 @@ fun AgentScreen(
                 busy = false
             }
         },
-        onLink = { if (browser != null) onBrowser(browser) else openUrl(context, row.agent.link) },
+        onLink = {
+            when {
+                page == null -> openUrl(context, row.agent.link)
+                page.second == "browser" -> onBrowser(page.first)
+                else -> onTerminal(page.first, page.second.removePrefix("tab/"))
+            }
+        },
         onRemove = {
             scope.launch {
                 problem = graph.agents.remove(row)
@@ -192,8 +198,8 @@ fun AgentThread(
     problem: String? = null,
     busy: Boolean = false,
     sent: AgentMessage? = null,
-    /** Its link is the page of a machine's browser. */
-    browser: Boolean = false,
+    /** Its link is this page of a machine: "browser", or "tab/<id>". */
+    page: String? = null,
     onDraft: (String) -> Unit = {},
     onSend: () -> Unit = {},
     onCall: () -> Unit = {},
@@ -223,9 +229,10 @@ fun AgentThread(
             if (!row.ended && (row.machine == null || agent.reply.isNotEmpty())) Remove(onRemove)
         }
         val terminal = row.machine?.url != null && agent.terminal
-        val link = browser || agent.link.startsWith("https://")
+        val link = page != null || agent.link.startsWith("https://")
         val linkName = when {
-            browser -> "Open the browser"
+            page == "browser" -> "Open the browser"
+            page != null -> "Open a new terminal"
             agent.link.startsWith("https://claude.ai/") -> "Open in Claude"
             else -> "Open link"
         }

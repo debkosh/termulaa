@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -470,7 +471,7 @@ func (b *browser) create(session string, params map[string]any, key, name string
 }
 
 // release gives a tab back to its agent, and the windows it opened, with what the
-// agent asked meanwhile.
+// agent asked meanwhile. That is also the answer to one that asked for a sign-in.
 func (b *browser) release(tab string) {
 	h := b.holds[tab]
 	if h == nil {
@@ -480,6 +481,11 @@ func (b *browser) release(tab string) {
 	for id, other := range b.holds {
 		if other == h {
 			delete(b.holds, id)
+			for _, a := range slices.Clone(b.asks) {
+				if a.tab == id {
+					b.settle(a.id, true)
+				}
+			}
 		}
 	}
 	for a := range b.agents {
