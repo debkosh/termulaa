@@ -330,14 +330,13 @@ private fun Bubble(m: AgentMessage, nowMillis: Long) {
                 Text(whenText(m.at * 1000, nowMillis), color = Palette.Dim, style = MaterialTheme.typography.labelSmall)
             }
             Spacer(Modifier.height(4.dp))
-            SelectionContainer {
-                Column {
-                    if (m.title.removeSuffix("…") !in m.body) {
-                        Text(m.title, color = Palette.Text, style = MaterialTheme.typography.bodyMedium)
-                        if (m.body.isNotBlank()) Spacer(Modifier.height(4.dp))
-                    }
-                    if (m.body.isNotBlank()) Text(m.body, color = Palette.Text, style = MaterialTheme.typography.bodyMedium)
-                }
+            // Each on its own, so that Select all takes a command without the title.
+            if (m.title.removeSuffix("…") !in m.body) {
+                SelectionContainer { Text(m.title, color = Palette.Text, style = MaterialTheme.typography.bodyMedium) }
+                if (m.body.isNotBlank()) Spacer(Modifier.height(4.dp))
+            }
+            if (m.body.isNotBlank()) {
+                SelectionContainer { Text(m.body, color = Palette.Text, style = MaterialTheme.typography.bodyMedium) }
             }
         }
     }
