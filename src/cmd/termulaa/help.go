@@ -23,6 +23,7 @@ Client (reach a machine running the agent, from any terminal or script):
   termulaa exec <machine> -- <cmd>     run a command there, stream its output, exit with its code
   termulaa notify <level> "<title>"    tell the person on their phone and the web, or ask and wait
   termulaa browser login <url> <why>   have them sign in to a site, in the browser agents share
+  termulaa run '<command>' '<why>'     have them run a command here that needs their password
   termulaa mcp                         the same for coding agents, as an MCP server
   termulaa speech setup                set up Whisper here for phone calls (model, vocabulary)
   termulaa pkg install <name>...       on a phone paired through the app: install Termux packages
@@ -67,6 +68,23 @@ Exit codes:
   1    they did not sign in
   2    bad arguments
   255  termulaa is not running here, or the browser did not start
+`
+
+const helpRun = `usage: termulaa run '<command>' '<why>'
+
+Runs a command on this machine that needs the person's password, such as one with
+sudo. They are told on their phone, see who asks, the command and why, start it
+themselves, and type the password on its page. You wait, and carry on.
+
+The command runs in this folder, under their login shell. It starts when they say
+so, which may take hours. You get its exit code, and what it printed after the
+last thing they typed. You never get the password: don't ask for one yourself, and
+don't put one in the command.
+
+Exit codes:
+  the command's own once it has run
+  2    bad arguments
+  255  they said not now, or termulaa is not running here; stderr says which
 `
 
 const helpPkg = `usage: termulaa pkg install <name>...
@@ -370,6 +388,8 @@ func helpFor(name string) string {
 		return fmt.Sprintf(helpShell, exitTransport)
 	case "notify":
 		return helpNotify
+	case "run":
+		return helpRun
 	case "browser":
 		return helpBrowser
 	case "mcp":
@@ -387,7 +407,7 @@ func helpFor(name string) string {
 }
 
 // helpTopics lists what `termulaa help <x>` accepts.
-var helpTopics = []string{"pair", "machines", "shell", "exec", "notify", "browser", "mcp", "speech", "pkg", "phone", "agents"}
+var helpTopics = []string{"pair", "machines", "shell", "exec", "notify", "browser", "run", "mcp", "speech", "pkg", "phone", "agents"}
 
 func runHelp(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {

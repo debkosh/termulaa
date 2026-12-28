@@ -20,6 +20,10 @@ func rawMode(*os.File) (*ttyState, error) {
 	return nil, errors.New("interactive shell is not supported on this platform")
 }
 
+const typingHidden = "hidden"
+
+func (*Session) typing() string { return "shown" }
+
 func (*ttyState) restore() {}
 
 func terminalSize(*os.File) (int, int, error) {

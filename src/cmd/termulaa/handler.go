@@ -216,6 +216,7 @@ func registerRoutes(mux *http.ServeMux, mgr *SessionManager, cfg *FullConfig) {
 
 	// The browser agents and the person share (docs/browser.md)
 	registerBrowserRoutes(mux)
+	registerRunRoutes(mux, mgr.shell)
 
 	// REST API — Claude Code's hooks (notifyhook.go), for the app to see and to
 	// add, or bring up to date, when asked

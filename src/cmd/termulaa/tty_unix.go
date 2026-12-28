@@ -53,6 +53,33 @@ func rawMode(f *os.File) (*ttyState, error) {
 	return saved, nil
 }
 
+// How a program has its terminal take what is typed.
+const (
+	typingShown  = "shown"  // printed as it is typed
+	typingHidden = "hidden" // a line, unprinted: how programs ask for a password
+	typingKeys   = "keys"   // the program takes each key, and prints what it likes
+)
+
+// typing is how what is typed into s is taken now.
+func (s *Session) typing() string {
+	var t syscall.Termios
+	c, err := s.pty.SyscallConn()
+	if err == nil {
+		var bad error
+		err = c.Control(func(fd uintptr) { bad = ioctlTermios(fd, ioctlGetTermios, &t) })
+		if err == nil {
+			err = bad
+		}
+	}
+	switch {
+	case err == nil && t.Lflag&syscall.ICANON == 0:
+		return typingKeys
+	case err == nil && t.Lflag&syscall.ECHO == 0:
+		return typingHidden
+	}
+	return typingShown
+}
+
 // restore puts the terminal back as rawMode found it.
 func (s *ttyState) restore() {
 	ioctlTermios(s.fd, ioctlSetTermios, &s.termios)

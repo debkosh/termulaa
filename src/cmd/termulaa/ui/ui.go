@@ -20,6 +20,8 @@ func Page(path string) string {
 		return "index.html"
 	case path == "/settings":
 		return "settings.html"
+	case strings.HasPrefix(path, "/run/") && !strings.Contains(path[len("/run/"):], "/"):
+		return "run.html"
 	case path == "/browser":
 		return "browser.html"
 	case strings.HasPrefix(path, "/tab/") && !strings.Contains(path[len("/tab/"):], "/"):
@@ -44,7 +46,7 @@ func WritePage(w http.ResponseWriter, page, base, header string) {
 	}
 	// Alpine and Twind, on the two pages that are not the terminal, evaluate code.
 	script := "script-src 'self'; "
-	if page != "tab.html" && page != "browser.html" {
+	if page != "tab.html" && page != "browser.html" && page != "run.html" {
 		script = "script-src 'self' 'unsafe-eval' 'unsafe-inline'; "
 	}
 	w.Header().Set("Content-Security-Policy",
