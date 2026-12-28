@@ -50,7 +50,8 @@ the agent would find.
 This keeps it from reaching an agent by accident. It is no wall: agents run as the
 person, and one that set out to could ask for a command that keeps the password.
 That is why the exact command is shown first. A script it calls is not shown, and
-could change after it was read.
+could change after it was read; and a name such as `sudo` is whichever one the
+agent's PATH finds.
 
 ## The first use needed none of this
 
