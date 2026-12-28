@@ -80,6 +80,8 @@ The simulator is not enough for these:
 - the question is hidden on the locked phone when iOS hides previews
 - signing in with Google from the Home Screen app comes back to it
 - a newer question closes the older one
+- several questions in a row, with the app closed and with it open: each appears,
+  and stays until it is answered
 - the reply box and dictation with the keyboard open
 - the browser page and a terminal, inside the Home Screen app
 
