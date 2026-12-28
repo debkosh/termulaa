@@ -70,6 +70,17 @@ jobs:
           TAG: ${{ steps.rel.outputs.tag }}
         run: bash build/build.sh termulaa "${TAG#v}"
 
+      - name: Sign the Mac binaries
+        if: steps.rel.outputs.release == 'true'
+        env:
+          TAG: ${{ steps.rel.outputs.tag }}
+          SIGNING_PEM: ${{ secrets.TERMULAA_MAC_SIGNING_PEM }}
+        run: |
+          umask 077
+          export TERMULAA_MAC_KEY="$RUNNER_TEMP/mac-signing.pem"
+          printf '%s\n' "$SIGNING_PEM" > "$TERMULAA_MAC_KEY"
+          build/sign-mac.sh dist/darwin/termulaa-*-"$TAG"
+          rm -f "$TERMULAA_MAC_KEY"
 
       # The Android app ships with every release: built from android/, signed
       # with the private key in the repo secrets (android/sign-release.sh,
