@@ -34,6 +34,17 @@ export async function agents(list) {
   return each.flat().sort((a, b) => b.at - a.at);
 }
 
+// settle takes back the notifications whose question needs no answer any more. A
+// machine that does not answer now says nothing of its own.
+export async function settle(list, known) {
+  const worker = await navigator.serviceWorker?.getRegistration();
+  for (const n of await worker?.getNotifications() ?? []) {
+    if (!n.data?.asks) continue;
+    const a = list.find((a) => a.key === n.data.key), m = known.find((m) => n.data.key.startsWith(m.id.slice(0, 8) + "/"));
+    if (a ? a.state !== "needs" : m?.online && !m.old && !m.silent) n.close();
+  }
+}
+
 const midnight = (t) => new Date(t).setHours(0, 0, 0, 0);
 
 export function since(at) {

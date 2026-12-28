@@ -1,4 +1,4 @@
-import { agents, call, el, every, machines, notifies, since, tell } from "/machines.js";
+import { agents, call, el, every, machines, notifies, settle, since, tell } from "/machines.js";
 
 const list = document.getElementById("list"), pane = document.getElementById("agent");
 const groups = [["needs", "Needs you"], ["earlier", "Earlier"]], group = (a) => a.state === "needs" ? "needs" : "earlier";
@@ -181,10 +181,20 @@ const refresh = every(3000, async () => {
   }
   all = await agents(known);
   tell(all);
+  settle(all, known).catch(() => {});
   if (open === null && wide.matches && all.length) open = groups.flatMap(([state]) => all.filter((a) => group(a) === state))[0].key;
   showList(known);
   await showAgent();
 }, notifies);
+
+// An iPhone lays its keyboard over the page and tells only the visual viewport.
+const seen = window.visualViewport;
+function fit() {
+  document.body.classList.toggle("typing", document.activeElement === words && !wide.matches && seen.height < innerHeight * 0.85);
+  document.body.style.setProperty("--vv-h", seen.height + "px");
+  document.body.style.setProperty("--vv-top", seen.offsetTop + "px");
+}
+if (seen) for (const what of ["resize", "scroll"]) seen.addEventListener(what, fit);
 
 function go() {
   open = location.hash.slice(1) || null;

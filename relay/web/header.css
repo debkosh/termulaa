@@ -9,6 +9,8 @@
 .site .email{color:var(--dim);font-size:14px;overflow:hidden;text-overflow:ellipsis}
 .site :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
+.site:not(.over){padding-top:env(safe-area-inset-top)}
+
 /* Above a terminal, which is dark: one slim line. */
 :root:has(.site.over){--site-header-h:42px}
 .site.over{--bg:#14171b;--ink:#f1f4f7;--dim:#a3acb9;--line:#2c323a;--accent:#38bdf8;box-sizing:border-box;height:42px;padding:0 14px;background:var(--bg);border-bottom:1px solid var(--line);overflow:hidden}

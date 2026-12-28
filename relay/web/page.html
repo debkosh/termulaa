@@ -22,14 +22,17 @@ tool_timeout_sec = 86400
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{{if not .User.ID}}termulaa: your coding agents and terminals, from anywhere{{else if eq .Page "agents"}}Agents · termulaa{{else if eq .Page "terminals"}}Terminals · termulaa{{else}}Settings · termulaa{{end}}</title>
 <meta name="description" content="Your coding agents and terminals, from anywhere. See which agents need you, answer them, and open any of your terminals, from a browser or your phone.">
 <link rel="icon" href="/icon.svg">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="manifest" href="/manifest.json">
+<meta name="apple-mobile-web-app-title" content="termulaa">
 <link rel="stylesheet" href="/page.css">
 <link rel="stylesheet" href="/header.css">
 <script type="module" src="/page.js"></script>
-{{if .User.ID}}<script type="module" src="/{{.Page}}.js"></script>{{end}}
+{{if .User.ID}}{{if not (and .IPhone (eq .Page "settings"))}}<script type="module" src="/{{.Page}}.js"></script>{{end}}{{if .IPhone}}<script type="module" src="/iphone.js"></script>{{end}}{{end}}
 <body class="{{if .User.ID}}in {{.Page}}{{end}}">
 <header class="site">
   {{template "nav"}}
@@ -65,6 +68,7 @@ tool_timeout_sec = 86400
 <p class="dim"><a href="https://github.com/debkosh/termulaa">termulaa is open source</a>, and its terminals work without this server too.</p>
 
 {{else if eq .Page "agents"}}
+{{if .IPhone}}<div class="strip" id="iphone-line" hidden><b>Get notified on this iPhone</b><a class="btn" href="/settings">Show how</a><button type="button" class="btn">Turn on</button><button type="button" class="x" aria-label="Hide"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div>{{end}}
 <div id="list"></div>
 <div id="agent"></div>
 <template id="setup"><p class="blank">No agent has told you anything yet. They do it like this:</p><div class="reach">{{template "reach"}}</div></template>
@@ -83,7 +87,10 @@ tool_timeout_sec = 86400
 
 {{else}}
 <h1>Settings</h1>
-<h2>Your phone</h2>
+{{if .IPhone}}<h2>Your phones</h2>
+<div class="card me" id="this-iphone"><div><b>This iPhone</b><span class="dim"></span></div><button type="button" class="btn" hidden>Turn on</button>
+  <ol class="steps" hidden><li>Tap <b>Share<svg viewBox="0 0 24 24"><path d="M12 15V3M8 7l4-4 4 4M7 10H5v11h14V10h-2"/></svg></b> in the menu beside the address</li><li>Tap <b>Add to Home Screen<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/></svg></b>, maybe under View More</li><li>Open termulaa from the Home Screen</li></ol></div>
+{{else}}<h2>Your phone</h2>{{end}}
 {{if .DeviceCode}}
 <article class="fresh">
   <p class="code">{{.DeviceCode}}</p>
@@ -94,6 +101,8 @@ tool_timeout_sec = 86400
   <p>On a computer, to reach your machines from its own terminal:</p>
   <div class="addr"><code>termulaa pair -server {{.URL}} {{.DeviceCode}}</code><button type="button" class="btn" data-copy="termulaa pair -server {{.URL}} {{.DeviceCode}}">Copy</button></div>
 </article>
+{{else if .IPhone}}
+<form method="post" action="/settings/code"><button class="btn">Pair an Android phone</button></form>
 {{else}}
 <p class="dim">The Android app has the same agents and terminals, tells you when an agent needs you, and lets you answer by typing or talking.</p>
 <div class="acts">
@@ -105,12 +114,16 @@ tool_timeout_sec = 86400
 {{range .Devices}}
 <div class="card"><b>{{or .Label "No name"}}</b><span class="dim">{{if .Notifies}}gets notifications · {{end}}{{if .LastUsedAt}}last used {{ago .LastUsedAt}}{{else}}paired {{ago .CreatedAt}}{{end}}</span>
   <form method="post" action="/settings/devices/{{.ID}}/unpair" data-ask="Un-pair {{or .Label "this device"}}? It can't reach your machines until you pair it again."><button class="btn bad">Un-pair</button></form></div>
-{{else}}<p class="empty">No phone yet.</p>{{end}}
+{{else}}{{if not .IPhones}}<p class="empty">No phone yet.</p>{{end}}{{end}}
+{{range .IPhones}}
+<div class="card" data-iphone="{{.ID}}"><b>{{.Label}}</b><span class="dim">gets notifications · added {{ago .CreatedAt}}</span>
+  <form method="post" action="/settings/iphones/{{.ID}}/remove" data-ask="Stop notifications on this {{.Label}}?"><button class="btn bad">Remove</button></form></div>
+{{end}}
 <h2>How an agent reaches you</h2>
 {{template "reach"}}
 <h2>Notifications</h2>
-<div class="card way"><b>In this browser</b><span class="dim" id="browser-says">Tells you when an agent starts to need you, while a page of this site is open.</span><button type="button" class="btn" id="browser-notify">Turn on</button></div>
-<div class="card way"><b>On your phone</b><span class="dim">Turn them on in the app, under Settings. Your machines find the phone by themselves.</span></div>
+{{if not .IPhone}}<div class="card way"><b>In this browser</b><span class="dim" id="browser-says">Tells you when an agent starts to need you, while a page of this site is open.</span><button type="button" class="btn" id="browser-notify">Turn on</button></div>
+<div class="card way"><b>On your phone</b><span class="dim">Turn them on in the app, under Settings. Your machines find the phone by themselves. On an iPhone, open this page in Safari.</span></div>{{end}}
 <details{{if .Channels}} open{{end}}><summary>Other channels</summary>
   <p class="dim">A channel is an address to send messages to, and to listen on with any app that speaks ntfy. Anyone with the address can use it.</p>
   {{range .Channels}}

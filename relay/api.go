@@ -14,6 +14,7 @@ import (
 	"github.com/debkosh/termulaa/relay/internal/pairing"
 	"github.com/debkosh/termulaa/relay/internal/store"
 	"github.com/debkosh/termulaa/relay/internal/tunnel"
+	"github.com/debkosh/termulaa/relay/internal/webpush"
 )
 
 // What the phone app and `termulaa pair` use. A signed-in person gets a short
@@ -44,6 +45,10 @@ func (a *app) mountAPI(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/app/tokens/self", a.apiUnpairSelf)
 	mux.HandleFunc("PUT /api/app/notify", a.apiPhoneChannel)
 	mux.HandleFunc("GET /rc/api/notify", a.apiPhones)
+	mux.HandleFunc("GET /api/push", a.apiPushKey)
+	mux.HandleFunc("POST /api/push", a.apiPushOn)
+	mux.HandleFunc("PUT /api/push/{id}", a.apiPushOn)
+	mux.HandleFunc("DELETE /api/push/{id}", a.apiPushOff)
 	mux.HandleFunc("GET /api/session", a.apiSession)
 	mux.HandleFunc("GET /api/machines", a.apiMachines)
 	mux.HandleFunc("POST /api/auth/login", a.apiLogin)
@@ -212,7 +217,83 @@ func (a *app) apiPhones(w http.ResponseWriter, r *http.Request) {
 			phones = append(phones, phone{a.channelURL(c), c.Recipient})
 		}
 	}
-	writeJSON(w, map[string]any{"phones": phones})
+	type browser struct {
+		Endpoint string `json:"endpoint"`
+		P256dh   string `json:"p256dh"`
+		Auth     string `json:"auth"`
+	}
+	pushed, err := a.db.ListPushBrowsers(r.Context(), userID)
+	if err != nil {
+		httpErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	browsers := []browser{}
+	for _, b := range pushed {
+		browsers = append(browsers, browser{a.url + webpush.Prefix + "/" + b.Token, b.P256dh, b.Auth})
+	}
+	// Apart from the phones: a machine from before there were any skips them.
+	writeJSON(w, map[string]any{"phones": phones, "browsers": browsers})
+}
+
+// apiPushKey is what a browser subscribes with.
+func (a *app) apiPushKey(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, map[string]string{"key": a.push.PublicKey()})
+}
+
+// apiPushOn keeps this browser's subscription. The page sends it again, with its
+// id, each time it opens, as the browser may have changed it.
+func (a *app) apiPushOn(w http.ResponseWriter, r *http.Request) {
+	u, ok := a.auth.User(w, r)
+	if !ok {
+		httpErr(w, http.StatusUnauthorized, errSignedOut)
+		return
+	}
+	var body struct {
+		Endpoint string `json:"endpoint"`
+		Keys     struct {
+			P256dh string `json:"p256dh"`
+			Auth   string `json:"auth"`
+		} `json:"keys"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		httpErr(w, http.StatusBadRequest, err)
+		return
+	}
+	b := store.PushBrowser{ID: r.PathValue("id"), UserID: u.ID, Label: "iPhone", Endpoint: body.Endpoint, P256dh: body.Keys.P256dh, Auth: body.Keys.Auth}
+	if err := webpush.Check(b); err != nil {
+		httpErr(w, http.StatusBadRequest, err)
+		return
+	}
+	if b.ID != "" {
+		if err := a.db.UpdatePushBrowser(r.Context(), b); errors.Is(err, store.ErrNotFound) {
+			httpErr(w, http.StatusNotFound, err)
+		} else if err != nil {
+			httpErr(w, http.StatusInternalServerError, err)
+		} else {
+			w.WriteHeader(http.StatusNoContent)
+		}
+		return
+	}
+	b, err := a.db.AddPushBrowser(r.Context(), b)
+	if err != nil {
+		httpErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, map[string]string{"id": b.ID})
+}
+
+func (a *app) apiPushOff(w http.ResponseWriter, r *http.Request) {
+	u, ok := a.auth.User(w, r)
+	if !ok {
+		httpErr(w, http.StatusUnauthorized, errSignedOut)
+		return
+	}
+	err := a.db.DeletePushBrowser(r.Context(), u.ID, r.PathValue("id"))
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		httpErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // apiSession says who is signed in.

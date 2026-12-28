@@ -1,3 +1,8 @@
+// A notification's agent is after the #, which signing in would lose.
+if (location.hash) {
+  document.querySelector('main a[href="/auth/login"]')?.setAttribute("href", "/auth/login?return_to=" + encodeURIComponent("/" + location.hash));
+}
+
 const hidden = new WeakMap();
 const toggle = (code, button) => {
   const open = hidden.has(code);

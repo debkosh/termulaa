@@ -52,6 +52,21 @@ var schema = []string{
 	)`,
 	`CREATE INDEX IF NOT EXISTS idx_notify_channels_user_id ON notify_channels(user_id)`,
 	`CREATE UNIQUE INDEX IF NOT EXISTS idx_notify_channels_app_token ON notify_channels(app_token_id)`,
+	`CREATE TABLE IF NOT EXISTS push_browsers (
+		id TEXT PRIMARY KEY,
+		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		label TEXT NOT NULL,
+		token TEXT NOT NULL,
+		token_hash TEXT NOT NULL UNIQUE,
+		endpoint TEXT NOT NULL UNIQUE,
+		p256dh TEXT NOT NULL,
+		auth TEXT NOT NULL,
+		created_at TEXT NOT NULL
+	)`,
+	`CREATE TABLE IF NOT EXISTS server_keys (
+		name TEXT PRIMARY KEY,
+		value BLOB NOT NULL
+	)`,
 	// The machines that have connected; a machine's id is its tunnel's.
 	`CREATE TABLE IF NOT EXISTS machines (
 		id TEXT PRIMARY KEY,

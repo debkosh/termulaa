@@ -19,6 +19,7 @@ import (
 	"github.com/debkosh/termulaa/relay/internal/pairing"
 	"github.com/debkosh/termulaa/relay/internal/store"
 	"github.com/debkosh/termulaa/relay/internal/tunnel"
+	"github.com/debkosh/termulaa/relay/internal/webpush"
 )
 
 //go:embed web
@@ -30,6 +31,7 @@ type app struct {
 	devices *signin.Sessions
 	tunnels *tunnel.Handler
 	notify  *notify.Handler
+	push    *webpush.Handler
 	codes   *pairing.Store[struct{}]
 	redeems *pairing.Limiter
 	url     string
@@ -46,8 +48,12 @@ func newApp(db *store.Store, sessionKey, machineKey []byte, baseURL string) (*ap
 	if err != nil {
 		return nil, err
 	}
+	push, err := webpush.New(context.Background(), db, baseURL)
+	if err != nil {
+		return nil, err
+	}
 	a := &app{
-		db: db, auth: auth, devices: devices, notify: notify.New(db), url: baseURL,
+		db: db, auth: auth, devices: devices, notify: notify.New(db), push: push, url: baseURL,
 		codes:   pairing.NewStore[struct{}](),
 		redeems: pairing.NewLimiter(redeemAttemptsPerWindow, redeemWindow),
 		page:    template.Must(template.New("page.html").Funcs(template.FuncMap{"ago": ago}).ParseFS(webFS, "web/page.html")),
@@ -73,6 +79,7 @@ func (a *app) handler() http.Handler {
 	mux := http.NewServeMux()
 	a.auth.Mount(mux)
 	a.notify.Mount(mux)
+	a.push.Mount(mux)
 	a.tunnels.Mount(mux)
 	a.mountAPI(mux)
 	mux.HandleFunc("GET /{$}", a.show("agents"))
@@ -115,6 +122,9 @@ func (a *app) handler() http.Handler {
 	act("POST /settings/devices/{id}/unpair", "settings", func(r *http.Request, u signin.User, _ *view) error {
 		return a.db.RevokeAppToken(r.Context(), u.ID, r.PathValue("id"))
 	})
+	act("POST /settings/iphones/{id}/remove", "settings", func(r *http.Request, u signin.User, _ *view) error {
+		return a.db.DeletePushBrowser(r.Context(), u.ID, r.PathValue("id"))
+	})
 	act("POST /settings/channels", "settings", func(r *http.Request, u signin.User, _ *view) error {
 		_, err := a.db.CreateNotifyChannel(r.Context(), u.ID, r.PostFormValue("name"))
 		return err
@@ -144,7 +154,7 @@ func (a *app) handler() http.Handler {
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "same-origin")
-		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
+		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'")
 		// Anyone may post to a notification channel: its address is its lock.
 		if strings.HasPrefix(r.URL.Path, notify.Prefix+"/") {
 			mux.ServeHTTP(w, r)
@@ -168,6 +178,8 @@ type view struct {
 
 	MachineCode string
 
+	IPhone     bool // it is being looked at on one
+	IPhones    []store.PushBrowser
 	Devices    []device
 	DeviceCode string
 	Channels   []channel
@@ -202,7 +214,7 @@ func (a *app) show(page string) http.HandlerFunc {
 }
 
 func (a *app) render(w http.ResponseWriter, r *http.Request, u signin.User, v view) {
-	v.User, v.URL = u, a.url
+	v.User, v.URL, v.IPhone = u, a.url, strings.Contains(r.UserAgent(), "iPhone")
 	var err error
 	if v.Page == "settings" {
 		err = a.loadDevices(r, &v)
@@ -241,6 +253,9 @@ func (a *app) loadDevices(r *http.Request, v *view) error {
 	}
 	channels, err := a.db.ListNotifyChannels(r.Context(), v.User.ID)
 	if err != nil {
+		return err
+	}
+	if v.IPhones, err = a.db.ListPushBrowsers(r.Context(), v.User.ID); err != nil {
 		return err
 	}
 	counts, err := a.db.NotifyCounts(r.Context(), v.User.ID)
