@@ -110,15 +110,15 @@ tool_timeout_sec = 86400
   <a class="btn" href="https://github.com/debkosh/termulaa/releases/latest/download/termulaa.apk">Get the Android app</a>
 </div>
 {{end}}
-<h3>Paired</h3>
+<section id="paired"><h3>Paired</h3>
 {{range .Devices}}
 <div class="card"><b>{{or .Label "No name"}}</b><span class="dim">{{if .Notifies}}gets notifications · {{end}}{{if .LastUsedAt}}last used {{ago .LastUsedAt}}{{else}}paired {{ago .CreatedAt}}{{end}}</span>
   <form method="post" action="/settings/devices/{{.ID}}/unpair" data-ask="Un-pair {{or .Label "this device"}}? It can't reach your machines until you pair it again."><button class="btn bad">Un-pair</button></form></div>
-{{else}}{{if not .IPhones}}<p class="empty">No phone yet.</p>{{end}}{{end}}
+{{else}}{{if not (or .IPhone .IPhones)}}<p class="empty">No phone yet.</p>{{end}}{{end}}
 {{range .IPhones}}
 <div class="card" data-iphone="{{.ID}}"><b>{{.Label}}</b><span class="dim">gets notifications · added {{ago .CreatedAt}}</span>
   <form method="post" action="/settings/iphones/{{.ID}}/remove" data-ask="Stop notifications on this {{.Label}}?"><button class="btn bad">Remove</button></form></div>
-{{end}}
+{{end}}</section>
 <h2>How an agent reaches you</h2>
 {{template "reach"}}
 <h2>Notifications</h2>

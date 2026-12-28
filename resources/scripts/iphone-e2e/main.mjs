@@ -61,11 +61,17 @@ async function app(){ const {c,p,errs}=await phone(true); await p.goto(S+'/#abc/
   const id=await p.evaluate(()=>localStorage.getItem('iphone')); await p.evaluate(id=>fetch('/api/push/'+id,{method:'DELETE'}),id); await p.goto(S+'/settings');
   ok('removed on a computer: stays off',await wait(async()=>await p.locator('#this-iphone .dim').innerText()==='Notifications are off')); 
   await p.click('#this-iphone button'); ok('on again from Settings',await wait(async()=>await p.locator('#this-iphone .dim').innerText()==='gets notifications'));
-  await p.click('form[action="/auth/logout"] button'); await p.waitForSelector('main a[href^="/auth/login"]'); ok('signing out forgets it',await p.evaluate(()=>!localStorage.getItem('iphone')&&!localStorage.getItem('fake-sub')));
-  const real=errs.filter(e=>!/40[14]/.test(e)); ok('app: no page errors',!real.length,real.join('|')); }
+  ok('no heading over nothing',!await p.locator('#paired').isVisible()); await p.route('**/api/push/*',r=>r.abort()); await p.click('form[action="/auth/logout"] button'); await p.waitForSelector('main a[href^="/auth/login"]'); ok('signing out forgets it, though the server did not hear',await p.evaluate(()=>!localStorage.getItem('iphone')&&!localStorage.getItem('fake-sub')));
+  const real=errs.filter(e=>!/40[14]|ERR_FAILED/.test(e)); ok('app: no page errors',!real.length,real.join('|')); }
 
 async function computer(){ const c=await b.newContext({viewport:{width:1200,height:800}}); const p=await c.newPage(); const errs=[]; p.on('pageerror',e=>errs.push(String(e))); await signIn(p); await p.goto(S+'/settings'); await shot(p,'6-computer-settings');
   ok('computer: unchanged, no iPhone parts',await p.locator('#this-iphone').count()===0&&await p.locator('#browser-notify').innerText()==='Turn on'&&!errs.length); }
+async function odd(){ const {c,p}=await phone(true); await (await c.newCDPSession(p)).send('Emulation.setSafeAreaInsetsOverride',{insets:{top:59,bottom:34}});
+  await signIn(p); const at=await p.evaluate(()=>[document.querySelector('.site').getBoundingClientRect().bottom,document.querySelector('.site .home').getBoundingClientRect().top,document.querySelector('main').getBoundingClientRect().top]);
+  ok('the header is under the notch',at[0]===119&&at[1]>=59&&at[2]>=119,at.join());
+  await c.addInitScript(()=>{ServiceWorkerContainer.prototype.register=async()=>{throw new Error('no worker');};}); await p.goto(S+'/settings');
+  ok('without a service worker the card still speaks',await wait(async()=>await p.locator('#this-iphone .dim').innerText()==='Notifications are off'&&await p.locator('#this-iphone button').isVisible())); }
+
 async function keyboard(){ const {c,p,errs}=await phone(false);
   await c.addInitScript(()=>{ const v=new EventTarget(); v.height=844; v.offsetTop=0; Object.defineProperty(window,'visualViewport',{value:v}); });
   await signIn(p); await p.click('.needs .agent a'); await p.waitForSelector('.said .msg'); await p.evaluate(()=>{document.querySelector('.reply').hidden=false;}); await p.focus('.reply textarea');
@@ -75,5 +81,5 @@ async function keyboard(){ const {c,p,errs}=await phone(false);
 
 await N('decision','Two tests fail on the release branch. Fix them now, or ship without them?','-from','[shop] release','-key','a key/1','-body','Both are in checkout.','-reply','none');
 await N('info','The nightly build passed.','-from','[shop] nightly','-key','nightly','-reply','none');
-await Promise.all([safari(),app(),keyboard(),computer()].map(x=>x.catch(e=>{bad++;console.log('FAIL',e.message.split('\n').slice(0,4).join(' '));})));
+await Promise.all([safari(),app(),keyboard(),odd(),computer()].map(x=>x.catch(e=>{bad++;console.log('FAIL',e.message.split('\n').slice(0,4).join(' '));})));
 await b.close(); console.log(bad?bad+' failed':'all passed'); process.exit(bad?1:0);

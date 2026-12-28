@@ -10,7 +10,7 @@ const worker = can && navigator.serviceWorker.register("/sw.js").then(() => navi
 const mine = () => localStorage.getItem("iphone");
 
 async function subscription() {
-  return can ? (await worker).pushManager.getSubscription() : null;
+  return can ? (await worker.catch(() => null))?.pushManager.getSubscription() : null;
 }
 
 async function forget() {
@@ -49,6 +49,8 @@ async function show(problem) {
   button.hidden = !can || refused;
   button.textContent = on ? "Turn off" : "Turn on";
   for (const c of document.querySelectorAll("[data-iphone]")) c.hidden = c.dataset.iphone === mine();
+  const paired = document.getElementById("paired");
+  paired.hidden = !paired.querySelector(".card:not([hidden])");
 }
 
 async function change(button) {
@@ -67,7 +69,7 @@ card?.querySelector("button").addEventListener("click", (e) => change(e.target))
 // Whoever signs out here is not to be told here any more.
 document.querySelector('form[action="/auth/logout"]').addEventListener("submit", async (e) => {
   e.preventDefault();
-  await turnOff().catch(() => {});
+  await turnOff().catch(forget).catch(() => {}); // Apple tells the server of one that is gone
   e.target.submit();
 });
 

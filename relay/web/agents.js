@@ -1,4 +1,4 @@
-import { agents, call, el, every, machines, notifies, settle, since, tell } from "/machines.js";
+import { agents, call, el, every, machines, notifies, settle, shown, since, tell } from "/machines.js";
 
 const list = document.getElementById("list"), pane = document.getElementById("agent");
 const groups = [["needs", "Needs you"], ["earlier", "Earlier"]], group = (a) => a.state === "needs" ? "needs" : "earlier";
@@ -175,13 +175,14 @@ async function showAgent() {
 
 const refresh = every(3000, async () => {
   let known;
+  const up = await shown();
   try { known = await machines(); } catch (e) {
     if (e.status === 401) location.reload(); // signed out
     throw e;
   }
   all = await agents(known);
   tell(all);
-  settle(all, known).catch(() => {});
+  settle(up, all, known);
   if (open === null && wide.matches && all.length) open = groups.flatMap(([state]) => all.filter((a) => group(a) === state))[0].key;
   showList(known);
   await showAgent();
