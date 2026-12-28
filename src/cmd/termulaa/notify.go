@@ -162,45 +162,47 @@ func notifyEnvPath() string {
 }
 
 // notifyPhones are the phones to send to: the one set up here by hand, else
-// every phone of this machine's owner that has notifications on, as the server
-// the machine is paired with knows them.
-func notifyPhones() ([]notifyConfig, error) {
+// every phone and browser of this machine's owner that has notifications on, as
+// the server the machine is paired with knows them.
+func notifyPhones() ([]notifyConfig, []pushBrowser, error) {
 	c, err := loadNotifyConfig(notifyEnvPath())
 	if err == nil {
-		return []notifyConfig{c}, nil
+		return []notifyConfig{c}, nil, nil
 	}
 	st := loadRCState()
 	if !errors.Is(err, os.ErrNotExist) || st.Token == "" {
-		return nil, err
+		return nil, nil, err
 	}
 	req, err := http.NewRequest(http.MethodGet, strings.TrimRight(st.Server, "/")+"/rc/api/notify", nil)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+st.Token)
 	resp, err := (&http.Client{Timeout: 15 * time.Second}).Do(req)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusUnauthorized {
-		return nil, fmt.Errorf("%s no longer knows this machine; pair it again from %s%s", st.Server, st.Server, pairPath)
+		return nil, nil, fmt.Errorf("%s no longer knows this machine; pair it again from %s%s", st.Server, st.Server, pairPath)
 	}
 	var out struct {
-		Phones []notifyConfig `json:"phones"`
+		Phones   []notifyConfig `json:"phones"`
+		Browsers []pushBrowser  `json:"browsers"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&out); resp.StatusCode != http.StatusOK || err != nil {
-		return nil, fmt.Errorf("%s answered %s without a list of phones: is it a termulaa server?", st.Server, resp.Status)
+		return nil, nil, fmt.Errorf("%s answered %s without a list of phones: is it a termulaa server?", st.Server, resp.Status)
 	}
-	if len(out.Phones) == 0 {
-		return nil, errors.New("no phone has notifications on: turn them on in the termulaa app's settings")
+	if len(out.Phones)+len(out.Browsers) == 0 {
+		return nil, nil, errors.New("no phone has notifications on: turn them on in the termulaa app")
 	}
-	return out.Phones, nil
+	return out.Phones, out.Browsers, nil
 }
 
-// sendNotify seals m to each phone and posts it.
+// sendNotify seals m to each phone and browser and posts it. A cancel is not for
+// browsers: a push that shows nothing ends their subscription.
 func sendNotify(m notifyMessage) error {
-	phones, err := notifyPhones()
+	phones, browsers, err := notifyPhones()
 	if err != nil {
 		return err
 	}
@@ -208,9 +210,14 @@ func sendNotify(m notifyMessage) error {
 	for _, p := range phones {
 		sealed, err := sealNotify(m, p.Recipient)
 		if err == nil {
-			err = postNotify(p.Endpoint, sealed)
+			err = post(p.Endpoint, "text/plain", strings.NewReader(sealed))
 		}
 		errs = append(errs, err)
+	}
+	if m.Cancel == "" {
+		for _, b := range browsers {
+			errs = append(errs, b.send(m))
+		}
 	}
 	return errors.Join(errs...)
 }
@@ -281,9 +288,9 @@ func sealNotify(m notifyMessage, recipient string) (string, error) {
 	return base64.StdEncoding.EncodeToString(out.Bytes()), nil
 }
 
-func postNotify(endpoint, body string) error {
+func post(endpoint, kind string, body io.Reader) error {
 	client := &http.Client{Timeout: 15 * time.Second}
-	resp, err := client.Post(endpoint, "text/plain", strings.NewReader(body))
+	resp, err := client.Post(endpoint, kind, body)
 	if err != nil {
 		return err
 	}
