@@ -235,6 +235,10 @@ func TestNotifyShowsAProgram(t *testing.T) {
 	if a := r.agent(id); a.State != needsYou || a.Reply != byLink || a.Link != "https://nas.test/" || a.Messages[1].Body != "0 bytes left" {
 		t.Fatalf("blocked: %+v", a)
 	}
+	run(0, "decision", "Unlock the keys", "-from", id, "-command", " keykosh unlock\n", "-link", "https://nas.test/")
+	if m := r.agent(id).Messages[2]; m.Command != "keykosh unlock" || m.Body != "" {
+		t.Fatalf("a command: %+v", m)
+	}
 	run(0, "-cancel", id)
 	if a := r.agent(id); a.State != finished {
 		t.Fatalf("taken back: %+v", a)

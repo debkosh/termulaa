@@ -1,6 +1,8 @@
 package com.debkosh.termulaa.ui
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -40,6 +42,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -53,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -338,7 +342,26 @@ private fun Bubble(m: AgentMessage, nowMillis: Long) {
             if (m.body.isNotBlank()) {
                 SelectionContainer { Text(m.body, color = Palette.Text, style = MaterialTheme.typography.bodyMedium) }
             }
+            if (m.command.isNotEmpty()) Command(m.command)
         }
+    }
+}
+
+@Composable
+private fun Command(command: String) {
+    val context = LocalContext.current
+    var copied by remember { mutableStateOf(false) }
+    Text("Run this in a terminal", color = Palette.Dim, style = MaterialTheme.typography.labelSmall,
+        modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
+    Column(Modifier.fillMaxWidth().background(Palette.Bg, RoundedCornerShape(8.dp))) {
+        SelectionContainer {
+            Text(command, color = Palette.Text, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp))
+        }
+        TextButton(modifier = Modifier.align(Alignment.End), onClick = {
+            context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("command", command))
+            copied = true
+        }) { Text(if (copied) "Copied" else "Copy", color = Palette.Green) }
     }
 }
 

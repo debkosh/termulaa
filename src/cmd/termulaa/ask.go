@@ -102,7 +102,7 @@ func (m notifyMessage) tellAgents(body string, named bool, question string) (kep
 		if pane, socket := replyPane(); pane != "" {
 			a.Pane, a.Socket = pane, socket
 		}
-		a.say(agentMessage{Who: "agent", Level: m.Level, Title: m.Title, Body: strings.TrimSpace(body)})
+		a.say(agentMessage{Who: "agent", Level: m.Level, Title: m.Title, Body: strings.TrimSpace(body), Command: m.Command})
 		if question == "" && a.waits() {
 			return true // the question still stands: only another one takes its place
 		}

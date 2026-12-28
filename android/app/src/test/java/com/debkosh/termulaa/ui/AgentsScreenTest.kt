@@ -1,5 +1,6 @@
 package com.debkosh.termulaa.ui
 
+import android.content.ClipboardManager
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -19,6 +20,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 
 @RunWith(RobolectricTestRunner::class)
 class AgentsScreenTest {
@@ -127,6 +129,17 @@ class AgentsScreenTest {
         val lines = threadLines(agent, listOf(call))
         assertEquals(listOf("3", "c", "1"), lines.map { it.id })
         assertEquals("yes, go on", (lines[0] as ThreadLine.Said).message.title)
+    }
+
+    @Test
+    fun aCommandIsCopiedAlone() {
+        thread(row(Agent("a", "x", messages = listOf(
+            AgentMessage("1", 1, title = "Please unlock the keys.", body = "It asks once.", command = "keykosh unlock")))))
+        compose.onNodeWithText("keykosh unlock").assertIsDisplayed()
+        compose.onNodeWithText("Copy").performClick()
+        compose.onNodeWithText("Copied").assertIsDisplayed()
+        val clips = RuntimeEnvironment.getApplication().getSystemService(ClipboardManager::class.java)
+        assertEquals("keykosh unlock", clips.primaryClip!!.getItemAt(0).text)
     }
 
     @Test

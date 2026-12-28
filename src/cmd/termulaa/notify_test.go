@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -158,6 +159,10 @@ func TestNotifyLinksToSomethingHere(t *testing.T) {
 		if err := m.openLink(); err != nil || m.Link != want {
 			t.Errorf("%q: got %q, %v; want %q", link, m.Link, err, want)
 		}
+	}
+	m := notifyMessage{From: "asha", Command: "keykosh unlock"}
+	if err := errors.Join(m.answerBy(byWait), m.openLink()); err != nil || m.Link != machine+"tab/tab1" {
+		t.Errorf("a command has no terminal: %q, %v", m.Link, err)
 	}
 	if made != `/api/tabs {"name":"For asha"}` {
 		t.Errorf("made %s", made)

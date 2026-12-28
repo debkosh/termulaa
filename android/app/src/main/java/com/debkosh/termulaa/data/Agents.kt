@@ -53,6 +53,8 @@ data class AgentMessage(
     val level: String = "",
     val title: String = "",
     val body: String = "",
+    /** One for him to run, shown to be copied. */
+    val command: String = "",
 ) {
     val mine: Boolean get() = who == "you"
 }

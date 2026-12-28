@@ -46,6 +46,8 @@ type notifyMessage struct {
 	Pane    string `json:"pane,omitempty"`
 	// Reply is how it is answered, left out when the rest says it: see replyBy.
 	Reply string `json:"reply,omitempty"`
+	// Command is for the person to run. The app reads it with the thread.
+	Command string `json:"-"`
 }
 
 func (m notifyMessage) replyBy() string {
@@ -60,8 +62,12 @@ func (m notifyMessage) replyBy() string {
 	return byNone
 }
 
-// answerBy says how a message is answered, "" for what there is, and where.
+// answerBy says how a message is answered, "" for what there is, and where. A
+// command comes with a terminal to run it in.
 func (m *notifyMessage) answerBy(reply string) error {
+	if m.Command != "" && m.Link == "" {
+		m.Link = "terminal"
+	}
 	pane, socket := replyPane()
 	switch reply {
 	case "":
@@ -358,6 +364,7 @@ func runNotify(args []string, stdout, stderr io.Writer) int {
 	}
 	fs := newFlags("notify", stderr)
 	body := fs.String("body", "", "")
+	command := fs.String("command", "", "")
 	from := fs.String("from", "", "")
 	link := fs.String("link", "", "")
 	key := fs.String("key", "", "")
@@ -391,7 +398,8 @@ func runNotify(args []string, stdout, stderr io.Writer) int {
 		return exitUsage
 	}
 	m := notifyMessage{V: 1, Level: pos[0], Title: strings.TrimSpace(pos[1]),
-		Body: clipBytes(*body, notifyBodyMax), From: *from, Link: *link, Key: *key}
+		Body: clipBytes(*body, notifyBodyMax), From: *from, Link: *link, Key: *key,
+		Command: strings.TrimSpace(*command)}
 	if err := errors.Join(titleFits(m.Title), m.answerBy(*reply)); err != nil {
 		fmt.Fprintln(stderr, "termulaa:", err)
 		return exitUsage

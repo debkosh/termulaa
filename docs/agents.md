@@ -119,7 +119,8 @@ Agent   {"id","name","folder","state","at","last","level","link","reply","can_re
                "needs" and not can_reply: it stopped waiting
         terminal: whether Open terminal has something to open
         pane: its tmux pane on the default server, or termulaa terminal, else absent
-Message {"id","at","who":"agent"|"you","level","title","body"}
+Message {"id","at","who":"agent"|"you","level","title","body","command"}
+        command: one for you to run, shown with a Copy button; absent without one
 ```
 
 0.17 phones and websites read this too: `agent`, `ask` and the state `working`

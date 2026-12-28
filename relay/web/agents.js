@@ -111,9 +111,16 @@ remove.addEventListener("click", async () => {
 const plain = (s) => s.replace(/[*_`#\s]+/g, "");
 
 function message(m) {
-  if (!m.body) return el("div", { className: "msg " + m.who }, m.title);
-  if (plain(m.body).includes(plain(m.title))) return el("div", { className: "msg " + m.who }, m.body);
-  return el("div", { className: "msg " + m.who }, el("b", {}, m.title), el("span", {}, m.body));
+  const box = el("div", { className: "msg " + m.who });
+  if (!m.body) box.append(m.title);
+  else if (plain(m.body).includes(plain(m.title))) box.append(m.body);
+  else box.append(el("b", {}, m.title), el("span", {}, m.body));
+  if (m.command) {
+    const copy = el("button", { type: "button", className: "btn" }, "Copy");
+    copy.dataset.copy = m.command;
+    box.append(el("div", { className: "run" }, el("small", {}, "Run this in a terminal"), el("div", { className: "addr" }, el("code", {}, m.command), copy)));
+  }
+  return box;
 }
 
 // why says why there is no reply box.

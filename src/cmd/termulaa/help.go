@@ -158,7 +158,8 @@ Exit codes:
 `
 
 const helpNotify = `usage: termulaa notify <info|decision|blocker> "<title>" [-reply wait|terminal|link|none]
-                       [-body <text>] [-from <name>] [-link <url>|terminal|browser] [-key <key>]
+                       [-body <text>] [-command <command>] [-link <url>|terminal|browser]
+                       [-from <name>] [-key <key>]
        termulaa notify -cancel <key>
        termulaa notify install [-yes] | uninstall
        termulaa notify setup "<line>"
@@ -182,13 +183,14 @@ their phone and under Agents on their termulaa server, and gets their answer.
   link      they open -link and answer there
   none      there is no answer
 -link is what they open: the address of a page, or something on this machine:
-  terminal  a new terminal. For a command that needs their password, put the
-            command in -body: they paste it there, type the password in the
-            terminal, and answer you. Never ask for the password.
-              termulaa notify decision "Please unlock the keys in a terminal." \
-                -body 'keykosh unlock' -link terminal -reply wait
-            Then look for yourself whether it worked.
+  terminal  a new terminal
   browser   the browser agents share ("termulaa help browser")
+
+-command is a command for them to run, such as one that needs their password.
+They copy it from the message, open a new terminal on this machine with the
+message's button, run it there and answer you. Never ask for the password.
+  termulaa notify decision "Please unlock the keys." -command 'keykosh unlock' -reply wait
+Then look for yourself whether it worked.
 
 Without -reply: terminal where there is one, else link if there is one, else none.
 

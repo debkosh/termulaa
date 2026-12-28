@@ -260,8 +260,11 @@ a notification which gets me a resource like a broewser or a terminal". So `-lin
 takes `terminal` and `browser` beside an address. The first opens a new terminal on
 the machine for the message, the second is the browser agents share.
 
-A command that needs the person's password goes in the body. They paste it in the
-terminal, type the password there and answer the message. A program that asks for a
+A command that needs the person's password goes in `-command`, apart from the text
+(Sudipta, 2026-12-28: "just make it easily copyable"). The message shows it with a
+Copy button, and links a new terminal by itself. They paste it there, type the
+password and answer the message. Nothing is typed or run for them. The command is
+in the thread, not in the notification. A program that asks for a
 password does not print it, so it is not in what termulaa keeps of the terminal; a
 password typed at the shell's own prompt would be. A page that ran the command and
 took the password in a field was built first (branch `run`) and dropped as more

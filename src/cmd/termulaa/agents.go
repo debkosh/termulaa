@@ -49,6 +49,8 @@ type agentMessage struct {
 	Level string `json:"level"`
 	Title string `json:"title"`
 	Body  string `json:"body"`
+	// Command is one the person is to run, shown to be copied.
+	Command string `json:"command,omitempty"`
 }
 
 // How an agent is answered.

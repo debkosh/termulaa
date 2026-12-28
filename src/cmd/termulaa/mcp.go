@@ -44,13 +44,14 @@ var mcpTool = map[string]any{
 		"type":     "object",
 		"required": []string{"title"},
 		"properties": map[string]any{
-			"title": map[string]any{"type": "string", "description": "One spoken sentence, at most 200 characters."},
-			"body":  map[string]any{"type": "string", "description": "Details to read, if any."},
+			"title":   map[string]any{"type": "string", "description": "One spoken sentence, at most 200 characters."},
+			"body":    map[string]any{"type": "string", "description": "Details to read, if any."},
+			"command": map[string]any{"type": "string", "description": "A command for them to run on this computer, such as one that needs their password: they copy it, and open a new terminal here to run it in. Say in the title what it is for, and reply wait. Never ask for the password."},
 			"level": map[string]any{"type": "string", "enum": []string{"info", "decision", "blocker"},
 				"description": "info: something is finished. decision: you need an answer. blocker: you are stopped. By default decision with reply wait, else info."},
 			"reply": map[string]any{"type": "string", "enum": []string{byWait, byTerminal, byLink, byNone},
 				"description": "wait: this call returns the answer; use it to ask. terminal: the answer is typed into your terminal as a prompt, later. link: they answer on the page in link. none: no answer. By default terminal if you run in one that termulaa can type into, else link if there is one, else none."},
-			"link": map[string]any{"type": "string", "description": "What they open, if anything: the address of a page, or terminal for a new terminal on this computer, or browser for the browser agents share here. When a command needs their password, link terminal, give the command in the body for them to paste there, and reply wait: never ask for the password."},
+			"link": map[string]any{"type": "string", "description": "What they open, if anything: the address of a page, or terminal for a new terminal on this computer, or browser for the browser agents share here."},
 		},
 	},
 }
@@ -62,7 +63,7 @@ type mcpRequest struct {
 		Version   string          `json:"protocolVersion"`
 		RequestID json.RawMessage `json:"requestId"`
 		Name      string          `json:"name"`
-		Arguments struct{ Title, Body, Level, Reply, Link string }
+		Arguments struct{ Title, Body, Command, Level, Reply, Link string }
 		Meta      struct {
 			Progress json.RawMessage `json:"progressToken"`
 		} `json:"_meta"`
@@ -192,7 +193,8 @@ func (s *mcpServer) notify(ctx context.Context, r mcpRequest) (text string, afte
 		level = "decision"
 	}
 	m := notifyMessage{V: 1, Level: cmp.Or(in.Level, level), Title: strings.TrimSpace(in.Title),
-		Body: clipBytes(in.Body, notifyBodyMax), Link: in.Link, Key: s.key}
+		Body: clipBytes(in.Body, notifyBodyMax), Link: in.Link, Key: s.key,
+		Command: strings.TrimSpace(in.Command)}
 	folder := claudeFolder()
 	if folder == "" {
 		folder, _ = os.Getwd()
