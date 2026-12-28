@@ -21,6 +21,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -199,8 +200,9 @@ func notifyPhones() ([]notifyConfig, []pushBrowser, error) {
 	return out.Phones, out.Browsers, nil
 }
 
-// sendNotify seals m to each phone and browser and posts it. A cancel is not for
-// browsers: a push that shows nothing ends their subscription.
+// sendNotify seals m to each phone and browser and posts it. It fails when nobody
+// was told; one that is gone while others hear is only written down. A cancel is
+// not for browsers: a push that shows nothing ends their subscription.
 func sendNotify(m notifyMessage) error {
 	phones, browsers, err := notifyPhones()
 	if err != nil {
@@ -219,7 +221,12 @@ func sendNotify(m notifyMessage) error {
 			errs = append(errs, b.send(m))
 		}
 	}
-	return errors.Join(errs...)
+	err = errors.Join(errs...)
+	if err != nil && slices.Contains(errs, nil) {
+		fmt.Fprintln(os.Stderr, "termulaa: not everyone was told:", err)
+		return nil
+	}
+	return err
 }
 
 func loadNotifyConfig(path string) (notifyConfig, error) {

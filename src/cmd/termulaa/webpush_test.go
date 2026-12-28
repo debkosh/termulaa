@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/ecdh"
@@ -18,6 +19,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"filippo.io/age"
 )
@@ -75,7 +77,7 @@ func TestNotifyTellsPhonesAndBrowsers(t *testing.T) {
 	auth := make([]byte, 16)
 	var toPhone []string
 	var toBrowser [][]byte
-	answer := http.StatusNoContent
+	answer, atPhone := http.StatusNoContent, http.StatusOK
 	mux := http.NewServeMux()
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
@@ -86,9 +88,10 @@ func TestNotifyTellsPhonesAndBrowsers(t *testing.T) {
 				P256dh: base64.RawURLEncoding.EncodeToString(key.PublicKey().Bytes()), Auth: base64.RawURLEncoding.EncodeToString(auth)}},
 		})
 	})
-	mux.HandleFunc("POST /phone", func(_ http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /phone", func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
 		toPhone = append(toPhone, string(b))
+		w.WriteHeader(atPhone)
 	})
 	mux.HandleFunc("POST /browser", func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
@@ -138,9 +141,39 @@ func TestNotifyTellsPhonesAndBrowsers(t *testing.T) {
 		t.Errorf("a cancel: %d to the phone, %d to the browser", len(toPhone), len(toBrowser))
 	}
 
-	answer, errb = http.StatusBadGateway, bytes.Buffer{}
-	if code := runClient([]string{"notify", "info", "Done.", "-key", "k"}, &out, &errb); code == 0 || !strings.Contains(errb.String(), "502") {
-		t.Errorf("a push that did not arrive: exit %d, %q", code, errb.String())
+	answer, toPhone = http.StatusGone, nil
+	if err := sendNotify(notifyMessage{V: 1, Level: "info", Title: "Done.", Key: "k"}); err != nil {
+		t.Errorf("the phone was told, and an iPhone that is gone made it fail: %v", err)
+	}
+	m := notifyMessage{V: 1, Level: "decision", Title: "Tea?", From: "x", Key: "asks", Reply: byWait}
+	got := make(chan string, 1)
+	go func() {
+		answer, after, err := m.ask(context.Background(), "", false, func(err error) { t.Errorf("the asker is warned: %v", err) })
+		if err != nil {
+			t.Error(err)
+		}
+		after()
+		got <- answer
+	}()
+	for end := time.Now().Add(5 * time.Second); len(got) == 0 && time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		_ = changeAgent("asks", func(a *agentFile) bool {
+			if a.Question == "" || a.Answer != "" {
+				return false
+			}
+			a.Answer, a.State = "Yes", finished
+			return true
+		})
+	}
+	if len(got) == 0 {
+		t.Fatal("no answer came")
+	}
+	if <-got != "Yes" || len(toPhone) != 3 || open(t, phone, toPhone[2]).Cancel != "asks" {
+		t.Errorf("the phone still shows an answered question: it got %d messages", len(toPhone))
+	}
+
+	atPhone, errb = http.StatusBadGateway, bytes.Buffer{}
+	if code := runClient([]string{"notify", "info", "Done.", "-key", "k"}, &out, &errb); code == 0 || !strings.Contains(errb.String(), "502") || !strings.Contains(errb.String(), "410") {
+		t.Errorf("nobody was told: exit %d, %q", code, errb.String())
 	}
 }
 
