@@ -1,6 +1,6 @@
 # termulaa on the iPhone: a Home Screen web app
 
-**Date:** 2026-12-28 · **Status:** proposed, nothing built
+**Date:** 2026-12-28 · **Status:** built, not yet tried on a real iPhone
 
 ## What it is
 
@@ -48,11 +48,12 @@ machine --sealed for the iPhone--> server --signs, forwards--> Apple --> iPhone
 - `GET /rc/api/notify` lists these under `browsers`, apart from `phones`, so an
   older machine carries on as it does. Each machine needs the new termulaa before
   it can tell an iPhone.
-- The page sends its subscription each time it opens, stored by Apple's address.
-  Signing out there removes it. Settings lists it with Remove, and no new address.
+- The page sends its subscription each time it opens, with its id, so that one
+  removed in Settings stays removed. Signing out there removes it. Settings lists it with Remove, and no new address.
 - **A newer message** closes the older one of the same agent. Opening the app
   clears the questions that no longer wait. A cancel is not sent to browsers.
-- **A tap** opens `/#<machine>/<agent>`, also when the app is open already or was
+- **A tap** opens `/#<machine>/<agent>`, or the message's link when no agent sent
+  it, as when a pairing ends, also when the app is open already or was
   signed out.
 
 ## The page
@@ -82,8 +83,7 @@ The simulator is not enough for these:
 - the reply box and dictation with the keyboard open
 - the browser page and a terminal, inside the Home Screen app
 
-## Order of work
+## Checks and release
 
-1. Manifest, icons, safe areas and the reply box: useful by itself.
-2. Subscriptions, sealing and forwarding, with tests against a stand-in for Apple.
-3. Try it on the iPhone, then release: the server first, then the machines.
+`resources/scripts/iphone-e2e.sh` runs the pages at an iPhone's size, without Apple.
+Try it on the iPhone, then release: the server first, then the machines.

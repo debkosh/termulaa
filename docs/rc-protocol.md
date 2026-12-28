@@ -295,13 +295,20 @@ lacks the endpoint.
 `Authorization: Bearer <token>`.
 
 ```
-200:      {"phones": [{"endpoint": "<https address to POST to>", "recipient": "<age1…>"}]}
+200:      {"phones": [{"endpoint": "<https address to POST to>", "recipient": "<age1…>"}],
+           "browsers": [{"endpoint": "<https address to POST to>", "p256dh": "<base64url>", "auth": "<base64url>"}]}
 401:      the token is not one this server takes
 ```
 
 The machine seals each message to `recipient` and POSTs it to `endpoint`
 ([notify.md](notify.md)), so the server relays what it cannot read. It asks
 each time: phones come and go.
+
+`browsers`, which MAY be missing, are those that take web push
+([iphone.md](iphone.md)). The machine seals to `p256dh` and `auth` as RFC 8291
+says and POSTs the binary body, at most 4096 bytes, to `endpoint`; the server
+adds its VAPID signature and passes it to the browser's push service. Cancels
+are not sent there.
 
 ## 8. Reconnection, instance identity, and conflicts
 

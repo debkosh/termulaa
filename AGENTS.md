@@ -168,7 +168,8 @@ HOME, and drives `shell` through a real PTY (`src/cmd/ptyharness`).
 
 Before one that touches the browser, run `resources/scripts/browser-e2e.sh`, which
 has agents and an emulated phone use a real Chrome (set `NODE_PATH` to where
-Playwright is).
+Playwright is), and before one that touches the website,
+`resources/scripts/iphone-e2e.sh`, the same for its pages on an iPhone.
 
 `src/internal/vterm` has a differential test, `TestAgainstXterm`, that
 feeds a corpus to both the emulator and the vendored xterm.js bundle in
@@ -226,6 +227,7 @@ xterm.js the reconnected screen is wrong.
 | `src/cmd/termulaa/client.go` | Terminal client subcommands (`pair`, `machines`, `shell`, `exec`); `help.go` their guides; `tty_*.go` local raw mode |
 | `src/cmd/termulaa/speech.go` | `POST /api/transcribe` (whisper.cpp with `~/.termulaa/vocabulary.txt`) and `termulaa speech setup`; the phone's "Whisper on the Mac" in calls (docs/call.md) |
 | `src/cmd/termulaa/notify.go` | `termulaa notify`, to the phones the server names or `notify.env`'s; `notifyhook.go` the Claude Code hooks and `notify install` (docs/notify.md) |
+| `src/cmd/termulaa/webpush.go` | Seals a notification for the website on an iPhone's Home Screen; `relay/internal/webpush` passes it to Apple, `relay/web/sw.js` shows it (docs/iphone.md) |
 | `src/cmd/termulaa/agents.go` | The list of agents, a file each in `~/.termulaa/agents/`; `ask.go` a question that waits for its answer, `mcp.go` the same as an MCP server, `agentsapi.go` `/api/agents` (docs/agents.md) |
 | `src/cmd/termulaa/browser.go` | The browser agents share and the person watches: a Chrome per profile (`browserprofile.go`), the person's page (`browserview.go`, `ui/browser.js`), `termulaa browser` (`browsercmd.go`) (docs/browser.md) |
 | `relay/` | The server machines and phones meet at: its own Go module, so its database stays out of the binary people install. `internal/tunnel` the rendezvous, `internal/notify` the channels, `internal/store` the database, `web.go` and `web/` the website, `api.go` what the app and `termulaa pair` call (docs/hosting.md) |

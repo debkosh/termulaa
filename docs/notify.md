@@ -37,6 +37,8 @@ machine ──GET /rc/api/notify (its tunnel token)──> [{endpoint, age key},
 machine ──age-encrypted──> each channel ──> its phone
 ```
 
+- An iPhone has the website on its Home Screen instead of the app, and hears
+  through Apple: [iphone.md](iphone.md).
 - "Turn on" in the app gives the server the phone's public key and gets back a
   channel of its own, which goes when the phone is un-paired. A phone that was
   set up before keeps the address it has until its owner picks "Use my server".
