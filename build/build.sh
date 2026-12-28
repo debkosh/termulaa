@@ -108,7 +108,7 @@ build_one() {
         EXTLD="-extldflags=-Wl,-z,max-page-size=16384"
     fi
     if CGO_ENABLED=$CGO CC=$CC_FOR GOOS="$GOOS" GOARCH="$GOARCH" go build \
-        -ldflags "-X main.Version=$EMBED_VERSION -X main.BuildTime=$BUILD_TIME -X main.GitCommit=$GIT_COMMIT -X github.com/sudiptadeb/amarit.stampedProject=$AMARIT_PROJECT -X github.com/sudiptadeb/amarit.stampedVersion=${EMBED_VERSION#v} -s -w $EXTLD" \
+        -ldflags "-X main.Version=$EMBED_VERSION -X main.BuildTime=$BUILD_TIME -X main.GitCommit=$GIT_COMMIT -X github.com/debkosh/amarit.stampedProject=$AMARIT_PROJECT -X github.com/debkosh/amarit.stampedVersion=${EMBED_VERSION#v} -s -w $EXTLD" \
         -o "$TARGET_DIR/$OUTPUT_NAME" \
         "$CMD_PATH"; then
         [ "$GOOS" != "windows" ] && chmod +x "$TARGET_DIR/$OUTPUT_NAME"

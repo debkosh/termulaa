@@ -36,7 +36,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/sudiptadeb/amarit"
+	"github.com/debkosh/amarit"
 )
 
 var Version = "dev"

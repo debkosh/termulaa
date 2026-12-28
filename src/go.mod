@@ -10,14 +10,14 @@ require (
 	github.com/xtaci/smux v1.5.34
 )
 
-require (
-	// age encrypts `termulaa notify` messages to the phone app's key, so the
-	// public ntfy server carries only ciphertext; never hand-roll that.
-	filippo.io/age v1.3.2
-	github.com/sudiptadeb/amarit v0.3.1
-)
+// age encrypts `termulaa notify` messages to the phone app's key, so the
+// public ntfy server carries only ciphertext; never hand-roll that.
+require filippo.io/age v1.3.2
 
-require github.com/ulikunitz/xz v0.5.18
+require (
+	github.com/debkosh/amarit v0.18.3
+	github.com/ulikunitz/xz v0.5.18
+)
 
 require (
 	filippo.io/hpke v0.4.0 // indirect
