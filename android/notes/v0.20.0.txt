@@ -1,0 +1,3 @@
+- A message from an agent can open a new terminal on your computer, for when a command needs your password: copy the command from the message, paste it and type the password there.
+- Select all in a message takes just the instructions, not the title.
+- When an agent asks you to sign in to a site, take control, sign in and give it back. The extra buttons are gone.
