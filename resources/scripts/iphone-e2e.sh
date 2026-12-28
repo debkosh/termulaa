@@ -15,16 +15,16 @@ bash "$ROOT/build/build.sh" relay > "$T/build.log" && cp "$ROOT/dist/$OS/termula
 bash "$ROOT/build/build.sh" >> "$T/build.log" && cp "$ROOT/dist/$OS/termulaa-$ARCH"-v* "$T/bin/termulaa"
 
 PIDS=(); trap 'kill "${PIDS[@]}" 2>/dev/null' EXIT
-clean() { env -i HOME="$H" PATH="$PATH" "$@"; }
+CLEAN=(env -i HOME="$H" PATH="$PATH")
 until_ok() { for _ in $(seq 60); do "$@" >/dev/null 2>&1 && return; sleep 0.25; done; echo "ABORT: $*"; exit 1; }
 PASS=$(head -c 18 /dev/urandom | base64)
-clean "$T/bin/relay" user --data "$T/relay" add admin <<< "$PASS"
+"${CLEAN[@]}" "$T/bin/relay" user --data "$T/relay" add admin <<< "$PASS"
 # A proxy that is not there keeps the relay from reaching Apple.
-clean HTTPS_PROXY=http://127.0.0.1:9 "$T/bin/relay" serve --data "$T/relay" --addr 127.0.0.1:17988 > "$T/relay.log" 2>&1 & PIDS+=($!)
-clean "$T/bin/termulaa" -port $TP > "$T/termulaa.log" 2>&1 & PIDS+=($!)
+"${CLEAN[@]}" HTTPS_PROXY=http://127.0.0.1:9 "$T/bin/relay" serve --data "$T/relay" --addr 127.0.0.1:17988 > "$T/relay.log" 2>&1 & PIDS+=($!)
+"${CLEAN[@]}" "$T/bin/termulaa" -port $TP > "$T/termulaa.log" 2>&1 & PIDS+=($!)
 until_ok curl -fs $SRV/; until_ok curl -fs http://127.0.0.1:$TP/health
 python3 -c 'import json,sys;print(json.dumps({"username":"admin","password":sys.stdin.read().strip()}))' <<< "$PASS" | curl -fs -c "$T/jar" -H 'Content-Type: application/json' -d @- -o /dev/null $SRV/api/auth/login
 TOKEN=$(curl -fs -b "$T/jar" -H 'Content-Type: application/json' -d '{"label":"studio","ttl":30}' $SRV/rc/api/tokens | python3 -c 'import json,sys;print(json.load(sys.stdin)["token"])')
-clean "$T/bin/termulaa" -rc -rc-server $SRV -rc-token "$TOKEN" -rc-target 127.0.0.1:$TP -rc-label studio > "$T/agent.log" 2>&1 & PIDS+=($!)
+"${CLEAN[@]}" "$T/bin/termulaa" -rc -rc-server $SRV -rc-token "$TOKEN" -rc-target 127.0.0.1:$TP -rc-label studio > "$T/agent.log" 2>&1 & PIDS+=($!)
 until_ok grep -q 'tunnel 0 connected' "$T/agent.log"
 E2E_PASS="$PASS" node "$ROOT/resources/scripts/iphone-e2e/main.mjs" "$T" $SRV
