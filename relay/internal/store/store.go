@@ -60,6 +60,12 @@ var schema = []string{
 		last_seen TEXT NOT NULL
 	)`,
 	`CREATE INDEX IF NOT EXISTS idx_machines_user_id ON machines(user_id)`,
+	// When a machine's pairing ends, in Unix seconds: what its token says, or
+	// later once its owner extended it.
+	`CREATE TABLE IF NOT EXISTS pairing_ends (
+		machine_id TEXT PRIMARY KEY REFERENCES machines(id) ON DELETE CASCADE,
+		ends INTEGER NOT NULL
+	)`,
 	// Messages are kept as they came (senders seal them) for a day.
 	`CREATE TABLE IF NOT EXISTS notify_messages (
 		seq INTEGER PRIMARY KEY AUTOINCREMENT,

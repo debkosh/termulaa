@@ -11,6 +11,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -63,7 +64,17 @@ func newApp(db *store.Store, sessionKey, machineKey []byte, baseURL string) (*ap
 		Seen: func(id tunnel.AgentID, m tunnel.AgentInfo) {
 			if err := db.SeeMachine(context.Background(), m.UserID, string(id), m.Label); err != nil {
 				log.Printf("machine %q: not remembered: %v", m.Label, err)
+			} else if _, err = db.PairingEnds(context.Background(), string(id), m.PairingEnds); err != nil {
+				log.Printf("machine %q: the end of its pairing not remembered: %v", m.Label, err)
 			}
+		},
+		Ends: func(id tunnel.AgentID, token time.Time) (time.Time, bool) {
+			ends, err := db.PairingEnds(context.Background(), string(id), token)
+			if err != nil && !errors.Is(err, store.ErrNotFound) {
+				log.Printf("machine %s: its pairing's end is not known: %v", id[:8], err)
+				return token, true
+			}
+			return ends, err == nil
 		},
 	})
 	return a, nil
@@ -105,7 +116,23 @@ func (a *app) handler() http.Handler {
 		return err
 	})
 	act("POST /terminals/{id}/forget", "terminals", func(r *http.Request, u signin.User, _ *view) error {
-		return a.db.ForgetMachine(r.Context(), u.ID, r.PathValue("id"))
+		id := r.PathValue("id")
+		err := a.db.ForgetMachine(r.Context(), u.ID, id)
+		if err == nil {
+			a.tunnels.Settled(tunnel.AgentID(id))
+		}
+		return err
+	})
+	act("POST /terminals/{id}/extend", "terminals", func(r *http.Request, u signin.User, _ *view) error {
+		days, err := strconv.Atoi(r.PostFormValue("days"))
+		if err != nil || days < 1 || days > 365 {
+			return errors.New("a pairing is extended by 1 to 365 days")
+		}
+		id := r.PathValue("id")
+		if err = a.db.ExtendPairing(r.Context(), u.ID, id, time.Now().AddDate(0, 0, days)); err == nil {
+			a.tunnels.Settled(tunnel.AgentID(id))
+		}
+		return err
 	})
 	act("POST /settings/code", "settings", func(_ *http.Request, u signin.User, v *view) error {
 		code, _, err := a.codes.Mint(u.ID, struct{}{}, pairingCodeTTL)

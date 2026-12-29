@@ -17,14 +17,34 @@ type refusingServer struct {
 	reason  string
 	refused []time.Time
 	open    int
+
+	waiting  int // connections at /rc/waiting, held until again
+	again    chan struct{}
+	extended bool
 }
 
 func newRefusingServer(t *testing.T, reason string) *refusingServer {
 	t.Helper()
-	s := &refusingServer{reason: reason}
+	s := &refusingServer{reason: reason, again: make(chan struct{})}
 	up := websocket.Upgrader{}
 	s.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer good" {
+		if r.URL.Path == "/rc/waiting" && s.reason == "expired" {
+			ws, err := up.Upgrade(w, r, nil)
+			if err != nil {
+				return
+			}
+			defer ws.Close()
+			s.mu.Lock()
+			s.waiting++
+			s.mu.Unlock()
+			<-s.again
+			ws.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseNormalClosure, ""), time.Now().Add(time.Second))
+			return
+		}
+		s.mu.Lock()
+		extended := s.extended
+		s.mu.Unlock()
+		if r.Header.Get("Authorization") != "Bearer good" && !extended {
 			s.mu.Lock()
 			s.refused = append(s.refused, time.Now())
 			s.mu.Unlock()
@@ -105,30 +125,43 @@ func TestRefusedAgentStaysUpAndAsksLessAndLess(t *testing.T) {
 	waitFor(t, "all four tunnels after pairing again", func() bool { _, n := s.counts(); return n == 4 })
 }
 
-func TestAgentToldItsPairingIsOverAsksOnce(t *testing.T) {
-	for _, reason := range []string{"expired", "invalid"} {
-		t.Run(reason, func(t *testing.T) {
-			t.Setenv("HOME", t.TempDir())
-			setRefusedWaits(t, 10*time.Millisecond, 10*time.Millisecond, 20*time.Millisecond)
-			s := newRefusingServer(t, reason)
-			done := make(chan error, 1)
-			go func() {
-				done <- runTunnelAgent(TunnelConfig{Server: s.URL, Token: "gone", Target: "127.0.0.1:1", Tunnels: 4})
-			}()
-			waitFor(t, "the refusal", func() bool { n, _ := s.counts(); return n >= 1 })
-			time.Sleep(300 * time.Millisecond)
-			if n, _ := s.counts(); n != 1 {
-				t.Fatalf("asked %d times, want once", n)
-			}
-			select {
-			case err := <-done:
-				t.Fatalf("the agent exited (%v); a service manager would start it again at once", err)
-			default:
-			}
-			if err := saveRCState(rcState{Server: s.URL, Token: "good"}); err != nil {
-				t.Fatal(err)
-			}
-			waitFor(t, "all four tunnels after pairing again", func() bool { _, n := s.counts(); return n == 4 })
-		})
+func TestAgentToldItsTokenIsInvalidAsksOnce(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	setRefusedWaits(t, 10*time.Millisecond, 10*time.Millisecond, 20*time.Millisecond)
+	s := newRefusingServer(t, "invalid")
+	done := make(chan error, 1)
+	go func() {
+		done <- runTunnelAgent(TunnelConfig{Server: s.URL, Token: "gone", Target: "127.0.0.1:1", Tunnels: 4})
+	}()
+	waitFor(t, "the refusal", func() bool { n, _ := s.counts(); return n >= 1 })
+	time.Sleep(300 * time.Millisecond)
+	if n, _ := s.counts(); n != 1 {
+		t.Fatalf("asked %d times, want once", n)
 	}
+	select {
+	case err := <-done:
+		t.Fatalf("the agent exited (%v); a service manager would start it again at once", err)
+	default:
+	}
+	if err := saveRCState(rcState{Server: s.URL, Token: "good"}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "all four tunnels after pairing again", func() bool { _, n := s.counts(); return n == 4 })
+}
+
+func TestExpiredAgentHoldsOneConnectionUntilExtended(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	setRefusedWaits(t, time.Hour, time.Hour, 20*time.Millisecond)
+	s := newRefusingServer(t, "expired")
+	go runTunnelAgent(TunnelConfig{Server: s.URL, Token: "old", Target: "127.0.0.1:1", Tunnels: 4})
+	waitFor(t, "a waiting connection", func() bool { s.mu.Lock(); defer s.mu.Unlock(); return s.waiting == 1 })
+	time.Sleep(200 * time.Millisecond)
+	if n, open := s.counts(); n != 1 || open != 0 {
+		t.Fatalf("asked %d times and opened %d tunnels while waiting, want 1 and 0", n, open)
+	}
+	s.mu.Lock()
+	s.extended = true
+	s.mu.Unlock()
+	close(s.again)
+	waitFor(t, "all four tunnels once extended", func() bool { _, n := s.counts(); return n == 4 })
 }

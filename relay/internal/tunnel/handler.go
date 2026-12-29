@@ -34,6 +34,9 @@ type Site struct {
 	// Seen hears of a machine when it connects, now and then while it stays, and
 	// when it leaves.
 	Seen func(id AgentID, info AgentInfo)
+	// Ends says when a machine's pairing ends, given when its token does: its
+	// owner may have extended it. It is not ok for a machine nobody has.
+	Ends func(id AgentID, token time.Time) (ends time.Time, ok bool)
 }
 
 // Handler is the relay for `termulaa -rc` (docs/rc-protocol.md): machines hold
@@ -41,6 +44,7 @@ type Site struct {
 // and /rc/t/<agent>/ is a machine's terminal, for its owner.
 type Handler struct {
 	hub      *Hub
+	expired  *expired
 	key      []byte
 	site     Site
 	files    http.Handler
@@ -58,6 +62,7 @@ func New(key []byte, site Site) *Handler {
 	hub := NewHub()
 	return &Handler{
 		hub:           hub,
+		expired:       newExpired(),
 		key:           key,
 		site:          site,
 		files:         http.FileServerFS(ui.Files),
@@ -82,6 +87,7 @@ func (h *Handler) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("/rc/api/redeem", h.redeemAPI)
 	mux.HandleFunc("/rc/api/agents", h.agentsAPI)
 	mux.HandleFunc("/rc/tunnel", h.serveTunnel)
+	mux.HandleFunc("GET /rc/waiting", h.serveWaiting)
 }
 
 // page sends /rc, the address the agent prints, to the machines.
@@ -99,7 +105,7 @@ func (h *Handler) MachineUser(r *http.Request) (userID string, ok bool) {
 	if !ok {
 		return "", false
 	}
-	claims, err := ParseToken(h.key, token)
+	claims, err := h.claims(token)
 	if err != nil {
 		return "", false
 	}
@@ -158,18 +164,12 @@ func (h *Handler) serveTunnel(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "missing bearer token", http.StatusUnauthorized)
 		return
 	}
-	claims, err := ParseToken(h.key, token)
-	if errors.Is(err, ErrExpiredToken) {
-		log.Printf("rc: refused agent %s (%q) of user %s: its pairing expired %s",
-			shortID(TokenAgentID(token)), claims.Label, claims.UserID, claims.Expiry().UTC().Format(time.RFC3339))
-		w.Header().Set(refusedHeader, "expired")
-		http.Error(w, "expired token", http.StatusUnauthorized)
-		return
-	}
+	claims, err := h.claims(token)
 	if err != nil {
-		log.Printf("rc: refused agent %s: invalid token", shortID(TokenAgentID(token)))
-		w.Header().Set(refusedHeader, "invalid")
-		http.Error(w, "invalid token", http.StatusUnauthorized)
+		if errors.Is(err, ErrExpiredToken) {
+			h.expired.asked(TokenAgentID(token), pairing.ClientIP(r))
+		}
+		refuse(w, token, claims, err)
 		return
 	}
 	q := r.URL.Query()

@@ -36,7 +36,7 @@ func TestPairingWarnsOnceInItsLastWeek(t *testing.T) {
 		t.Fatalf("sent %d times, want once", len(r.got["/phone"]))
 	}
 	m := open(t, id, r.got["/phone"][0])
-	if m.Title != "The pairing of laptop ends in 7 days. Pair it again to keep reaching it." || m.Link != r.url+"/rc" || m.Pane != "" {
+	if m.Title != "The pairing of laptop ends in 7 days. Extend it to keep reaching it." || m.Link != r.url+"/rc" || m.Pane != "" {
 		t.Errorf("message: %+v", m)
 	}
 	if err := warn(end.Add(-5 * day)); err != nil || len(r.got["/phone"]) != 2 {

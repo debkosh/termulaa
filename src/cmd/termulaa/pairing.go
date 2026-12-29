@@ -60,8 +60,8 @@ func warnPairingEnds(end time.Time, label, server string) error {
 	}
 	err := sendNotify(notifyMessage{
 		V: 1, Level: "decision", From: "termulaa", Key: "pairing-" + label,
-		Title: clipRunes(fmt.Sprintf("The pairing of %s ends %s. Pair it again to keep reaching it.", label, in), notifyTitleMax),
-		Body:  "On the server's Terminals page, press Add a machine and run the command on that computer.",
+		Title: clipRunes(fmt.Sprintf("The pairing of %s ends %s. Extend it to keep reaching it.", label, in), notifyTitleMax),
+		Body:  "On the server's Terminals page, press Extend beside it.",
 		Link:  strings.TrimRight(server, "/") + pairPath,
 	})
 	if err != nil {

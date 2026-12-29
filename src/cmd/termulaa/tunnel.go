@@ -51,13 +51,17 @@ const (
 	handshakeTimeout  = 15 * time.Second
 	localDialTimeout  = 10 * time.Second
 	tunnelPath        = "/rc/tunnel"
+	holdPath          = "/rc/waiting"
+	holdSilence       = 100 * time.Second // the rendezvous pings every 30
 	pairPath          = "/rc"
 	redeemPath        = "/rc/api/redeem"
 	redeemTimeout     = 30 * time.Second
 	spliceCopyBufSize = 32 * 1024
 
-	// refusedHeader on a 401 says why, and that asking again is no use (§2).
-	refusedHeader = "Termulaa-Refused"
+	// refusedHeader on a 401 says what is wrong with the token (§2).
+	refusedHeader  = "Termulaa-Refused"
+	refusedExpired = "expired"
+	refusedInvalid = "invalid"
 
 	// supersededCloseReason is the machine-readable reason in the rendezvous's
 	// close frame (code 1008) when another agent took over this token — a
@@ -65,8 +69,9 @@ const (
 	supersededCloseReason = "superseded"
 )
 
-// A rendezvous that says a token is expired or invalid is not asked again. A
-// 401 or 403 without that word may come from a proxy on the way, so it is asked
+// A rendezvous that says a token is invalid is not asked again. One that says
+// expired holds a waiting connection until the owner extends the pairing. A 401
+// or 403 without either word may come from a proxy on the way, so it is asked
 // again, soon only three times a day. Exiting instead would have the service
 // manager start the agent again, and ask again, within seconds.
 var (
@@ -275,38 +280,88 @@ func runTunnelAgent(cfg TunnelConfig) error {
 		if status.wasAccepted() {
 			wait = firstRefusedWait
 		}
-		next := "asking again in " + wait.String()
-		if ae.reason != "" {
-			wait = 0
+		var again <-chan time.Time
+		var next string
+		held := false
+		waitCtx, stopWaiting := context.WithCancel(sigCtx)
+		switch ae.reason {
+		case refusedInvalid:
 			next = "not asking again"
+		case refusedExpired:
+			next = "waiting for you to extend it"
+			ended := make(chan time.Time, 1)
+			again = ended
+			go func(wait time.Duration) {
+				began := time.Now()
+				asked := holdWaiting(waitCtx, dialer, st.Server, st.Token)
+				held = asked || time.Since(began) >= stableConnAge
+				if !asked {
+					sleep(waitCtx, wait)
+				}
+				ended <- time.Now()
+			}(wait)
+		default:
+			next = "asking again in " + wait.String()
+			again = time.After(wait)
 		}
 		log.Printf("rc: %v; %s\n     to pair this machine again, open %s%s",
 			ae, next, strings.TrimRight(st.Server, "/"), pairPath)
-		if paired, ok := waitRefused(sigCtx, wait); ok {
+		paired, ok := waitRefused(sigCtx, again)
+		stopWaiting()
+		if ok {
 			log.Printf("rc: paired again with %s", paired.Server)
 			st.Server, st.Token = paired.Server, paired.Token
 			wait = firstRefusedWait
 			continue
 		}
-		wait = min(wait*2, maxRefusedWait)
+		if wait = min(wait*2, maxRefusedWait); sigCtx.Err() == nil && held {
+			wait = firstRefusedWait
+		}
 	}
 }
 
-// waitRefused waits before a refused token is tried again, or until a new
-// pairing is saved, which it returns. With no wait, only a new pairing ends it.
-func waitRefused(ctx context.Context, wait time.Duration) (rcState, bool) {
-	refused := loadRCState()
-	var over <-chan time.Time
-	if wait > 0 {
-		over = time.After(wait)
+func sleep(ctx context.Context, d time.Duration) {
+	select {
+	case <-ctx.Done():
+	case <-time.After(d):
 	}
+}
+
+// holdWaiting holds a connection that carries nothing while this machine's
+// pairing is expired. It is true once the rendezvous asks for the token again.
+func holdWaiting(ctx context.Context, dialer *websocket.Dialer, server, token string) bool {
+	u, err := wsURL(server, holdPath, nil)
+	if err != nil {
+		return false
+	}
+	ws, _, err := dialer.DialContext(ctx, u, http.Header{"Authorization": {"Bearer " + token}})
+	if err != nil {
+		return false
+	}
+	defer ws.Close()
+	defer context.AfterFunc(ctx, func() { ws.Close() })()
+	alive := func() { ws.SetReadDeadline(time.Now().Add(holdSilence)) }
+	alive()
+	pong := ws.PingHandler()
+	ws.SetPingHandler(func(data string) error { alive(); return pong(data) })
+	for {
+		if _, _, err := ws.NextReader(); err != nil {
+			return websocket.IsCloseError(err, websocket.CloseNormalClosure)
+		}
+	}
+}
+
+// waitRefused waits until a refused token is to be tried again, or a new
+// pairing is saved, which it returns.
+func waitRefused(ctx context.Context, again <-chan time.Time) (rcState, bool) {
+	refused := loadRCState()
 	poll := time.NewTicker(rePairedPoll)
 	defer poll.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return rcState{}, false
-		case <-over:
+		case <-again:
 			return rcState{}, false
 		case <-poll.C:
 			st := loadRCState()

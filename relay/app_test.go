@@ -402,6 +402,9 @@ type machineRow struct {
 	Online         bool
 	LastSeen       int64 `json:"last_seen"`
 	PairingEnds    int64 `json:"pairing_ends"`
+	Expired        bool
+	Waiting        bool
+	From           string
 }
 
 func (s *site) machines(c *http.Client) map[string]machineRow {
@@ -491,5 +494,107 @@ func TestTerminalHasTheSitesHeader(t *testing.T) {
 	s.call(phone, "POST", "/api/app/session", s.pairPhone(ada, "Pixel 9").Token, "", nil)
 	if page := s.get(phone, at); !strings.Contains(page, "terminal-container") || strings.Contains(page, "<header") {
 		t.Fatalf("in the app:\n%s", page)
+	}
+}
+
+// ask is a machine with this token asking for a path, and what it is told.
+func (s *site) ask(path, token string) (*websocket.Conn, string) {
+	s.t.Helper()
+	ws, res, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(s.url, "http")+path+"?port=1&agent=laptop",
+		http.Header{"Authorization": {"Bearer " + token}})
+	if err != nil {
+		return nil, res.Header.Get("Termulaa-Refused")
+	}
+	s.t.Cleanup(func() { ws.Close() })
+	return ws, ""
+}
+
+// asksAgain waits for the relay to close a waiting machine's connection the way
+// that means "ask again".
+func (s *site) asksAgain(ws *websocket.Conn) {
+	s.t.Helper()
+	ws.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if _, _, err := ws.ReadMessage(); !websocket.IsCloseError(err, websocket.CloseNormalClosure) {
+		s.t.Fatalf("the waiting connection ended with %v", err)
+	}
+}
+
+func TestExpiredMachineWaitsForItsOwner(t *testing.T) {
+	s := newSite(t)
+	ada, user := s.person("ada")
+	bob, _ := s.person("bob")
+	token, _, err := tunnel.MintToken(machineKey, user.ID, "laptop", 2*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ws, why := s.ask("/rc/tunnel", token); ws == nil {
+		t.Fatalf("refused before its end: %s", why)
+	}
+	s.until("listed", func() bool { return s.machines(ada)["laptop"].Online })
+	id := s.machines(ada)["laptop"].ID
+	time.Sleep(2100 * time.Millisecond)
+
+	if _, why := s.ask("/rc/tunnel", token); why != "expired" {
+		t.Fatalf("told %q, want expired", why)
+	}
+	waiting, why := s.ask("/rc/waiting", token)
+	if waiting == nil {
+		t.Fatalf("may not wait: %s", why)
+	}
+	s.until("listed as waiting", func() bool {
+		m := s.machines(ada)["laptop"]
+		return m.Expired && m.Waiting && !m.Online && m.From != ""
+	})
+	if res := s.call(ada, "GET", "/rc/t/"+id+"/api/tabs", "", "", nil); res.StatusCode == http.StatusOK {
+		t.Error("its terminals can be reached")
+	}
+	if res := s.call(http.DefaultClient, "GET", "/rc/api/notify", token, "", nil); res.StatusCode != http.StatusUnauthorized {
+		t.Errorf("it may ask who to notify: %d", res.StatusCode)
+	}
+
+	s.post(bob, "/terminals/"+id+"/extend", url.Values{"days": {"30"}})
+	for _, days := range []string{"0", "366", "x"} {
+		s.post(ada, "/terminals/"+id+"/extend", url.Values{"days": {days}})
+	}
+	if _, why := s.ask("/rc/tunnel", token); why != "expired" {
+		t.Fatalf("someone else, or a wrong number of days, extended it: %q", why)
+	}
+
+	s.post(ada, "/terminals/"+id+"/extend", url.Values{"days": {"30"}})
+	s.asksAgain(waiting)
+	tun, why := s.ask("/rc/tunnel", token)
+	if tun == nil {
+		t.Fatalf("still refused once extended: %s", why)
+	}
+	s.until("back online, the same machine", func() bool {
+		m := s.machines(ada)
+		return len(m) == 1 && m["laptop"].ID == id && m["laptop"].Online && !m["laptop"].Expired
+	})
+	if res := s.call(http.DefaultClient, "GET", "/rc/api/notify", token, "", nil); res.StatusCode != http.StatusOK {
+		t.Errorf("extended, and it may not ask who to notify: %d", res.StatusCode)
+	}
+}
+
+func TestRemovedExpiredMachineIsToldItIsFinal(t *testing.T) {
+	s := newSite(t)
+	ada, user := s.person("ada")
+	token, _, err := tunnel.MintToken(machineKey, user.ID, "laptop", 2*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.ask("/rc/tunnel", token)
+	s.until("listed", func() bool { return s.machines(ada)["laptop"].Online })
+	id := s.machines(ada)["laptop"].ID
+	time.Sleep(2100 * time.Millisecond)
+	waiting, _ := s.ask("/rc/waiting", token)
+	s.post(ada, "/terminals/"+id+"/forget", nil)
+	s.asksAgain(waiting)
+	for _, path := range []string{"/rc/tunnel", "/rc/waiting"} {
+		if _, why := s.ask(path, token); why != "invalid" {
+			t.Errorf("%s: told %q, want invalid", path, why)
+		}
+	}
+	if m := s.machines(ada); len(m) != 0 {
+		t.Errorf("listed again: %+v", m)
 	}
 }

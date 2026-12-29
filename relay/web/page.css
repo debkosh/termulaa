@@ -31,6 +31,8 @@ main>.acts{align-items:center}details article{margin-top:14px}
 .ends{flex-basis:100%;margin:8px 0 0;padding:4px 14px;border-left:3px solid var(--accent)}
 .top{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:28px 0 18px}.top h1{margin:0}
 .machine{display:block;padding:18px 20px}.machine>b a{color:inherit;text-decoration:none}.machine>b a:hover{text-decoration:underline}.machine .dim{margin-left:8px}.machine .acts{margin-top:12px}.machine .btn{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.machine>p{margin:6px 0 0}.machine>p.dim{margin-left:0}.ends p{margin:4px 0}
+.extend{display:flex;align-items:center;gap:8px;margin:0!important}.extend select{font:inherit;font-size:15px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:7px 9px}
 .machine.off{display:flex}.machine.off b{color:var(--dim)}.machine.off .dim{margin:0;flex:1}.machine.off .btn{margin-left:auto}
 body.in{max-width:1180px}.in main{max-width:800px;margin:0 auto}.in h1{font-size:28px}h1+h2{margin-top:24px}main>h3{margin:28px 0 12px}.two p{margin:0}
 

@@ -67,13 +67,23 @@ server SHOULD say so, with one of:
 
 ```
 Termulaa-Refused: expired      a token it issued, past its end
-Termulaa-Refused: invalid      a token it does not know
+Termulaa-Refused: invalid      a token it does not know, or one its owner removed
 ```
 
 On `401`/`403` the agent closes its whole pool and tells the user to re-pair.
-With `Termulaa-Refused` it does not ask again. Without it the answer may be a
-proxy's, or an older server's, so it asks again with one request after a
-minute, doubling to every 8 hours. Either way it stays running (exiting would
+
+- **`invalid`** is final: it does not ask again.
+- **`expired`**: it opens one WebSocket, with the same `Authorization`, at
+  `GET <server>/rc/waiting`, and holds it. The server MUST NOT carry anything
+  over it or treat the machine as connected; it pings at least every 30
+  seconds. It closes it normally (code 1000) when the agent should present its
+  token at the tunnel endpoint again: the owner extended the pairing, or
+  removed the machine. If the connection fails or ends otherwise the agent
+  asks again as below.
+- **Neither**: the answer may be a proxy's, or an older server's, so it asks
+  again with one request after a minute, doubling to every 8 hours.
+
+In every case it stays running (exiting would
 have a service manager restart it at once), and connects within seconds of a
 new pairing being saved. Any other failure is retried with the backoff of
 section 8.
@@ -243,6 +253,10 @@ can warn its owner before then:
 ```
 Termulaa-Pairing-Ends: <RFC 3339>
 ```
+
+An owner can extend a token on the server, before its end or after it. The
+token stays the same, so the machine keeps its address, and the header above
+gives the new end.
 
 The agent sends one notification ([notify.md](notify.md)) in the last
 week. Without the header it says nothing.

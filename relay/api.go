@@ -254,14 +254,23 @@ func (a *app) apiMachines(w http.ResponseWriter, r *http.Request) {
 		URL         string `json:"url"`
 		Online      bool   `json:"online"`
 		LastSeen    int64  `json:"last_seen"`
-		PairingEnds int64  `json:"pairing_ends,omitempty"` // when that is soon
+		PairingEnds int64  `json:"pairing_ends,omitempty"` // when that is soon, or past
+		Expired     bool   `json:"expired,omitempty"`
+		Waiting     bool   `json:"waiting,omitempty"` // expired, and connected to be extended
+		Asked       int64  `json:"asked,omitempty"`   // when an expired one last tried
+		From        string `json:"from,omitempty"`    // the address it tried from
 	}
 	machines := []machine{}
 	for _, k := range known {
 		m := machine{ID: k.ID, Label: k.Label, URL: tunnel.TerminalPrefix + k.ID + "/", LastSeen: k.LastSeen.Unix()}
-		var info tunnel.AgentInfo
-		if info, m.Online = connected[k.ID]; m.Online && time.Until(info.PairingEnds) < pairingWarning {
-			m.PairingEnds = info.PairingEnds.Unix()
+		_, m.Online = connected[k.ID]
+		if ends := k.PairingEnds; !ends.IsZero() && time.Until(ends) < pairingWarning {
+			m.PairingEnds = ends.Unix()
+			if m.Expired = !m.Online && time.Now().After(ends); m.Expired {
+				if e := a.tunnels.Expired(tunnel.AgentID(k.ID)); !e.Asked.IsZero() {
+					m.Waiting, m.Asked, m.From = e.Waiting, e.Asked.Unix(), e.From
+				}
+			}
 		}
 		machines = append(machines, m)
 	}
