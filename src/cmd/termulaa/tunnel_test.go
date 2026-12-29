@@ -272,7 +272,7 @@ func TestDialAndServeTunnelAuthError(t *testing.T) {
 		label:  "test",
 		port:   "17380",
 		target: "127.0.0.1:1",
-		status: &poolStatus{total: 1},
+		status: newPoolStatus(1),
 	})
 	var ae *authError
 	if !errors.As(err, &ae) {

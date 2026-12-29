@@ -43,7 +43,7 @@ func TestDialQueryCarriesInstance(t *testing.T) {
 		_ = dialAndServeTunnel(context.Background(), tunnelParams{
 			dialer: rcDialer(false), server: srv.URL, token: "tok", label: "x",
 			port: "17380", target: "127.0.0.1:1", instance: "abc123", takeover: takeover,
-			status: &poolStatus{total: 1},
+			status: newPoolStatus(1),
 		})
 		srv.Close()
 		if gotInstance != "abc123" {
@@ -69,7 +69,7 @@ func TestDialAndServeTunnelConflict(t *testing.T) {
 
 	err := dialAndServeTunnel(context.Background(), tunnelParams{
 		dialer: rcDialer(false), server: srv.URL, token: "tok", label: "x",
-		port: "17380", target: "127.0.0.1:1", instance: "abc", status: &poolStatus{total: 1},
+		port: "17380", target: "127.0.0.1:1", instance: "abc", status: newPoolStatus(1),
 	})
 	var ce *conflictError
 	if !errors.As(err, &ce) {
@@ -150,7 +150,7 @@ func TestRunTunnelStopsOnSuperseded(t *testing.T) {
 		defer close(done)
 		runTunnel(ctx, fail, tunnelParams{
 			dialer: rcDialer(false), server: srv.URL, token: "tok", label: "x",
-			port: "17380", target: "127.0.0.1:1", instance: "abc", status: &poolStatus{total: 1},
+			port: "17380", target: "127.0.0.1:1", instance: "abc", status: newPoolStatus(1),
 		})
 	}()
 
@@ -186,7 +186,7 @@ func TestRunTunnelStopsOnConflict(t *testing.T) {
 		defer close(done)
 		runTunnel(ctx, fail, tunnelParams{
 			dialer: rcDialer(false), server: srv.URL, token: "tok", label: "x",
-			port: "17380", target: "127.0.0.1:1", instance: "abc", status: &poolStatus{total: 1},
+			port: "17380", target: "127.0.0.1:1", instance: "abc", status: newPoolStatus(1),
 		})
 	}()
 

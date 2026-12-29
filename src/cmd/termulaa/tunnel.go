@@ -62,6 +62,15 @@ const (
 	supersededCloseReason = "superseded"
 )
 
+// A refused token rarely starts working again, so a machine that was unpaired
+// or forgotten soon asks only three times a day. Exiting instead would have the
+// service manager start it again, and ask again, within seconds.
+var (
+	firstRefusedWait = time.Minute
+	maxRefusedWait   = 8 * time.Hour
+	rePairedPoll     = 5 * time.Second
+)
+
 // TunnelConfig is the runtime configuration for the rc agent.
 type TunnelConfig struct {
 	Server   string // rendezvous base URL, e.g. https://termulaa.debkosh.com
@@ -134,9 +143,9 @@ func rcDialer(insecure bool) *websocket.Dialer {
 }
 
 // runTunnelAgent is the entry point for `termulaa -rc`. It blocks until the
-// process is signalled or the token is rejected; with SaveOnly it returns as
-// soon as the settings are on disk, so a service can be paired without a
-// foreground run.
+// process is signalled or another agent holds the token; with SaveOnly it
+// returns as soon as the settings are on disk, so a service can be paired
+// without a foreground run.
 func runTunnelAgent(cfg TunnelConfig) error {
 	if cfg.Code != "" && cfg.Token != "" {
 		return errors.New("-rc-code and -rc-token cannot be used together")
@@ -220,8 +229,6 @@ func runTunnelAgent(cfg TunnelConfig) error {
 
 	sigCtx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	ctx, fail := context.WithCancelCause(sigCtx)
-	defer fail(nil)
 
 	if st.Insecure {
 		log.Printf("rc: WARNING: TLS verification disabled (-rc-insecure); dev use only")
@@ -230,7 +237,6 @@ func runTunnelAgent(cfg TunnelConfig) error {
 		cfg.Label, st.Server, cfg.Target, cfg.Tunnels)
 
 	dialer := rcDialer(st.Insecure)
-	status := &poolStatus{total: cfg.Tunnels}
 	// One random instance id per PROCESS, shared by every tunnel in the pool.
 	// It is how the rendezvous tells "this agent reconnecting" from "another
 	// agent with the same token" (rc protocol §8); a fresh process gets a
@@ -238,35 +244,95 @@ func runTunnelAgent(cfg TunnelConfig) error {
 	instance := newInstanceID()
 
 	pairingEnds := make(chan time.Time)
-	go watchPairing(ctx, pairingEnds, time.Hour, cfg.Label, st.Server)
+	go watchPairing(sigCtx, pairingEnds, time.Hour, cfg.Label, st.Server)
 
+	wait := firstRefusedWait
+	for {
+		status := newPoolStatus(cfg.Tunnels)
+		err := runPool(sigCtx, tunnelParams{
+			dialer:   dialer,
+			server:   st.Server,
+			token:    st.Token,
+			label:    cfg.Label,
+			port:     port,
+			target:   cfg.Target,
+			instance: instance,
+			takeover: cfg.Takeover,
+			status:   status,
+			ends:     pairingEnds,
+		})
+		var ae *authError
+		if !errors.As(err, &ae) {
+			if err == nil {
+				log.Println("rc: shutting down")
+			}
+			return err
+		}
+		if status.wasAccepted() {
+			wait = firstRefusedWait
+		}
+		log.Printf("rc: %v; asking again in %s\n     to pair this machine again, open %s%s",
+			ae, wait, strings.TrimRight(st.Server, "/"), pairPath)
+		if paired, ok := waitRefused(sigCtx, wait); ok {
+			log.Printf("rc: paired again with %s", paired.Server)
+			st.Server, st.Token = paired.Server, paired.Token
+			wait = firstRefusedWait
+			continue
+		}
+		wait = min(wait*2, maxRefusedWait)
+	}
+}
+
+// waitRefused waits before a refused token is tried again, or until a new
+// pairing is saved, which it returns.
+func waitRefused(ctx context.Context, wait time.Duration) (rcState, bool) {
+	refused := loadRCState()
+	over := time.NewTimer(wait)
+	defer over.Stop()
+	poll := time.NewTicker(rePairedPoll)
+	defer poll.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return rcState{}, false
+		case <-over.C:
+			return rcState{}, false
+		case <-poll.C:
+			st := loadRCState()
+			if st.Token != "" && (st.Token != refused.Token || st.Server != refused.Server) {
+				return st, true
+			}
+		}
+	}
+}
+
+// runPool runs the pool until ctx ends (nil) or a tunnel meets a terminal
+// condition. The first tunnel goes alone and the rest follow once it is
+// accepted, so a refused machine costs the rendezvous one request.
+func runPool(parent context.Context, p tunnelParams) error {
+	ctx, fail := context.WithCancelCause(parent)
+	defer fail(nil)
 	var wg sync.WaitGroup
-	for i := 0; i < cfg.Tunnels; i++ {
+	for i := 0; i < p.status.total; i++ {
+		p.index = i
 		wg.Add(1)
-		go func(idx int) {
+		go func(p tunnelParams) {
 			defer wg.Done()
-			runTunnel(ctx, fail, tunnelParams{
-				dialer:   dialer,
-				server:   st.Server,
-				token:    st.Token,
-				label:    cfg.Label,
-				port:     port,
-				target:   cfg.Target,
-				index:    idx,
-				instance: instance,
-				takeover: cfg.Takeover,
-				status:   status,
-				ends:     pairingEnds,
-			})
-		}(i)
+			if p.index > 0 {
+				select {
+				case <-p.status.accepted:
+				case <-ctx.Done():
+					return
+				}
+			}
+			runTunnel(ctx, fail, p)
+		}(p)
 	}
 	wg.Wait()
-
-	if cause := context.Cause(ctx); cause != nil && !errors.Is(cause, context.Canceled) {
-		return cause
+	if parent.Err() != nil {
+		return nil
 	}
-	log.Println("rc: shutting down")
-	return nil
+	return context.Cause(ctx)
 }
 
 type tunnelParams struct {
@@ -296,9 +362,24 @@ func newInstanceID() string {
 
 // poolStatus tracks live tunnels so logs always show pool health at a glance.
 type poolStatus struct {
-	mu    sync.Mutex
-	live  int
-	total int
+	mu       sync.Mutex
+	live     int
+	total    int
+	once     sync.Once
+	accepted chan struct{} // closed when the first tunnel is accepted
+}
+
+func newPoolStatus(total int) *poolStatus {
+	return &poolStatus{total: total, accepted: make(chan struct{})}
+}
+
+func (p *poolStatus) wasAccepted() bool {
+	select {
+	case <-p.accepted:
+		return true
+	default:
+		return false
+	}
 }
 
 func (p *poolStatus) up(idx int) {
@@ -306,6 +387,7 @@ func (p *poolStatus) up(idx int) {
 	p.live++
 	live := p.live
 	p.mu.Unlock()
+	p.once.Do(func() { close(p.accepted) })
 	log.Printf("rc: tunnel %d connected (%d/%d tunnels up)", idx, live, p.total)
 }
 
@@ -317,7 +399,7 @@ func (p *poolStatus) down(idx int, err error) {
 	log.Printf("rc: tunnel %d lost: %v (%d/%d tunnels up)", idx, err, live, p.total)
 }
 
-// authError marks a terminal authentication failure (do not retry).
+// authError marks a refused token: the pool stops, and tries again much later.
 type authError struct{ status string }
 
 func (e *authError) Error() string { return "rendezvous rejected the token: " + e.status }
@@ -354,8 +436,8 @@ func formatAge(d time.Duration) string {
 }
 
 // runTunnel keeps one pooled tunnel alive, reconnecting with jittered
-// exponential backoff. Terminal conditions — auth failure, a conflict with
-// another live agent, being superseded by one — fail the whole agent via
+// exponential backoff. Terminal conditions — a refused token, a conflict with
+// another live agent, being superseded by one — fail the whole pool via
 // fail(): every tunnel stops, nothing keeps retrying in the background.
 func runTunnel(ctx context.Context, fail context.CancelCauseFunc, p tunnelParams) {
 	backoff := initialBackoff
@@ -367,8 +449,7 @@ func runTunnel(ctx context.Context, fail context.CancelCauseFunc, p tunnelParams
 		}
 		var ae *authError
 		if errors.As(err, &ae) {
-			fail(fmt.Errorf("%v\n     the token may be expired — mint a fresh one at %s%s",
-				ae, strings.TrimRight(p.server, "/"), pairPath))
+			fail(ae)
 			return
 		}
 		var ce *conflictError

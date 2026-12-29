@@ -72,7 +72,7 @@ func TestPairingEndReachesTheWatcher(t *testing.T) {
 	dialed := make(chan error, 1)
 	go func() {
 		dialed <- dialAndServeTunnel(ctx, tunnelParams{dialer: rcDialer(false), server: srv.URL, token: "opaque", label: "laptop",
-			port: "1", target: "127.0.0.1:1", status: &poolStatus{total: 1}, ends: ends})
+			port: "1", target: "127.0.0.1:1", status: newPoolStatus(1), ends: ends})
 	}()
 	time.Sleep(time.Until(end.Add(-pairingWarning)) + 500*time.Millisecond)
 	cancel()

@@ -62,9 +62,13 @@ Authorization: Bearer <token>
 ```
 
 The server MUST validate the token before completing the upgrade and
-MUST respond `401` or `403` on failure. The agent treats `401`/`403` as
-terminal (it stops and tells the user to re-pair); any other failure is
-retried with backoff.
+MUST respond `401` or `403` on failure. On `401`/`403` the agent closes its
+whole pool, tells the user to re-pair, and asks again with one request after
+a minute, doubling to every 8 hours, so a machine that was unpaired or
+forgotten costs the server three requests a day. It stays running meanwhile
+(exiting would have a service manager restart it at once), and connects
+within seconds of a new pairing being saved. Any other failure is retried
+with the backoff of section 8.
 
 Query parameters sent by the agent:
 
@@ -406,9 +410,9 @@ and an instance-bearing agent may take over a live legacy pool with
 and will retry into `409` backoff until upgraded or stopped).
 
 **Revocation of a token that is already connected.** Only a handshake
-`401`/`403` stops the agent. A server that revokes a live token closes
+`401`/`403` stops the pool (section 2). A server that revokes a live token closes
 the tunnels; the agent cannot distinguish that from a network drop, so
-it retries — and is then refused at the next handshake, which stops it.
+it retries — and is then refused at the next handshake.
 Revocation therefore converges within one backoff interval (at most 30s)
 rather than instantly. Servers MUST close revoked tunnels rather than
 leaving them open, and MUST re-check the token on every reconnect
