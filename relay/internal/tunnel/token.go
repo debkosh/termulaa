@@ -33,9 +33,12 @@ const (
 	MaxTokenTTL = 36500 * 24 * time.Hour // 100 years
 )
 
-// ErrInvalidToken covers every verification failure: malformed structure, bad
-// signature, or expiry. Callers get one indistinct error on purpose.
-var ErrInvalidToken = errors.New("tunnel: invalid token")
+// ErrInvalidToken covers a malformed structure and a bad signature, indistinct
+// on purpose. ErrExpiredToken is only ever said of a token this server signed.
+var (
+	ErrInvalidToken = errors.New("tunnel: invalid token")
+	ErrExpiredToken = errors.New("tunnel: expired token")
+)
 
 // Claims is the signed token payload. Compact JSON keys keep the pasted token
 // short.
@@ -83,7 +86,7 @@ func MintToken(key []byte, userID, label string, ttl time.Duration) (string, tim
 }
 
 // ParseToken verifies a token's signature (constant-time) and expiry, and
-// returns its claims.
+// returns its claims, which come with ErrExpiredToken too.
 func ParseToken(key []byte, token string) (Claims, error) {
 	version, rest, ok := strings.Cut(token, ".")
 	if !ok || version != tokenVersion {
@@ -114,7 +117,7 @@ func ParseToken(key []byte, token string) (Claims, error) {
 		return Claims{}, ErrInvalidToken
 	}
 	if !time.Now().Before(claims.Expiry()) {
-		return Claims{}, ErrInvalidToken
+		return claims, ErrExpiredToken
 	}
 	return claims, nil
 }

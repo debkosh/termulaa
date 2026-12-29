@@ -78,13 +78,18 @@ func TestParseTokenRejections(t *testing.T) {
 		{"truncated signature", key, parts[0] + "." + parts[1] + "." + parts[2][:10]},
 		{"wrong key", otherKey, valid},
 		{"expired", key, expired},
+		{"expired, signed by another key", otherKey, expired},
 		{"missing user id", key, noUser},
 		{"invalid base64 payload", key, parts[0] + ".!!!." + parts[2]},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, err := ParseToken(tc.key, tc.token); err == nil {
-				t.Errorf("ParseToken accepted %s token", tc.name)
+			want := ErrInvalidToken
+			if tc.name == "expired" {
+				want = ErrExpiredToken
+			}
+			if _, err := ParseToken(tc.key, tc.token); err != want {
+				t.Errorf("ParseToken of %s token = %v, want %v", tc.name, err, want)
 			}
 		})
 	}

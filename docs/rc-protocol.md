@@ -62,13 +62,21 @@ Authorization: Bearer <token>
 ```
 
 The server MUST validate the token before completing the upgrade and
-MUST respond `401` or `403` on failure. On `401`/`403` the agent closes its
-whole pool, tells the user to re-pair, and asks again with one request after
-a minute, doubling to every 8 hours, so a machine that was unpaired or
-forgotten costs the server three requests a day. It stays running meanwhile
-(exiting would have a service manager restart it at once), and connects
-within seconds of a new pairing being saved. Any other failure is retried
-with the backoff of section 8.
+MUST respond `401` or `403` on failure. When the token itself is at fault the
+server SHOULD say so, with one of:
+
+```
+Termulaa-Refused: expired      a token it issued, past its end
+Termulaa-Refused: invalid      a token it does not know
+```
+
+On `401`/`403` the agent closes its whole pool and tells the user to re-pair.
+With `Termulaa-Refused` it does not ask again. Without it the answer may be a
+proxy's, or an older server's, so it asks again with one request after a
+minute, doubling to every 8 hours. Either way it stays running (exiting would
+have a service manager restart it at once), and connects within seconds of a
+new pairing being saved. Any other failure is retried with the backoff of
+section 8.
 
 Query parameters sent by the agent:
 

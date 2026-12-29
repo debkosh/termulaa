@@ -100,7 +100,10 @@ func (h *Handler) MachineUser(r *http.Request) (userID string, ok bool) {
 		return "", false
 	}
 	claims, err := ParseToken(h.key, token)
-	return claims.UserID, err == nil
+	if err != nil {
+		return "", false
+	}
+	return claims.UserID, true
 }
 
 // Machines are the user's connected machines.
@@ -127,6 +130,10 @@ const (
 // §7), so it can warn its owner: to the agent the token is opaque.
 const pairingEndsHeader = "Termulaa-Pairing-Ends"
 
+// refusedHeader says that a 401 is final, "expired" or "invalid", so the agent
+// stops asking (rc protocol §2).
+const refusedHeader = "Termulaa-Refused"
+
 // seenInterval bounds how wrong "offline since" is when the relay itself stops.
 const seenInterval = 5 * time.Minute
 
@@ -152,8 +159,16 @@ func (h *Handler) serveTunnel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	claims, err := ParseToken(h.key, token)
+	if errors.Is(err, ErrExpiredToken) {
+		log.Printf("rc: refused agent %s (%q) of user %s: its pairing expired %s",
+			shortID(TokenAgentID(token)), claims.Label, claims.UserID, claims.Expiry().UTC().Format(time.RFC3339))
+		w.Header().Set(refusedHeader, "expired")
+		http.Error(w, "expired token", http.StatusUnauthorized)
+		return
+	}
 	if err != nil {
-		log.Printf("rc: rejected tunnel connection: invalid token")
+		log.Printf("rc: refused agent %s: invalid token", shortID(TokenAgentID(token)))
+		w.Header().Set(refusedHeader, "invalid")
 		http.Error(w, "invalid token", http.StatusUnauthorized)
 		return
 	}

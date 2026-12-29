@@ -56,15 +56,19 @@ const (
 	redeemTimeout     = 30 * time.Second
 	spliceCopyBufSize = 32 * 1024
 
+	// refusedHeader on a 401 says why, and that asking again is no use (§2).
+	refusedHeader = "Termulaa-Refused"
+
 	// supersededCloseReason is the machine-readable reason in the rendezvous's
 	// close frame (code 1008) when another agent took over this token — a
 	// terminal signal, per the rc protocol (§8).
 	supersededCloseReason = "superseded"
 )
 
-// A refused token rarely starts working again, so a machine that was unpaired
-// or forgotten soon asks only three times a day. Exiting instead would have the
-// service manager start it again, and ask again, within seconds.
+// A rendezvous that says a token is expired or invalid is not asked again. A
+// 401 or 403 without that word may come from a proxy on the way, so it is asked
+// again, soon only three times a day. Exiting instead would have the service
+// manager start the agent again, and ask again, within seconds.
 var (
 	firstRefusedWait = time.Minute
 	maxRefusedWait   = 8 * time.Hour
@@ -271,8 +275,13 @@ func runTunnelAgent(cfg TunnelConfig) error {
 		if status.wasAccepted() {
 			wait = firstRefusedWait
 		}
-		log.Printf("rc: %v; asking again in %s\n     to pair this machine again, open %s%s",
-			ae, wait, strings.TrimRight(st.Server, "/"), pairPath)
+		next := "asking again in " + wait.String()
+		if ae.reason != "" {
+			wait = 0
+			next = "not asking again"
+		}
+		log.Printf("rc: %v; %s\n     to pair this machine again, open %s%s",
+			ae, next, strings.TrimRight(st.Server, "/"), pairPath)
 		if paired, ok := waitRefused(sigCtx, wait); ok {
 			log.Printf("rc: paired again with %s", paired.Server)
 			st.Server, st.Token = paired.Server, paired.Token
@@ -284,18 +293,20 @@ func runTunnelAgent(cfg TunnelConfig) error {
 }
 
 // waitRefused waits before a refused token is tried again, or until a new
-// pairing is saved, which it returns.
+// pairing is saved, which it returns. With no wait, only a new pairing ends it.
 func waitRefused(ctx context.Context, wait time.Duration) (rcState, bool) {
 	refused := loadRCState()
-	over := time.NewTimer(wait)
-	defer over.Stop()
+	var over <-chan time.Time
+	if wait > 0 {
+		over = time.After(wait)
+	}
 	poll := time.NewTicker(rePairedPoll)
 	defer poll.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return rcState{}, false
-		case <-over.C:
+		case <-over:
 			return rcState{}, false
 		case <-poll.C:
 			st := loadRCState()
@@ -399,10 +410,16 @@ func (p *poolStatus) down(idx int, err error) {
 	log.Printf("rc: tunnel %d lost: %v (%d/%d tunnels up)", idx, err, live, p.total)
 }
 
-// authError marks a refused token: the pool stops, and tries again much later.
-type authError struct{ status string }
+// authError marks a refused token: the pool stops. reason is the rendezvous's
+// final word, "expired" or "invalid", and empty when it gave none.
+type authError struct{ status, reason string }
 
-func (e *authError) Error() string { return "rendezvous rejected the token: " + e.status }
+func (e *authError) Error() string {
+	if e.reason != "" {
+		return "the rendezvous says this machine's pairing is " + e.reason
+	}
+	return "rendezvous rejected the token: " + e.status
+}
 
 // conflictError marks a terminal handshake refusal: another agent is already
 // connected with this token (do not retry, do not disturb it).
@@ -509,7 +526,7 @@ func dialAndServeTunnel(ctx context.Context, p tunnelParams) error {
 	ws, resp, err := p.dialer.DialContext(ctx, u, header)
 	if err != nil {
 		if resp != nil && (resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden) {
-			return &authError{status: resp.Status}
+			return &authError{status: resp.Status, reason: resp.Header.Get(refusedHeader)}
 		}
 		if resp != nil && resp.StatusCode == http.StatusConflict {
 			return parseConflict(resp)

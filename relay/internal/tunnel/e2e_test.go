@@ -415,19 +415,23 @@ func TestTunnelHandshakeAuth(t *testing.T) {
 	r := newRig(t)
 	wsBase := "ws" + strings.TrimPrefix(r.server.URL, "http")
 
+	expired := craftToken(r.key, Claims{UserID: "user-1", Label: "laptop", ExpiresAt: time.Now().Add(-time.Hour).Unix()})
 	cases := []struct {
-		name   string
-		url    string
-		header http.Header
-		want   int
+		name    string
+		url     string
+		header  http.Header
+		want    int
+		refused string
 	}{
-		{"no token", wsBase + "/rc/tunnel?port=1234", nil, http.StatusUnauthorized},
+		{"no token", wsBase + "/rc/tunnel?port=1234", nil, http.StatusUnauthorized, ""},
 		{"garbage token", wsBase + "/rc/tunnel?port=1234",
-			http.Header{"Authorization": {"Bearer garbage"}}, http.StatusUnauthorized},
+			http.Header{"Authorization": {"Bearer garbage"}}, http.StatusUnauthorized, "invalid"},
+		{"expired token", wsBase + "/rc/tunnel?port=1234",
+			http.Header{"Authorization": {"Bearer " + expired}}, http.StatusUnauthorized, "expired"},
 		{"missing port", wsBase + "/rc/tunnel",
-			http.Header{"Authorization": {"Bearer " + r.mintToken()}}, http.StatusBadRequest},
+			http.Header{"Authorization": {"Bearer " + r.mintToken()}}, http.StatusBadRequest, ""},
 		{"bad port", wsBase + "/rc/tunnel?port=70000",
-			http.Header{"Authorization": {"Bearer " + r.mintToken()}}, http.StatusBadRequest},
+			http.Header{"Authorization": {"Bearer " + r.mintToken()}}, http.StatusBadRequest, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -436,7 +440,10 @@ func TestTunnelHandshakeAuth(t *testing.T) {
 				t.Fatal("handshake unexpectedly succeeded")
 			}
 			if resp == nil || resp.StatusCode != tc.want {
-				t.Errorf("status = %v, want %d", resp, tc.want)
+				t.Fatalf("status = %v, want %d", resp, tc.want)
+			}
+			if got := resp.Header.Get("Termulaa-Refused"); got != tc.refused {
+				t.Errorf("Termulaa-Refused = %q, want %q", got, tc.refused)
 			}
 		})
 	}
