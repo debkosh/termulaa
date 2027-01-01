@@ -1,0 +1,2 @@
+- See and control your Mac's screen: a connected Mac with Screen Sharing on now has a Screen button. No other app or tunnel is needed.
+- The app can remember the Mac's password behind your fingerprint.
