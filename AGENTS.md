@@ -60,7 +60,7 @@ Full threat model in [SECURITY.md](SECURITY.md). Short version:
 ## Design philosophy
 
 **"Simple is Hard, Easy is Easy"** — small surface, minimal deps, no
-frameworks. Six Go deps: `creack/pty`, `gorilla/websocket`,
+frameworks. Seven Go deps: `creack/pty`, `gorilla/websocket`,
 `xtaci/smux` (justified third: multiplexes all `-rc` viewer connections
 over a small pool of outbound tunnels; hand-rolled stream framing would
 be riskier) and `debkosh/amarit` (self-update from the release
@@ -69,7 +69,8 @@ configuration, stamped in by `build/build.sh`) and `filippo.io/age`
 (encrypts `termulaa notify` messages to the phone app's key; see
 `docs/notify.md`) and `ulikunitz/xz` (Termux's packages are xz-compressed
 and Android has no xz for `termulaa pkg` to call; see
-`docs/phone-agent.md`). Frontend is vendored — no npm, no bundler, no build step.
+`docs/phone-agent.md`) and `gen2brain/rfb` (the VNC client that signs in to
+a Mac's own Screen Sharing; see `docs/screen.md`). Frontend is vendored — no npm, no bundler, no build step.
 The terminal emulator in `src/internal/vterm` is written in-repo for the
 same reason: it adds no dependency, and its fidelity is checked against
 the shipped xterm.js bundle rather than assumed.
@@ -228,6 +229,7 @@ xterm.js the reconnected screen is wrong.
 | `src/cmd/termulaa/notify.go` | `termulaa notify`, to the phones the server names or `notify.env`'s; `notifyhook.go` the Claude Code hooks and `notify install` (docs/notify.md) |
 | `src/cmd/termulaa/agents.go` | The list of agents, a file each in `~/.termulaa/agents/`; `ask.go` a question that waits for its answer, `mcp.go` the same as an MCP server, `agentsapi.go` `/api/agents` (docs/agents.md) |
 | `src/cmd/termulaa/browser.go` | The browser agents share and the person watches: a Chrome per profile (`browserprofile.go`), the person's page (`browserview.go`, `ui/browser.js`), `termulaa browser` (`browsercmd.go`) (docs/browser.md) |
+| `src/cmd/termulaa/screen.go` | A Mac's screen: VNC to its own Screen Sharing, JPEG tiles to the page (`ui/screen.js`); the app's side is `MacScreen.kt` (docs/screen.md) |
 | `relay/` | The server machines and phones meet at: its own Go module, so its database stays out of the binary people install. `internal/tunnel` the rendezvous, `internal/notify` the channels, `internal/store` the database, `web.go` and `web/` the website, `api.go` what the app and `termulaa pair` call (docs/hosting.md) |
 | `relay/from-memd/` | The move from memd, which served all this first: `move.py`, `nginx.conf` for the old address, `check.sh` proving nothing pairs again |
 | `src/internal/termclient/` | Client protocol logic (pair, sign-in, tab + session sockets, exec and shell loops with reconnect); no local-terminal code, reusable by other front ends |
@@ -244,7 +246,7 @@ xterm.js the reconnected screen is wrong.
 
 ## Don't do
 
-- Don't introduce new deps lightly. Six is the current total
+- Don't introduce new deps lightly. Seven is the current total
   (each justified — see Design philosophy).
   Adding another needs a real justification.
 - Don't add frameworks to the frontend. Plain HTML + Alpine + Twind is

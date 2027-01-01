@@ -16,6 +16,7 @@ require filippo.io/age v1.3.2
 
 require (
 	github.com/debkosh/amarit v0.18.3
+	github.com/gen2brain/rfb v0.1.0
 	github.com/ulikunitz/xz v0.5.18
 )
 

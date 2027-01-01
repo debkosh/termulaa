@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, interactive-widget=resizes-content">
+  <base href="/">
+  <title>Screen · termulaa</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="screen.css">
+</head>
+<body>
+  <main id="screen">
+    <header id="top">
+      <div><b id="name">Mac</b><small id="state" role="status">Not connected</small></div>
+      <button type="button" class="close">Close</button>
+    </header>
+    <div id="view" tabindex="0" aria-label="The Mac's screen">
+      <canvas id="picture" hidden></canvas>
+      <img id="pointer" alt="" hidden>
+      <div id="card" hidden><b></b><p></p><button type="button" id="again" class="main"></button></div>
+      <div id="note" role="status" hidden></div>
+    </div>
+    <form id="sign" hidden>
+      <b></b><p></p>
+      <label>Name<input id="user" name="username" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" required></label>
+      <label>Password<input id="pass" name="password" type="password" autocomplete="current-password" required></label>
+      <label id="keep" hidden><input type="checkbox" checked>Remember it behind my fingerprint</label>
+      <div><button type="button" class="close">Cancel</button><button class="main">Open screen</button></div>
+    </form>
+    <div id="keys" hidden>
+      <div>
+        <button type="button" data-key="Escape">Esc</button>
+        <button type="button" data-key="Tab">Tab</button>
+        <button type="button" data-mod="4">Cmd</button>
+        <button type="button" data-mod="1">Opt</button>
+        <button type="button" data-mod="2">Ctrl</button>
+        <button type="button" data-mod="8">Shift</button>
+        <button type="button" data-key="ArrowLeft" aria-label="Left">←</button>
+        <button type="button" data-key="ArrowUp" aria-label="Up">↑</button>
+        <button type="button" data-key="ArrowDown" aria-label="Down">↓</button>
+        <button type="button" data-key="ArrowRight" aria-label="Right">→</button>
+        <button type="button" data-key="Delete" aria-label="Delete forward">Del</button>
+      </div>
+      <button type="button" data-do="paste">Paste</button>
+      <button type="button" id="hide" aria-label="Hide keyboard">Hide</button>
+    </div>
+    <footer id="bar" hidden>
+      <button type="button" id="type">Keyboard</button>
+      <button type="button" id="fit" hidden>Fit</button>
+      <button type="button" id="more" aria-label="Menu" aria-expanded="false">•••</button>
+    </footer>
+    <div id="menu" hidden>
+      <button type="button" data-do="trackpad" role="switch" aria-checked="false">Trackpad<i>Off</i></button>
+      <button type="button" data-do="actual">Actual size</button>
+      <button type="button" data-do="paste">Paste from phone</button>
+      <button type="button" data-do="copy">Copy to phone</button>
+      <button type="button" data-do="lock">Lock this Mac</button>
+      <button type="button" class="close">Close</button>
+    </div>
+    <input id="typed" class="typed" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" tabindex="-1" aria-label="What you type goes to the Mac">
+    <input id="secret" class="typed" type="password" autocapitalize="off" autocorrect="off" autocomplete="one-time-code" spellcheck="false" tabindex="-1" aria-label="What you type goes to the Mac">
+  </main>
+  <script src="screen.js"></script>
+</body>
+</html>

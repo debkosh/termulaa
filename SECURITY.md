@@ -108,6 +108,18 @@ sign-ins, so who can use it can act as them on those sites.
 - The profiles' folders are 0700, and their cookies are encrypted with a key built
   into Chrome, not the keychain's. The account and the disk's encryption guard them.
 
+## The Mac's screen
+
+`docs/screen.md`. Reached as the terminals are, and it needs an account on the Mac
+as well, which the Mac itself checks through its own Screen Sharing.
+
+- The password to sign in is sealed for termulaa on the Mac, so the rendezvous passes
+  on what it cannot read. It also serves the page, so this does not protect from a
+  rendezvous that was taken over.
+- Pictures, keys and the clipboard are readable in the rendezvous, as terminals are,
+  a password typed on the lock screen included.
+- None of it is written to a disk or a log.
+
 ## Reporting a vulnerability
 
 This is a personal project and has no paid security team. Best-effort

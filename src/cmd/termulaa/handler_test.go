@@ -66,6 +66,7 @@ func TestUIPagesRenderBase(t *testing.T) {
 		{"index", "/"},
 		{"tab", "/tab/abc123"},
 		{"settings", "/settings"},
+		{"screen", "/screen"},
 	}
 	cases := []struct {
 		name     string
@@ -108,7 +109,7 @@ func TestUIPagesRenderBase(t *testing.T) {
 // against <base>, or routes would break when hosted under a path prefix.
 func TestUIPagesUseRelativeURLs(t *testing.T) {
 	mux := newTestMux(t)
-	for _, path := range []string{"/", "/tab/abc123", "/settings"} {
+	for _, path := range []string{"/", "/tab/abc123", "/settings", "/screen"} {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, req)
