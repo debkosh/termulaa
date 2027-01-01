@@ -488,4 +488,13 @@ class MemdClientTest {
         assertFalse(client.hasBrowser("/rc/t/aa/"))
         assertFalse(client.hasBrowser("/rc/t/aa/"))
     }
+
+    @Test
+    fun `a machine has a screen only when it says so`() = runTest {
+        server.enqueue(jsonResponse("""{"available":true,"name":"studio","user":"me"}"""))
+        server.enqueue(MockResponse().setResponseCode(404))
+        assertTrue(client.hasScreen("/rc/t/aa/"))
+        assertEquals("/rc/t/aa/api/screen", server.takeRequest().path)
+        assertFalse(client.hasScreen("/rc/t/aa/"))
+    }
 }

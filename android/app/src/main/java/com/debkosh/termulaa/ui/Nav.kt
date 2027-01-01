@@ -63,10 +63,14 @@ object Routes {
     /** The browser a machine's agents share. */
     fun browser(machineId: String) = page(machineId, BROWSER)
 
+    /** A Mac's screen. */
+    fun screen(machineId: String) = page(machineId, SCREEN)
+
     /** [page] is under the machine's own address. */
     private fun page(machineId: String, page: String) = "terminal/$machineId?page=${Uri.encode(page)}"
 
     const val BROWSER = "browser"
+    const val SCREEN = "screen"
 }
 
 @Composable
@@ -182,6 +186,7 @@ fun TermulaaNav(
                             }
                         },
                         onBrowser = { nav.navigate(Routes.browser(it.id)) },
+                        onScreen = { nav.navigate(Routes.screen(it.id)) },
                         onMarkSeen = vm::markSeen,
                         onSetMuted = vm::setMuted,
                         onForget = vm::forget,
@@ -216,6 +221,7 @@ fun TermulaaNav(
             arguments = listOf(navArgument("page") { defaultValue = "" }),
         ) { entry ->
             val machineId = entry.arguments?.getString("machineId").orEmpty()
+            val page = entry.arguments?.getString("page").orEmpty()
             val vm: TerminalViewModel =
                 viewModel(initializer = { TerminalViewModel(graph) })
             val state by vm.state.collectAsState()
@@ -225,7 +231,7 @@ fun TermulaaNav(
             BackHandler(onBack = back)
 
             LaunchedEffect(machineId) {
-                vm.load(machineId, entry.arguments?.getString("page").orEmpty())
+                vm.load(machineId, page)
             }
             // Leaving the terminal also bumps the seen watermark.
             DisposableEffect(machineId) {
@@ -238,6 +244,7 @@ fun TermulaaNav(
                     label = s.label,
                     terminalUrl = s.url,
                     onBack = back,
+                    machineId = machineId.takeIf { page == Routes.SCREEN },
                     onAuthFailed = { vm.reloginForWebView() },
                 )
                 is TerminalState.Gone -> CenteredMessage {
@@ -349,6 +356,7 @@ private fun signOut(graph: AppGraph, nav: NavHostController, context: android.co
         // Best-effort DELETE /api/app/tokens/self (keeps the dashboard's
         // "paired phones" list honest), then the unconditional local wipe.
         graph.client.signOut()
+        FingerprintAccounts.forgetAll(context)
         if (graph.pushStore.onOwnServer) {
             graph.pushStore.leaveServer()
             PushService.stop(context)

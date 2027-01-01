@@ -2,6 +2,7 @@ package com.debkosh.termulaa.ui
 
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.content.res.Configuration
 import androidx.core.net.toUri
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -41,10 +42,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.toColorInt
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import com.debkosh.termulaa.core.Urls
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -67,11 +71,13 @@ fun TerminalScreen(
     label: String,
     terminalUrl: String,
     onBack: () -> Unit,
+    /** Set on the page that shows a Mac's screen, which fills the phone on its side. */
+    machineId: String? = null,
     /** Suspend: re-login and re-sync cookie; true when a retry makes sense. */
     onAuthFailed: suspend () -> Boolean,
 ) {
     val context = LocalContext.current
-    var keepScreenOn by remember { mutableStateOf(false) }
+    var keepScreenOn by remember { mutableStateOf(machineId != null) }
     var webView by remember { mutableStateOf<WebView?>(null) }
     // Bumping this recreates the AndroidView factory (render process death).
     var webViewGeneration by remember { mutableIntStateOf(0) }
@@ -79,6 +85,11 @@ fun TerminalScreen(
 
     val activity = context as? android.app.Activity
     val authScope = rememberCoroutineScope()
+    val screen = remember(machineId) {
+        if (machineId == null || activity == null) null
+        else ScreenBridge(activity, machineId, label, FingerprintAccounts(activity), onBack)
+    }
+    val onItsSide = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
     DisposableEffect(keepScreenOn) {
         val window = activity?.window
@@ -113,7 +124,7 @@ fun TerminalScreen(
     }
 
     Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
-        TopAppBar(
+        if (machineId == null || !onItsSide) TopAppBar(
             colors = TopAppBarDefaults.topAppBarColors(
                 containerColor = Palette.Bg,
                 titleContentColor = Palette.Text,
@@ -131,6 +142,8 @@ fun TerminalScreen(
                 }
             },
             actions = {
+                // A Mac's screen stays on by itself, and either of the others would mean signing in again.
+                if (machineId != null) return@TopAppBar
                 IconButton(onClick = { keepScreenOn = !keepScreenOn }) {
                     Icon(
                         if (keepScreenOn) Icons.Default.Brightness7 else Icons.Default.BrightnessLow,
@@ -173,6 +186,7 @@ fun TerminalScreen(
                         },
                         onAuthFailed = onAuthFailed,
                         authScope = authScope,
+                        screen = screen,
                         openExternal = { url ->
                             try {
                                 context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
@@ -203,6 +217,7 @@ private fun createTerminalWebView(
     onRenderGone: () -> Unit,
     onAuthFailed: suspend () -> Boolean,
     authScope: CoroutineScope,
+    screen: ScreenBridge?,
     openExternal: (String) -> Unit,
 ): WebView {
     val baseUrl = terminalUrl.toHttpUrlOrNull()
@@ -286,6 +301,13 @@ private fun createTerminalWebView(
             }
             onRenderGone()
             return true // handled — do NOT crash the app
+        }
+    }
+
+    if (screen != null && baseUrl != null && WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+        val origin = terminalUrl.toUri().run { "$scheme://$encodedAuthority" }
+        WebViewCompat.addWebMessageListener(wv, "termulaaApp", setOf(origin)) { _, message, _, isMainFrame, reply ->
+            if (isMainFrame) message.data?.let { screen.hear(it, reply::postMessage) }
         }
     }
 

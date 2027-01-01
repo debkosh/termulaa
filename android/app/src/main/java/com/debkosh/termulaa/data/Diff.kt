@@ -161,6 +161,8 @@ data class MachineRow(
     val notifyEnabled: Boolean,
     /** It has a browser that its agents share (docs/browser.md). */
     val browser: Boolean = false,
+    /** It is a Mac with Screen Sharing on (docs/screen.md). */
+    val screen: Boolean = false,
 )
 
 /**

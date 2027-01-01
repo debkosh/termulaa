@@ -49,8 +49,8 @@ class TerminalViewModel(private val graph: AppGraph) : ViewModel() {
                         } else {
                             // Cookie must be in the WebView jar before loadUrl.
                             graph.syncCookieToWebView()
-                            // The browser shows none of the terminals' output.
-                            if (page != Routes.BROWSER) seen = machineId
+                            // These show none of the terminals' output.
+                            if (page != Routes.BROWSER && page != Routes.SCREEN) seen = machineId
                             leave()
                             _state.value = TerminalState.Ready(machine.label, Urls.join(base, url + page))
                         }

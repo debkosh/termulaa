@@ -22,6 +22,9 @@ a home screen with Agents, Terminals and Settings.)*
   on its notification, or the button on its page, opens that computer's browser
   in the app; a machine that has one also lists it in Terminals.
   [docs/browser.md](../docs/browser.md).
+- **A Mac's screen** — *Screen* on a connected Mac that has Screen Sharing on shows
+  it and controls it; the Mac's password is kept behind the fingerprint.
+  [docs/screen.md](../docs/screen.md).
 - **Watching terminals** — a periodic background check (15/30/60 min, WorkManager)
   and an optional 45-second live-watch foreground service. One notification
   per machine for new session output; separate channel for offline alerts.

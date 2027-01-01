@@ -53,9 +53,9 @@ data class SessionInfo(
 @Serializable
 data class HooksInfo(val claude: Boolean = false, val installed: Boolean = false)
 
-/** GET <machine.url>api/browser. */
+/** GET <machine.url>api/browser, and api/screen. */
 @Serializable
-data class BrowserInfo(val available: Boolean = false)
+data class Available(val available: Boolean = false)
 
 /** One currently-connected machine from GET /rc/api/agents. */
 @Serializable

@@ -5,7 +5,7 @@ import com.debkosh.termulaa.data.Agent
 import com.debkosh.termulaa.data.AgentsResponse
 import com.debkosh.termulaa.data.Machine
 import com.debkosh.termulaa.data.MachinesResponse
-import com.debkosh.termulaa.data.BrowserInfo
+import com.debkosh.termulaa.data.Available
 import com.debkosh.termulaa.data.HooksInfo
 import com.debkosh.termulaa.data.LoginRequest
 import com.debkosh.termulaa.data.RedeemRequest
@@ -334,7 +334,11 @@ class MemdClient(
 
     /** Whether a machine has a browser its agents share; one from before it has none. */
     suspend fun hasBrowser(machineUrl: String): Boolean =
-        getJson(under(machineUrl, "api/browser"), serializer<BrowserInfo>()).valueOrNull()?.available == true
+        getJson(under(machineUrl, "api/browser"), serializer<Available>()).valueOrNull()?.available == true
+
+    /** Whether a machine is a Mac whose screen can be opened. */
+    suspend fun hasScreen(machineUrl: String): Boolean =
+        getJson(under(machineUrl, "api/screen"), serializer<Available>()).valueOrNull()?.available == true
 
     /** The agents on a machine, newest first. */
     suspend fun agents(machineUrl: String): Outcome<List<Agent>> =

@@ -90,4 +90,14 @@ class TerminalsScreenTest {
         compose.onNodeWithText("Browser").performClick()
         assertEquals("aa", opened)
     }
+
+    @Test
+    fun aMacWithASharedScreenHasAButtonForIt() {
+        var asked = ""
+        val mac = online("aa", "studio", "shop").copy(screen = true)
+        compose.setContent { TermulaaTheme { TerminalsScreen(HomeUiState(rows = listOf(mac, online("bb", "linux")), nowMillis = now), onScreen = { asked = it.id }) } }
+        compose.onAllNodesWithText("Screen").assertCountEquals(1)
+        compose.onNodeWithText("Screen").performClick()
+        assertEquals("aa", asked)
+    }
 }
